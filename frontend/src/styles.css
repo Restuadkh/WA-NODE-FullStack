@@ -223,6 +223,24 @@ h2 { font-size: 17px; font-weight: 600; }
 .who-meta { font-size: 12px; color: var(--muted); word-break: break-all; }
 .content { min-width: 0; overflow: auto; background: var(--app); height: 100dvh; }
 
+/* Sidebar bisa diciutkan di desktop (disembunyikan) lalu dibuka lagi lewat handle.
+   Di mobile tombol ini tidak tampil — drawer tetap memakai hamburger di topbar. */
+.sidebar-collapse { display: none; margin-left: auto; }
+.sidebar-reopen { display: none; }
+
+@media (min-width: 861px) {
+  .sidebar-collapse { display: inline-flex; align-items: center; justify-content: center; }
+  .shell.sidebar-collapsed { grid-template-columns: 0 1fr; }
+  .shell.sidebar-collapsed .sidebar { display: none; }
+  .shell.sidebar-collapsed .sidebar-reopen {
+    display: inline-flex; align-items: center; justify-content: center;
+    position: fixed; top: 50%; left: 0; transform: translateY(-50%); z-index: 25;
+    border-radius: 0 10px 10px 0;
+    border: 1px solid var(--border); background: var(--surface);
+    box-shadow: var(--shadow-sm); padding: 10px 8px;
+  }
+}
+
 /* ---------- Page ---------- */
 .page { padding: 32px 34px 40px; max-width: 1120px; margin: 0 auto; width: 100%; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 22px; }

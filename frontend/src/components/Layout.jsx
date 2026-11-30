@@ -9,6 +9,7 @@ const Icon = ({ d }) => (
 );
 
 const FONT_KEY = "wa_font_small";
+const COLLAPSE_KEY = "wa_sidebar_collapsed";
 
 const initials = (name) =>
   (name || "")
@@ -28,6 +29,13 @@ export default function Layout() {
     localStorage.setItem(FONT_KEY, smallFont ? "1" : "0");
   }, [smallFont]);
 
+  // Sidebar bisa diciutkan di desktop (disembunyikan) dan dibuka lagi lewat
+  // handle di tepi kiri. Di mobile tetap memakai drawer (hamburger).
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
+  useEffect(() => {
+    localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
+  }, [collapsed]);
+
   // Kunci scroll body pada mode dashboard; scroll internal ditangani .content/.panel.
   useEffect(() => {
     document.body.classList.add("dashboard-mode");
@@ -45,7 +53,7 @@ export default function Layout() {
   }, [navOpen]);
 
   return (
-    <div className="shell">
+    <div className={`shell ${collapsed ? "sidebar-collapsed" : ""}`}>
       <header className="topbar">
         <button
           className="btn btn-ghost btn-sm hamburger icon-btn"
@@ -71,6 +79,15 @@ export default function Layout() {
             <Icon d="M4 20l1.4-4.2A8 8 0 1 1 8.2 18.6z" />
           </span>
           <span>WA Dashboard</span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm sidebar-collapse"
+            onClick={() => setCollapsed(true)}
+            title="Sembunyikan menu"
+            aria-label="Sembunyikan menu"
+          >
+            «
+          </button>
         </div>
 
         <div className="profile-card">
@@ -125,6 +142,18 @@ export default function Layout() {
           </div>
         </div>
       </aside>
+
+      {collapsed && (
+        <button
+          type="button"
+          className="btn btn-sm sidebar-reopen"
+          onClick={() => setCollapsed(false)}
+          title="Tampilkan menu"
+          aria-label="Tampilkan menu"
+        >
+          ☰
+        </button>
+      )}
 
       <main className="content">
         <Outlet />
