@@ -48,7 +48,83 @@ async function mergeInto(target, source) {
   return target;
 }
 
-async function upsertContact(device, { jid, lid, notify }) {
+// --- Dedupe/grouping kontak -------------------------------------------------
+// Satu nomor (@s.whatsapp.net) atau satu LID (@lid) tidak boleh tampil/bangkit
+// sebagai baris ganda. Baris yang berbagi nomor atau LID digabung jadi satu
+// identitas memakai union-find (baris {nomor+lid} menjembatani keduanya).
+function contactIdentityTokens(row) {
+  const tokens = [];
+  if (row?.from_jid) {
+    const digits = digitsOfJid(row.from_jid);
+    if (digits) tokens.push(`p:${digits}`);
+  }
+  if (row?.lid_user) tokens.push(`l:${row.lid_user}`);
+  return tokens;
+}
+
+// Urutan pemilihan baris "utama": paling lengkap (punya from_jid & lid), lalu terbaru.
+function contactPrimarySort(a, b) {
+  const ca = (a.from_jid ? 1 : 0) + (a.lid_user ? 1 : 0);
+  const cb = (b.from_jid ? 1 : 0) + (b.lid_user ? 1 : 0);
+  if (cb !== ca) return cb - ca;
+  return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
+}
+
+function groupContactRows(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const parent = new Map();
+  const find = (x) => {
+    let root = x;
+    while (parent.get(root) !== root) root = parent.get(root);
+    while (parent.get(x) !== root) {
+      const next = parent.get(x);
+      parent.set(x, root);
+      x = next;
+    }
+    return root;
+  };
+  const union = (a, b) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
+  for (const row of list) {
+    const tokens = contactIdentityTokens(row);
+    const keys = tokens.length ? tokens : [`id:${row.id}`];
+    for (const k of keys) if (!parent.has(k)) parent.set(k, k);
+    for (let i = 1; i < keys.length; i++) union(keys[0], keys[i]);
+  }
+  const groups = new Map();
+  for (const row of list) {
+    const tokens = contactIdentityTokens(row);
+    const key = tokens.length ? find(tokens[0]) : `id:${row.id}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  return [...groups.values()];
+}
+
+// Gabungkan baris duplikat di DB menjadi satu per identitas. Kembalikan jumlah baris yang dihapus.
+async function consolidateContacts(deviceId) {
+  if (!deviceId) return 0;
+  const rows = await ContactName.findAll({ where: { device_id: deviceId } });
+  let removed = 0;
+  for (const group of groupContactRows(rows)) {
+    if (group.length < 2) continue;
+    const sorted = [...group].sort(contactPrimarySort);
+    let target = sorted[0];
+    for (const other of sorted.slice(1)) {
+      target = await mergeInto(target, other);
+      removed += 1;
+    }
+  }
+  if (removed) cache.invalidate(`chats:${deviceId}`);
+  return removed;
+}
+
+// overwriteName=false dipakai untuk sumber yang tidak berwenang menimpa nama
+// (mis. pushName pesan masuk): hanya mengisi bila kontak/chat belum punya nama.
+async function upsertContact(device, { jid, lid, notify, overwriteName = true }) {
   const deviceId = device?.id;
   if (!deviceId) return null;
   const fromJid = clean(jid);
@@ -84,7 +160,7 @@ async function upsertContact(device, { jid, lid, notify }) {
     const patch = {};
     if (fromJid && row.from_jid !== fromJid) patch.from_jid = fromJid;
     if (lidUser && row.lid_user !== lidUser) patch.lid_user = lidUser;
-    if (name && row.notify !== name) patch.notify = name;
+    if (name && row.notify !== name && (overwriteName || !row.notify)) patch.notify = name;
     if (Object.keys(patch).length) await row.update(patch);
   } else {
     try {
@@ -96,20 +172,20 @@ async function upsertContact(device, { jid, lid, notify }) {
         const patch = {};
         if (fromJid && row.from_jid !== fromJid) patch.from_jid = fromJid;
         if (lidUser && row.lid_user !== lidUser) patch.lid_user = lidUser;
-        if (name && row.notify !== name) patch.notify = name;
+        if (name && row.notify !== name && (overwriteName || !row.notify)) patch.notify = name;
         if (Object.keys(patch).length) await row.update(patch);
       }
     }
   }
 
   // Sinkronkan nama ke chat agar tampil di inbox (termasuk LID/nomor terkait).
+  // Sumber non-authoritative hanya mengisi chat yang belum punya contact_name.
   if (row?.notify) {
     const jids = [row.from_jid, row.lid_user].filter(Boolean);
     if (jids.length) {
-      await Chat.update(
-        { contact_name: row.notify },
-        { where: { device_id: deviceId, wa_jid: { [Op.in]: jids }, is_group: false } },
-      ).catch(() => {});
+      const where = { device_id: deviceId, wa_jid: { [Op.in]: jids }, is_group: false };
+      if (!overwriteName) where.contact_name = null;
+      await Chat.update({ contact_name: row.notify }, { where }).catch(() => {});
     }
   }
 
@@ -119,7 +195,32 @@ async function upsertContact(device, { jid, lid, notify }) {
 }
 
 async function storeNumberName(jid, lid, name, device) {
-  return upsertContact(device, { jid, lid, notify: name });
+  return upsertContact(device, { jid, lid, notify: name, overwriteName: false });
+}
+
+// Nama kontak terdaftar (tabel ContactName) untuk sekumpulan JID/LID.
+// Dipakai agar contact_name chat hanya bersumber dari kontak terdaftar.
+async function getRegisteredName(deviceId, ...jids) {
+  if (!deviceId) return null;
+  const list = [...new Set(jids.map(clean).filter(Boolean))];
+  if (!list.length) return null;
+  const or = list.flatMap((j) => [{ from_jid: j }, { lid_user: j }]);
+  let row = await ContactName.findOne({
+    where: { device_id: deviceId, [Op.or]: or },
+    order: [["updatedAt", "DESC"]],
+  });
+  if (!row) {
+    const phoneJid = list.find((j) => j.endsWith("@s.whatsapp.net"));
+    if (phoneJid) {
+      const candidates = await ContactName.findAll({
+        where: { device_id: deviceId, from_jid: { [Op.ne]: null } },
+        limit: 200,
+        order: [["updatedAt", "DESC"]],
+      });
+      row = candidates.find((c) => sameDigits(c.from_jid, phoneJid)) || null;
+    }
+  }
+  return row?.notify || null;
 }
 
 function contactFromBaileys(c) {
@@ -153,5 +254,10 @@ module.exports = {
   storeNumberName,
   upsertContact,
   syncContacts,
+  getRegisteredName,
+  groupContactRows,
+  contactPrimarySort,
+  consolidateContacts,
+  mergeContactInto: mergeInto,
   jidPhone,
 };

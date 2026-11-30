@@ -98,16 +98,35 @@ function SendModal({ deviceId, contact, onClose }) {
   );
 }
 
+function SortableTh({ label, k, sort, onSort, align, className }) {
+  const active = sort.key === k;
+  return (
+    <th className={className} style={align ? { textAlign: align } : undefined} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button
+        type="button"
+        onClick={() => onSort(k)}
+        title={`Urutkan berdasarkan ${label}`}
+        style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, justifyContent: align === "right" ? "flex-end" : "flex-start", width: "100%" }}
+      >
+        {label}
+        <span style={{ opacity: active ? 1 : 0.4, fontSize: 10 }}>{active ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}</span>
+      </button>
+    </th>
+  );
+}
+
 export default function Contacts() {
   const nav = useNavigate();
   const [devices, setDevices] = useState([]);
   const [deviceId, setDeviceId] = useState(() => localStorage.getItem(DEVICE_KEY) || "");
   const [rows, setRows] = useState([]);
   const [q, setQ] = useState("");
+  const [sort, setSort] = useState({ key: "updated_at", dir: "desc" });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [sendContact, setSendContact] = useState(null);
   const [importing, setImporting] = useState(false);
+  const [editing, setEditing] = useState(null); // { id, value, saving }
 
   useEffect(() => {
     api.listDevices().then((list) => {
@@ -122,7 +141,7 @@ export default function Contacts() {
     if (!deviceId) { setRows([]); return; }
     setLoading(true);
     try {
-      const data = await api.listContacts(deviceId, q.trim());
+      const data = await api.listContacts(deviceId);
       setRows(Array.isArray(data) ? data : []);
       setError("");
     } catch (e) {
@@ -130,9 +149,51 @@ export default function Contacts() {
     } finally {
       setLoading(false);
     }
-  }, [deviceId, q]);
+  }, [deviceId]);
 
   useEffect(() => { load(); }, [load]);
+
+  const toggleSort = useCallback((key) => {
+    setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
+  }, []);
+
+  // Pencarian cepat (client-side) + pengurutan kolom.
+  const view = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    let list = rows;
+    if (term) {
+      list = list.filter((c) => `${c.notify || ""} ${c.phone || ""} ${c.lid || ""}`.toLowerCase().includes(term));
+    }
+    const dir = sort.dir === "asc" ? 1 : -1;
+    const val = (c) => {
+      if (sort.key === "notify") return (c.notify || "").toLowerCase();
+      if (sort.key === "phone") return (c.phone || "").toLowerCase();
+      if (sort.key === "lid") return (c.lid || "").toLowerCase();
+      return new Date(c.updated_at || c.created_at || 0).getTime();
+    };
+    return [...list].sort((a, b) => {
+      const va = val(a);
+      const vb = val(b);
+      if (va < vb) return -1 * dir;
+      if (va > vb) return 1 * dir;
+      return 0;
+    });
+  }, [rows, q, sort]);
+
+  const saveEdit = async () => {
+    if (!editing || editing.saving) return;
+    const value = editing.value.trim();
+    setEditing({ ...editing, saving: true });
+    try {
+      await api.updateContact(deviceId, editing.id, value);
+      setRows((rs) => rs.map((r) => (r.id === editing.id ? { ...r, notify: value || null } : r)));
+      setEditing(null);
+      setError("");
+    } catch (e) {
+      setError(e.message);
+      setEditing((ed) => (ed ? { ...ed, saving: false } : ed));
+    }
+  };
 
   const openChat = async (c) => {
     try {
@@ -150,7 +211,7 @@ export default function Contacts() {
       <header className="page-head">
         <div>
           <h1>Kontak</h1>
-          <p className="muted">Kontak tersinkron dari WhatsApp/device. Klik Chat untuk buka inbox, atau Kirim untuk kirim cepat.</p>
+          <p className="muted">Kontak tersinkron dari WhatsApp/device. Klik Chat untuk buka inbox, Kirim untuk kirim cepat, atau Edit untuk ubah nama.</p>
         </div>
       </header>
 
@@ -164,7 +225,7 @@ export default function Contacts() {
           </select>
         </label>
         <label className="field grow">
-          <span>Cari</span>
+          <span>Cari cepat</span>
           <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nama, nomor, atau LID" />
         </label>
         <label className="btn" style={{ marginBottom: 0, cursor: importing ? "wait" : "pointer" }}>
@@ -183,7 +244,7 @@ export default function Contacts() {
               try {
                 const r = await api.importContactsVcf(deviceId, file);
                 await load();
-                alert(`Import VCF selesai. Total: ${r.total}, dibuat: ${r.created}, diproses: ${r.processed}, dilewati: ${r.skipped}.`);
+                alert(`Import VCF selesai. Total: ${r.total}, dibuat: ${r.created}, diproses: ${r.processed}, dilewati: ${r.skipped}${r.merged ? `, digabung: ${r.merged}` : ""}.`);
               } catch (err) {
                 setError(err.message);
               } finally {
@@ -199,21 +260,39 @@ export default function Contacts() {
         <table className="table">
           <thead>
             <tr>
-              <th>Notify/Nama</th>
-              <th>Nomor</th>
-              <th>LID</th>
-              <th>Updated</th>
+              <SortableTh label="Notify/Nama" k="notify" sort={sort} onSort={toggleSort} />
+              <SortableTh label="Nomor" k="phone" sort={sort} onSort={toggleSort} />
+              <SortableTh label="LID" k="lid" sort={sort} onSort={toggleSort} />
+              <SortableTh label="Updated" k="updated_at" sort={sort} onSort={toggleSort} />
               <th style={{ textAlign: "right" }}>Aksi</th>
             </tr>
           </thead>
           <tbody>
-            {!loading && rows.length === 0 && (
+            {!loading && view.length === 0 && (
               <tr><td colSpan={5} className="muted">Belum ada kontak tersinkron untuk device ini.</td></tr>
             )}
-            {rows.map((c) => (
+            {view.map((c) => (
               <tr key={c.id}>
                 <td>
-                  <div className="strong">{c.notify || "-"}</div>
+                  {editing?.id === c.id ? (
+                    <div className="actions">
+                      <input
+                        className="input"
+                        autoFocus
+                        value={editing.value}
+                        onChange={(e) => setEditing({ ...editing, value: e.target.value })}
+                        onKeyDown={(e) => { if (e.key === "Enter") saveEdit(); if (e.key === "Escape") setEditing(null); }}
+                        style={{ minWidth: 150 }}
+                      />
+                      <button className="btn btn-primary btn-sm" onClick={saveEdit} disabled={editing.saving}>{editing.saving ? "..." : "Simpan"}</button>
+                      <button className="btn btn-sm" onClick={() => setEditing(null)}>Batal</button>
+                    </div>
+                  ) : (
+                    <div className="strong">
+                      {c.notify || "-"}
+                      {c.merged_count > 1 && <span className="muted small"> · {c.merged_count} gabung</span>}
+                    </div>
+                  )}
                   <div className="muted small">{device?.name || ""}</div>
                 </td>
                 <td className="mono">{c.phone || "-"}</td>
@@ -223,6 +302,7 @@ export default function Contacts() {
                   <div className="actions">
                     {c.phone && <a className="btn btn-sm" href={`https://wa.me/${String(c.phone).replace(/\D/g, "")}`} target="_blank" rel="noreferrer">WA.me</a>}
                     <button className="btn btn-sm" onClick={() => openChat(c)}>Chat</button>
+                    <button className="btn btn-sm" onClick={() => setEditing({ id: c.id, value: c.notify || "", saving: false })}>Edit</button>
                     <button className="btn btn-primary btn-sm" onClick={() => setSendContact(c)}>Kirim</button>
                   </div>
                 </td>

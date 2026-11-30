@@ -12,6 +12,8 @@ const models = () => require("../models"); // lazy: hindari require melingkar
 const DEFINITIONS = [
   // numbers: satu baris per (device, lid). MAX = terbaru (nama kontak terkini)
   { model: "ContactName", name: "numbers_device_lid_unique", fields: ["device_id", "lid_user"], unique: true, keep: "MAX" },
+  // numbers: satu baris per (device, nomor @s.whatsapp.net). Cegah kontak ganda nomor sama.
+  { model: "ContactName", name: "numbers_device_from_unique", fields: ["device_id", "from_jid"], unique: true, keep: "MAX" },
   // messages: cegah pesan ganda saat event WhatsApp datang bersamaan. MIN = terlama. NULL boleh berulang.
   { model: "Message", name: "messages_chat_wa_message_unique", fields: ["chat_id", "wa_message_id"], unique: true, keep: "MIN" },
   // messages: riwayat chat (WHERE chat_id ORDER BY created_at)

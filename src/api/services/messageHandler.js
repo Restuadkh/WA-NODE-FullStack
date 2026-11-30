@@ -6,7 +6,7 @@ const mediaStore = require("./mediaStore");
 const cache = require("./cache");
 const config = require("../../config/config");
 const { parseContent, parseMedia, waTimestamp, findOrCreateChat, storeMessage } = require("./messageService");
-const { getWhatsappJid, getWhatsappLid, getWhatsappName, storeNumberName } = require("./numberService");
+const { getWhatsappJid, getWhatsappLid, getWhatsappName, storeNumberName, getRegisteredName } = require("./numberService");
 const { normalizePhoneDigits } = require("../whatsapp/jid");
 
 const IGNORED_JID = (jid) =>
@@ -111,12 +111,15 @@ async function handleIncoming(device, instance, msg, { fromHistory = false } = {
   if (!parsed) return;
 
   // Pemetaan nomor <-> LID + nama kontak. Kegagalan di sini tidak boleh menghentikan penyimpanan pesan.
+  // pushName hanya dipakai untuk menambah kontak baru, tidak menimpa kontak yang sudah terdaftar.
+  let contactJid = null;
+  let contactLid = null;
   try {
     const key = msg.message?.key ?? msg.key;
-    const jidContact = getWhatsappJid(key);
-    const lidContact = getWhatsappLid(key);
+    contactJid = getWhatsappJid(key);
+    contactLid = getWhatsappLid(key);
     const nameContact = getWhatsappName(msg);
-    await storeNumberName(jidContact, lidContact, nameContact, device);
+    await storeNumberName(contactJid, contactLid, nameContact, device);
     // Sumber nama notify tambahan dari history sync/contact sync juga akan mengisi tabel numbers.
   } catch (err) {
     logger.warn({ err: err.message, device: device.id }, "Gagal menyimpan nama kontak");
@@ -128,12 +131,16 @@ async function handleIncoming(device, instance, msg, { fromHistory = false } = {
 
   const chat = await findOrCreateChat(device, jid);
 
-  // Lengkapi nama kontak / grup
-  if (!fromMe && !isGroup && msg.pushName && chat.contact_name !== msg.pushName) {
-    await chat.update({ contact_name: msg.pushName });
-  } else if (isGroup && !chat.contact_name) {
-    const groupName = await instance.groupName(jid);
-    if (groupName) await chat.update({ contact_name: groupName });
+  // Nama chat hanya bersumber dari kontak terdaftar (tabel ContactName).
+  // Pesan masuk tidak menimpa contact_name yang sudah ada; hanya mengisi bila belum ada.
+  if (isGroup) {
+    if (!chat.contact_name) {
+      const groupName = await instance.groupName(jid);
+      if (groupName) await chat.update({ contact_name: groupName });
+    }
+  } else if (!chat.contact_name) {
+    const registeredName = await getRegisteredName(device.id, chat.wa_jid, jid, contactJid, contactLid);
+    if (registeredName) await chat.update({ contact_name: registeredName });
   }
 
   const media = await saveIncomingMedia(device, instance, msg, parseMedia(msg.message));

@@ -34,7 +34,7 @@ const http = require("http");
 const bcrypt = require("bcryptjs");
 
 const sequelize = require("../src/config/database");
-const { User, Device, Chat, Message } = require("../src/api/models");
+const { User, Device, Chat, Message, ContactName } = require("../src/api/models");
 const app = require("../src/app");
 const { initRealtime } = require("../src/api/services/realtime");
 const manager = require("../src/api/whatsapp/manager");
@@ -359,6 +359,70 @@ test("pesan masuk: tersimpan, dedupe, nama kontak, grup, pesan sistem diabaikan"
   const mine = await Message.findOne({ where: { wa_message_id: "ME1" } });
   assert.equal(mine.direction, "outgoing");
   assert.equal(mine.status, "sent");
+});
+
+test("contact_name: pesan masuk tidak menimpa nama kontak yang sudah terdaftar", async () => {
+  const chat = await Chat.findOne({ where: { wa_jid: "628111111111@s.whatsapp.net" } });
+  assert.equal(chat.contact_name, "Budi");
+
+  // pushName berbeda pada pesan berikutnya tidak boleh mengubah contact_name
+  // maupun nama kontak yang sudah terdaftar.
+  await handleIncoming(
+    device,
+    instance,
+    incoming("ganti nama?", { key: { remoteJid: "628111111111@s.whatsapp.net", id: "CN1" }, pushName: "Budi Ganti Nama" }),
+  );
+  await chat.reload();
+  assert.equal(chat.contact_name, "Budi", "contact_name tidak ditimpa oleh pushName");
+
+  const registered = await ContactName.findOne({
+    where: { device_id: device.id, from_jid: "628111111111@s.whatsapp.net" },
+  });
+  assert.equal(registered.notify, "Budi", "kontak terdaftar tidak ditimpa oleh pushName");
+
+  // Nomor baru yang belum terdaftar: kontak dibuat otomatis dari pushName.
+  const { storeNumberName } = require("../src/api/services/numberService");
+  await storeNumberName("628555000999@s.whatsapp.net", null, "Kontak Baru", device);
+  const auto = await ContactName.findOne({
+    where: { device_id: device.id, from_jid: "628555000999@s.whatsapp.net" },
+  });
+  assert.equal(auto?.notify, "Kontak Baru", "kontak baru ditambahkan otomatis");
+  await auto.destroy();
+});
+
+test("kontak: dedupe nomor/LID dan ubah nama tersinkron ke semua baris identitas", async () => {
+  const jidA = "628999000111@s.whatsapp.net";
+  const lidA = "111111@lid";
+  await ContactName.create({ device_id: device.id, from_jid: jidA, lid_user: lidA, notify: "Nama A" });
+  await ContactName.create({ device_id: device.id, lid_user: lidA, notify: "Nama Lama" });
+  await ContactName.create({ device_id: device.id, from_jid: "628999000222@s.whatsapp.net", notify: "Nama B" });
+
+  const list = await call("GET", `/api/devices/${device.id}/contacts`, { token: adminToken });
+  assert.equal(list.status, 200);
+  const dup = list.body.data.filter((c) => c.lid === lidA || c.phone === "628999000111");
+  assert.equal(dup.length, 1, "nomor/LID sama hanya tampil sekali di daftar");
+  assert.equal(dup[0].merged_count, 2, "baris duplikat digabung");
+  assert.equal(dup[0].phone, "628999000111");
+  assert.equal(dup[0].lid, lidA);
+
+  // Ubah nama dari dashboard -> semua baris identitas ikut diperbarui.
+  const upd = await call("PATCH", `/api/devices/${device.id}/contacts/${dup[0].id}`, {
+    token: adminToken,
+    body: { notify: "Nama Baru" },
+  });
+  assert.equal(upd.status, 200);
+  assert.equal(upd.body.data.notify, "Nama Baru");
+  assert.equal(upd.body.data.affected, 2, "semua baris identitas ikut diperbarui");
+  const rows = await ContactName.findAll({ where: { device_id: device.id, lid_user: lidA } });
+  assert.ok(rows.length >= 1);
+  assert.ok(rows.every((r) => r.notify === "Nama Baru"), "notify disinkronkan ke semua baris identitas");
+
+  // Validasi
+  assert.equal((await call("PATCH", `/api/devices/${device.id}/contacts/${dup[0].id}`, { token: adminToken, body: {} })).status, 400);
+  assert.equal((await call("PATCH", `/api/devices/${device.id}/contacts/tidak-ada`, { token: adminToken, body: { notify: "x" } })).status, 404);
+
+  await ContactName.destroy({ where: { device_id: device.id, lid_user: lidA } });
+  await ContactName.destroy({ where: { device_id: device.id, from_jid: "628999000222@s.whatsapp.net" } });
 });
 
 test("media masuk: diunduh, disimpan, dan disajikan dengan URL bertanda tangan", async () => {

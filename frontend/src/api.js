@@ -103,6 +103,8 @@ export const api = {
   // --- chat
   listChats: (deviceId) => request(`/api/devices/${deviceId}/chats`).then(data),
   listContacts: (deviceId, q = "") => request(`/api/devices/${deviceId}/contacts${q ? `?q=${encodeURIComponent(q)}` : ""}`).then(data),
+  updateContact: (deviceId, contactId, notify) =>
+    request(`/api/devices/${deviceId}/contacts/${contactId}`, { method: "PATCH", body: { notify } }).then(data),
   openContactChat: (deviceId, contactId) => request(`/api/devices/${deviceId}/contacts/${contactId}/chat`, { method: "POST" }).then(data),
   importContactsVcf: (deviceId, file) => {
     const form = new FormData();

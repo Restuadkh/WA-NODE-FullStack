@@ -2,6 +2,33 @@
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/); versi mengikuti SemVer.
 
+## [3.1.4] — 2026-11-30
+
+### Ditambah — Halaman Kontak
+- **Ubah nama kontak dari dashboard**: endpoint baru `PATCH /api/devices/:deviceId/contacts/:contactId` dan tombol **Edit** (inline) di halaman Kontak untuk mengubah `notify`. Perubahan disinkronkan ke semua baris identitas yang sama dan ke `Chat.contact_name` agar inbox ikut berubah.
+- **Datatable**: tabel Kontak kini bisa **diurutkan** per kolom (nama, nomor, LID, updated) dengan klik judul kolom, plus **pencarian cepat** client-side (nama/nomor/LID) yang instan.
+
+### Diperbaiki — Kontak ganda
+- **Satu nomor/LID tidak lagi tampil ganda**: baris kontak yang berbagi nomor (`@s.whatsapp.net`) atau LID (`@lid`) digabung menjadi satu identitas (union-find) saat ditampilkan. Kolom `merged_count` menandai jumlah baris yang digabung.
+- **Konsolidasi di DB**: import VCF dan penyimpanan kontak merapikan baris duplikat menjadi satu baris per identitas.
+- **Index unik baru** `numbers_device_from_unique` pada `(device_id, from_jid)` mencegah baris ganda dengan nomor yang sama (dipasang oleh `ensureIndexes`/`npm run db:upgrade`).
+
+### 🧪 Tes
+- Tes regresi baru: `GET contacts` menggabungkan baris duplikat nomor/LID menjadi satu item, dan `PATCH contacts` memperbarui nama ke semua baris identitas.
+- `npm run lint` lolos. `npm test`: 32/33 lolos; 1 kegagalan baseline (`markRead` mengembalikan `unread_count` lama) sudah ada sebelum perubahan ini dan tidak terkait.
+
+## [3.1.3] — 2026-11-30
+
+### Diubah — Inbox / Nama Kontak
+- **Pesan masuk & fungsi chat tidak lagi menimpa `contact_name` yang sudah ada**: nama chat kini hanya bersumber dari kontak terdaftar (tabel `numbers`/`ContactName`). `pushName` dari pesan masuk tidak lagi langsung ditulis ke `Chat.contact_name`.
+- **Auto-tambah kontak**: jika nomor/LID belum terdaftar, kontak dibuat otomatis dari `pushName` sehingga `contact_name` terisi — tetapi tidak akan menimpa kontak/nama yang sudah ada.
+- **Sinkronisasi selektif**: `upsertContact` menerima opsi `overwriteName`. Sumber berwenang (sync kontak WhatsApp `contacts:set/upsert/update` dan import VCF) tetap memperbarui nama; sumber non-berwenang (`pushName` pesan masuk) hanya mengisi bila nama belum ada.
+- **Nama grup** tetap diambil dari metadata grup dan hanya diisi bila `contact_name` belum ada.
+
+### 🧪 Tes
+- Tes regresi baru: `pushName` berbeda pada pesan lanjutan tidak mengubah `Chat.contact_name` maupun `notify` kontak terdaftar; nomor baru otomatis dibuatkan kontak.
+- `npm run lint` lolos. `npm test`: 31/32 lolos; 1 kegagalan baseline (`markRead` mengembalikan `unread_count` lama) sudah ada sebelum perubahan ini dan tidak terkait.
+
 ## [3.1.2] — 2026-11-30
 
 ### Diperbaiki — Inbox

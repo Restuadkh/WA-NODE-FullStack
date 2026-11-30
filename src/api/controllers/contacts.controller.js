@@ -2,23 +2,31 @@ const { Op } = require("sequelize");
 const { ContactName, Chat, Device } = require("../models");
 const { assertDeviceAccess } = require("../services/deviceAccess");
 const { phoneFromJid, normalizePhoneDigits } = require("../whatsapp/jid");
-const { upsertContact } = require("../services/numberService");
+const { upsertContact, groupContactRows, contactPrimarySort, consolidateContacts, mergeContactInto } = require("../services/numberService");
 const cache = require("../services/cache");
 
-function serializeContact(c, chatByJid) {
-  const row = c.toJSON();
-  const phone = row.from_jid ? phoneFromJid(row.from_jid) : null;
-  const chat = (row.from_jid && chatByJid.get(row.from_jid)) || (row.lid_user && chatByJid.get(row.lid_user)) || null;
+// Serialize satu identitas kontak (bisa gabungan beberapa baris duplikat).
+function serializeContactGroup(group, chatByJid) {
+  const sorted = [...group].sort(contactPrimarySort);
+  const primary = sorted[0];
+  const fromJid = group.find((r) => r.from_jid)?.from_jid || null;
+  const lidUser = group.find((r) => r.lid_user)?.lid_user || null;
+  const notify = sorted.find((r) => r.notify)?.notify || null;
+  const phone = fromJid ? phoneFromJid(fromJid) : null;
+  const chat = (fromJid && chatByJid.get(fromJid)) || (lidUser && chatByJid.get(lidUser)) || null;
+  const updatedAt = group.reduce((m, r) => Math.max(m, new Date(r.updatedAt || 0).getTime()), 0);
+  const createdTimes = group.map((r) => new Date(r.createdAt || 0).getTime()).filter((t) => t > 0);
   return {
-    id: row.id,
-    device_id: row.device_id,
-    from_jid: row.from_jid,
-    phone: phone || (row.from_jid ? String(row.from_jid).split("@")[0] : null),
-    lid: row.lid_user || null,
-    notify: row.notify || null,
+    id: primary.id,
+    device_id: primary.device_id,
+    from_jid: fromJid,
+    phone: phone || (fromJid ? String(fromJid).split("@")[0] : null),
+    lid: lidUser,
+    notify,
     chat_id: chat?.id || null,
-    created_at: row.createdAt,
-    updated_at: row.updatedAt,
+    merged_count: group.length,
+    created_at: createdTimes.length ? new Date(Math.min(...createdTimes)) : null,
+    updated_at: updatedAt ? new Date(updatedAt) : null,
   };
 }
 
@@ -40,11 +48,55 @@ async function listContacts(req, res) {
     ? await Chat.findAll({ where: { device_id: deviceId, wa_jid: { [Op.in]: [...new Set(jids)] } }, attributes: ["id", "wa_jid"] })
     : [];
   const chatByJid = new Map(chats.map((c) => [c.wa_jid, c]));
-  let data = rows.map((c) => serializeContact(c, chatByJid));
+  // Gabungkan baris duplikat (nomor/LID sama) agar tidak ada kontak ganda di daftar.
+  let data = groupContactRows(rows).map((group) => serializeContactGroup(group, chatByJid));
   if (q) {
     data = data.filter((c) => `${c.notify || ""} ${c.phone || ""} ${c.lid || ""}`.toLowerCase().includes(q));
   }
   res.json({ error: false, data });
+}
+
+// Ubah nama kontak (notify) dari dashboard. Nama ikut disinkronkan ke semua
+// baris identitas yang sama dan ke Chat.contact_name agar konsisten di inbox.
+async function updateContact(req, res) {
+  await assertDeviceAccess(req.user, req.params.deviceId);
+  const device = await Device.findByPk(req.params.deviceId);
+  if (!device) return res.status(404).json({ error: true, message: "Device tidak ditemukan" });
+
+  const contact = await ContactName.findOne({ where: { id: req.params.contactId, device_id: device.id } });
+  if (!contact) return res.status(404).json({ error: true, message: "Kontak tidak ditemukan" });
+
+  const raw = req.body?.notify ?? req.body?.name;
+  if (raw === undefined) return res.status(400).json({ error: true, message: "Field notify wajib diisi" });
+  const notify = String(raw).trim() || null;
+
+  const all = await ContactName.findAll({ where: { device_id: device.id } });
+  const group = groupContactRows(all).find((g) => g.some((r) => r.id === contact.id)) || [contact];
+
+  const jids = new Set();
+  for (const r of group) {
+    if (r.from_jid) jids.add(r.from_jid);
+    if (r.lid_user) jids.add(r.lid_user);
+  }
+
+  // Jadikan baris yang diedit sebagai baris utama, lalu gabungkan duplikat lain
+  // ke dalamnya supaya di DB hanya tersisa satu baris per nomor/LID.
+  let target = contact;
+  for (const r of group) {
+    if (r.id === target.id) continue;
+    target = await mergeContactInto(target, r);
+  }
+  if (target.notify !== notify) await target.update({ notify }).catch(() => {});
+
+  if (jids.size) {
+    await Chat.update(
+      { contact_name: notify },
+      { where: { device_id: device.id, wa_jid: { [Op.in]: [...jids] }, is_group: false } },
+    ).catch(() => {});
+  }
+
+  cache.invalidate(`chats:${device.id}`);
+  res.json({ error: false, data: { id: target.id, notify, affected: group.length } });
 }
 
 async function openContactChat(req, res) {
@@ -174,6 +226,8 @@ async function importContacts(req, res) {
   }
 
   cache.invalidate(`chats:${device.id}`);
+  // Rapikan kemungkinan baris ganda hasil import (nomor/LID sama).
+  const merged = await consolidateContacts(device.id).catch(() => 0);
   return res.json({
     error: false,
     data: {
@@ -182,8 +236,9 @@ async function importContacts(req, res) {
       updated,
       processed: entries.length - skipped,
       skipped,
+      merged,
     },
   });
 }
 
-module.exports = { listContacts, openContactChat, importContacts };
+module.exports = { listContacts, openContactChat, updateContact, importContacts };
