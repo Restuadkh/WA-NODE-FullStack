@@ -72,7 +72,8 @@ module.exports = {
     maxIncomingBytes: int(process.env.MEDIA_MAX_MB, 25) * 1024 * 1024,
     // Rahasia tanda tangan URL media. Default memakai JWT_SECRET.
     tokenSecret: process.env.MEDIA_TOKEN_SECRET || process.env.JWT_SECRET || "",
-    // Masa berlaku URL media (jam). URL diperbarui otomatis setiap kali inbox dibuka.
+    // Masa berlaku URL media (jam). URL dipakai ulang sampai hampir kedaluwarsa
+    // agar polling inbox tidak mengganti src media (video/GIF jadi kedip).
     urlExpiryMs: int(process.env.MEDIA_URL_EXPIRY_HOURS, 168) * 60 * 60 * 1000,
   },
 

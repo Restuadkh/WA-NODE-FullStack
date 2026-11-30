@@ -2,6 +2,15 @@
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/); versi mengikuti SemVer.
 
+## [3.1.2] — 2026-11-30
+
+### Diperbaiki — Inbox
+- **Video/gambar bergerak kedip saat polling inbox**: URL media bertanda tangan tidak lagi dibuat ulang di setiap response pesan. `refreshUrl()` sekarang memakai ulang URL lama selama tanda tangan masih valid dan sisa umurnya masih > ~1 jam (atau 10% dari TTL, minimal 1 menit); URL hanya ditandatangani ulang saat hampir kedaluwarsa atau secret berubah. Dengan `src` yang stabil, `<video>` tidak reset dan GIF/gambar bergerak tidak diunduh ulang tiap 8 detik.
+
+### 🧪 Tes
+- Tes regresi baru: `refreshUrl()` mengembalikan URL yang sama untuk media yang masih berlaku dan membuat URL baru saat hampir kedaluwarsa.
+- `npm run lint` lolos. `npm test`: 30/31 lolos; 1 kegagalan baseline (`markRead` mengembalikan `unread_count` lama) sudah ada sebelum rilis ini dan tidak terkait dengan perubahan media.
+
 ## [3.1.1] — 2026-11-28
 
 ### Diperbaiki — Inbox

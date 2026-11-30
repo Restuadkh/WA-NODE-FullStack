@@ -389,6 +389,11 @@ test("media masuk: diunduh, disimpan, dan disajikan dengan URL bertanda tangan",
   // URL kedaluwurs ditolak
   assert.equal(mediaStore.verify(mediaDevice, diskFile, token, String(Date.now() - 1000)), false);
 
+  // Polling inbox tidak boleh mengganti URL media yang masih valid (video/GIF kedip).
+  assert.equal(mediaStore.refreshUrl(stored.media_url), stored.media_url);
+  const hampirKedaluwarsa = stored.media_url.replace(/e=\d+/, `e=${Date.now() + 1000}`);
+  assert.notEqual(mediaStore.refreshUrl(hampirKedaluwarsa), hampirKedaluwarsa);
+
   const served = await fetch(`${base}${stored.media_url}`);
   assert.equal(served.status, 200);
   assert.equal(await served.text(), "foto-biner");

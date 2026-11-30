@@ -2,7 +2,7 @@ const express = require("express");
 const mediaStore = require("../services/mediaStore");
 
 // GET /media/:deviceId/:filename?e=<expiry>&t=<tanda tangan>
-// URL dibuat oleh services/mediaStore.publicUrl() dan diperbarui tiap kali inbox dibuka.
+// URL dibuat oleh services/mediaStore.publicUrl() dan hanya diperbarui menjelang kedaluwarsa.
 const router = express.Router();
 
 router.get("/:deviceId/:filename", (req, res) => {

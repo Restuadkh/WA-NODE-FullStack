@@ -89,18 +89,36 @@ function publicUrl(deviceId, filename) {
   return `/media/${encodeURIComponent(deviceId)}/${encodeURIComponent(filename)}?e=${exp}&t=${signature(deviceId, filename, exp)}`;
 }
 
-// Perbarui tanda tangan URL media dari DB (URL lama bisa sudah kedaluwarsa).
+// Pastikan URL media dari DB masih bisa dipakai; hanya tanda tangani ulang kalau
+// sudah tidak valid / hampir kedaluwarsa. URL yang stabil menjaga src <img>/<video>
+// tidak berubah saat inbox polling, sehingga GIF/video tidak diunduh ulang (kedip).
 // Return URL segar atau null bila tidak bisa diparse.
 function refreshUrl(stored) {
   try {
     if (!stored) return null;
-    const path = String(stored).split("?")[0];
+    const raw = String(stored);
+    const [pathname, query = ""] = raw.split("?");
     // URL format: /media/deviceId/filename -> split: ['', 'media', 'deviceId', 'filename']
-    const parts = path.split("/").map((s) => decodeURIComponent(s));
+    const parts = pathname.split("/").map((s) => decodeURIComponent(s));
     if (parts.length < 4 || parts[1] !== "media") return null;
     const deviceId = parts[2];
     const filename = parts[3];
     if (!deviceId || !filename) return null;
+
+    const params = new URLSearchParams(query);
+    const exp = params.get("e");
+    const expires = Number(exp);
+    const minRemaining = Math.max(
+      60_000,
+      Math.min(config.media.urlExpiryMs * 0.1, 60 * 60 * 1000),
+    );
+    if (
+      Number.isFinite(expires) &&
+      expires > Date.now() + minRemaining &&
+      verify(deviceId, filename, params.get("t"), exp)
+    ) {
+      return raw;
+    }
     return publicUrl(deviceId, filename);
   } catch {
     return null;
