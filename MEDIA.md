@@ -7,7 +7,7 @@ Dokumen ini menjelaskan penyimpanan dan pengiriman media setelah penyederhanaan 
 - Media **masuk** diunduh dari WhatsApp, disimpan di `MEDIA_DIR` (default `src/media/`), dan dicatat di tabel `messages`.
 - Media **keluar** (upload dari Inbox atau `/api/message/*`) dikirim apa adanya ke Baileys.
 - URL media ditandatangani HMAC dan berkedaluwarsa (`MEDIA_URL_EXPIRY_HOURS`, default 7 hari).
-- Sejak v3.0 aplikasi **tidak lagi me-resize gambar** dan tidak memakai `sharp`. Kirim gambar dengan ukuran wajar.
+- Sejak v3.0 aplikasi **tidak lagi me-resize gambar**. Thumbnail gambar dibuat sendiri dengan `jimp` (murni JS) sehingga Baileys **tidak** memanggil decoder native `sharp`/`libvips` yang bisa mematikan proses. Kirim gambar dengan ukuran wajar.
 
 ## Batas & environment
 
@@ -22,10 +22,15 @@ Dokumen ini menjelaskan penyimpanan dan pengiriman media setelah penyederhanaan 
 
 1. Upload diterima multer (field `file`, batas `MEDIA_MAX_MB`).
 2. Jenis media ditentukan dari MIME/ekstensi (`.webp` = stiker).
-3. `WhatsAppInstance.sendMedia()` mengirim buffer ke Baileys.
-4. Pesan disimpan ke database dan file disimpan ke `MEDIA_DIR`.
+3. Untuk **gambar**, `outgoingImage.prepareOutgoingImage()` memvalidasi magic bytes, membaca dimensi, dan membuat `jpegThumbnail` dengan `jimp` (tanpa `sharp`).
+4. `WhatsAppInstance.sendMedia()` mengirim buffer ke Baileys. Karena `jpegThumbnail` sudah disediakan, Baileys melewati `extractImageThumb()`/`sharp`-nya.
+5. Pesan disimpan ke database dan file disimpan ke `MEDIA_DIR`.
 
 Stiker (`image/webp`, `type=sticker`) tidak melewati pemrosesan gambar.
+
+> **Penting:** jangan menghapus penyediaan `jpegThumbnail` ini. Tanpa itu Baileys akan
+> memanggil `sharp`/`libvips`; pada sebagian server decoder native tersebut crash
+> (SIGILL/SIGSEGV) sehingga proses mati dan request berakhir `socket hang up`.
 
 ## Error umum
 

@@ -10,6 +10,7 @@ const {
 } = require("@whiskeysockets/baileys");
 const config = require("../../config/config");
 const logger = require("../services/logger");
+const { prepareOutgoingImage } = require("../services/outgoingImage");
 const { loadAuthState, removeAuthState } = require("./authStore");
 const { phoneFromJid } = require("./jid");
 
@@ -512,6 +513,10 @@ class WhatsAppInstance extends EventEmitter {
     }
     if (!KNOWN.includes(type)) throw httpError400(`Jenis media tidak dikenal: ${type}`);
 
+    // Untuk gambar, siapkan thumbnail sendiri agar Baileys TIDAK memanggil decoder
+    // native (sharp/libvips) yang bisa crash dan memicu PM2 restart ("socket hang up").
+    const prepared = type === "image" ? await prepareOutgoingImage(file) : file;
+
     const {
       buffer,
       mimetype,
@@ -519,7 +524,7 @@ class WhatsAppInstance extends EventEmitter {
       seconds,
       width,
       height,
-    } = file;
+    } = prepared;
 
     const content = {};
     if (type === "sticker") {
@@ -547,8 +552,8 @@ class WhatsAppInstance extends EventEmitter {
       if (width) content.width = Number(width);
       if (height) content.height = Number(height);
       // Thumbnail buatan sendiri -> Baileys melewati extractImageThumb()/sharp-nya.
-      // Ini mencegah native decoder dipanggil dua kali dan mencegah crash pada gambar ekstrem.
-      if (file.jpegThumbnail) content.jpegThumbnail = file.jpegThumbnail;
+      // Ini mencegah native decoder dipanggil dan mencegah crash pada gambar ekstrem.
+      if (prepared.jpegThumbnail) content.jpegThumbnail = prepared.jpegThumbnail;
     }
     return this._ensureOnline().sendMessage(jid, content, buildSendOpts(opts));
   }
