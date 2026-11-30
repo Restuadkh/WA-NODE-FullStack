@@ -232,6 +232,10 @@ h2 { font-size: 17px; font-weight: 600; }
   .sidebar-collapse { display: inline-flex; align-items: center; justify-content: center; }
   .shell.sidebar-collapsed { grid-template-columns: 0 1fr; }
   .shell.sidebar-collapsed .sidebar { display: none; }
+  /* Saat sidebar disembunyikan, ia keluar dari grid sehingga .content (satu-satunya
+     item) akan jatuh ke kolom ke-1 yang lebarnya 0 -> tampak blank. Paksa konten
+     mengisi seluruh lebar. */
+  .shell.sidebar-collapsed .content { grid-column: 1 / -1; }
   .shell.sidebar-collapsed .sidebar-reopen {
     display: inline-flex; align-items: center; justify-content: center;
     position: fixed; top: 50%; left: 0; transform: translateY(-50%); z-index: 25;
