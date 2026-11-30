@@ -373,11 +373,17 @@ h2 { font-size: 17px; font-weight: 600; }
 
   .topbar {
     display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
     background: var(--surface); border-bottom: 1px solid var(--border);
     position: sticky; top: 0; z-index: 20;
   }
   .topbar-title { font-weight: 700; font-size: 15px; }
   .hamburger { font-size: 18px; }
+
+  /* .content berada di baris grid ke-2 (1fr). Tanpa override, height:100dvh
+     membuatnya lebih tinggi dari sisa layar (topbar + viewport) sehingga bagian
+     bawah — termasuk kotak tulis composer — terpotong. Paksa ikut tinggi baris. */
+  .content { height: 100%; min-height: 0; }
 
   /* Pemakai menu: lapisan gelap yang menutup halaman & menutup drawer dengan sentuhan */
   .backdrop {
@@ -387,10 +393,11 @@ h2 { font-size: 17px; font-weight: 600; }
 
   /* Sidebar = drawer penuh yang awalnya tergeser keluar layar */
   .sidebar {
-    position: fixed; top: 0; left: 0; bottom: 0; width: min(260px, 82vw);
+    position: fixed; top: 0; left: 0; bottom: 0; width: min(280px, 84vw);
     z-index: 40; flex-direction: column; padding: 16px 12px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
     transform: translateX(-105%); transition: transform 0.2s ease;
-    box-shadow: var(--shadow);
+    box-shadow: var(--shadow); overflow-y: auto;
   }
   .sidebar.open { transform: none; }
   .brand { padding: 4px 8px 18px; } /* label brand & menu tampil lengkap lagi di drawer */
@@ -404,6 +411,11 @@ h2 { font-size: 17px; font-weight: 600; }
   .page-head { flex-wrap: wrap; }
   .form-row .field { min-width: 140px; flex: 1 1 45%; }
 
+  /* Scroll di area chat/daftar tidak "memantulkan" halaman (iOS) */
+  .messages, .chats { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  /* Chat panel jadi layar penuh: pastikan composer tetap di bawah tapi terlihat */
+  .chat-panel { height: 100%; }
+
   /* Tabel: semua kolom tetap ada, digeser horizontal di dalam kartu */
   .table-card { overflow-x: auto; }
   .table { min-width: 560px; }
@@ -413,7 +425,13 @@ h2 { font-size: 17px; font-weight: 600; }
 
 /* Ponsel kecil: buka mode kompak */
 @media (max-width: 520px) {
-  .composer { padding: 10px 12px; }
+  .composer {
+    padding: 10px 12px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+  }
+  .composer-row { gap: 6px; }
+  .composer-row .btn-primary { padding: 7px 12px; }
 
   /* Font & ukuran menyusut supaya konten tetap rapi di layar sempit */
   body { font-size: 13px; }
