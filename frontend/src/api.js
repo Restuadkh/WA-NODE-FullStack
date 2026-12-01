@@ -107,6 +107,11 @@ export const api = {
   },
   // Backward-compatible.
   deviceQr: (id) => request(`/api/devices/${id}/qr`).then(data),
+  deviceWebhookLogs: (id, { limit = 50, before = "", status = "all" } = {}) => {
+    const qs = new URLSearchParams({ limit: String(limit), status });
+    if (before) qs.set("before", before);
+    return request(`/api/devices/${id}/webhook-logs?${qs.toString()}`).then(data);
+  },
 
   // --- chat
   listChats: (deviceId) => request(`/api/devices/${deviceId}/chats`).then(data),

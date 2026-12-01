@@ -28,6 +28,9 @@ export default function Devices() {
   const [busy, setBusy] = useState(false);
   const [qrDevice, setQrDevice] = useState(null);
   const [editDevice, setEditDevice] = useState(null);
+  const [logDevice, setLogDevice] = useState(null);
+  const [logs, setLogs] = useState([]);
+  const [logsLoading, setLogsLoading] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -73,6 +76,19 @@ export default function Devices() {
       setError(e2.message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const loadLogs = async (d) => {
+    setLogDevice(d);
+    setLogsLoading(true);
+    try {
+      setLogs(await api.deviceWebhookLogs(d.id, { limit: 50 }));
+    } catch (e) {
+      setError(e.message);
+      setLogs([]);
+    } finally {
+      setLogsLoading(false);
     }
   };
 
@@ -193,6 +209,9 @@ export default function Devices() {
                         Edit
                       </button>
                     )}
+                    <button className="btn btn-sm" onClick={() => loadLogs(d)}>
+                      Log
+                    </button>
                     {canDelete && (
                       <button className="btn btn-sm btn-danger" onClick={() => remove(d)}>
                         Hapus
@@ -226,6 +245,55 @@ export default function Devices() {
           }}
           onConnected={load}
         />
+      )}
+
+      {logDevice && (
+        <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setLogDevice(null)}>
+          <div className="modal wide" role="dialog" aria-modal="true" aria-label="Log webhook">
+            <div className="modal-head">
+              <div>
+                <h2>Log Webhook</h2>
+                <p className="muted small">{logDevice.name} — 50 log terakhir (cache 15 detik).</p>
+              </div>
+              <div className="actions">
+                <button type="button" className="btn btn-sm" onClick={() => loadLogs(logDevice)}>Refresh</button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLogDevice(null)}>Tutup</button>
+              </div>
+            </div>
+            {logsLoading ? (
+              <div className="empty">Memuat…</div>
+            ) : logs.length === 0 ? (
+              <div className="empty">Belum ada log webhook.</div>
+            ) : (
+              <div className="table-card" style={{ maxHeight: 420, overflow: "auto" }}>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Waktu</th>
+                      <th>Event</th>
+                      <th>Status</th>
+                      <th>HTTP</th>
+                      <th>Durasi</th>
+                      <th>Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {logs.map((l) => (
+                      <tr key={l.id}>
+                        <td className="muted small">{fmt(l.createdAt)}</td>
+                        <td><code>{l.event}</code></td>
+                        <td>{l.success ? <span className="badge badge-success">Sukses</span> : <span className="badge badge-error">Gagal</span>}</td>
+                        <td className="mono">{l.status_code ?? "-"}</td>
+                        <td className="mono">{l.duration_ms != null ? `${l.duration_ms}ms` : "-"}</td>
+                        <td className="small muted" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>{l.error || l.url}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

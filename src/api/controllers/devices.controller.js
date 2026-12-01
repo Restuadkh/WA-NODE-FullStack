@@ -8,6 +8,7 @@ const mediaStore = require("../services/mediaStore");
 const logger = require("../services/logger");
 const { assertDeviceAccess } = require("../services/deviceAccess");
 const { normalizePhoneDigits } = require("../whatsapp/jid");
+const webhook = require("../services/webhook");
 
 const httpError = require("../services/httpError");
 
@@ -231,12 +232,23 @@ async function removeDevice(req, res) {
     if (chatIds.length) await Message.destroy({ where: { chat_id: chatIds }, transaction: t });
     await Chat.destroy({ where: { device_id: device.id }, transaction: t });
     await ContactName.destroy({ where: { device_id: device.id }, transaction: t });
+    await require("../models").WebhookLog.destroy({ where: { device_id: device.id }, transaction: t });
     await device.destroy({ transaction: t });
   });
   // File media di disk dihapus setelah DB berhasil (gagal hapus file tidak fatal).
   await mediaStore.removeDeviceMedia(device.id);
 
   res.json({ error: false, message: "Device dihapus" });
+}
+
+async function getDeviceWebhookLogs(req, res) {
+  const device = await findDevice(req.params.id);
+  await assertDeviceAccess(req.user, device.id);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+  const before = req.query.before ? String(req.query.before) : "";
+  const status = ["all", "success", "failed"].includes(String(req.query.status)) ? String(req.query.status) : "all";
+  const data = await webhook.listLogs(device.id, { limit, before, status });
+  res.json({ error: false, data });
 }
 
 module.exports = {
@@ -246,6 +258,7 @@ module.exports = {
   getDeviceQr,
   getDeviceLinkInfo,
   getDeviceStatus,
+  getDeviceWebhookLogs,
   removeDevice,
   redialDevice,
   findDevice,

@@ -70,6 +70,7 @@ router.get("/devices/:id/link", devices.getDeviceLinkInfo);
 // Backward-compatible alias (QR).
 router.get("/devices/:id/qr", devices.getDeviceQr);
 router.get("/devices/:id/status", devices.getDeviceStatus);
+router.get("/devices/:id/webhook-logs", devices.getDeviceWebhookLogs);
 // Redial paksa satu device: putus lalu mulai ulang koneksinya.
 router.post("/devices/:id/redial", admin, devices.redialDevice);
 router.delete("/devices/:id", admin, devices.removeDevice);
