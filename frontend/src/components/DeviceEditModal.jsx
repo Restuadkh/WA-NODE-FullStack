@@ -5,8 +5,11 @@ import { api } from "../api";
 // kosongkan secret untuk menghapus secret (signature tidak lagi dikirim).
 export default function DeviceEditModal({ device, onClose, onSaved }) {
   const [name, setName] = useState(device.name || "");
+  const [phone, setPhone] = useState(device.phone_number || "");
+  const [linkMode, setLinkMode] = useState(device.link_mode || "qr");
   const [url, setUrl] = useState(device.webhook_url || "");
   const [secret, setSecret] = useState(device.webhook_secret || "");
+  const [showSecret, setShowSecret] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -17,6 +20,8 @@ export default function DeviceEditModal({ device, onClose, onSaved }) {
     try {
       await api.updateDevice(device.id, {
         name: name.trim(),
+        phone_number: phone.trim(),
+        link_mode: linkMode,
         webhook_url: url.trim(),
         webhook_secret: secret,
       });
@@ -48,6 +53,28 @@ export default function DeviceEditModal({ device, onClose, onSaved }) {
         </label>
 
         <label className="field">
+          <span>Nomor WhatsApp (opsional, wajib untuk pairing code)</span>
+          <input
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="628123456789"
+            inputMode="numeric"
+            maxLength={30}
+          />
+        </label>
+
+        <label className="field">
+          <span>Mode linking</span>
+          <select value={linkMode} onChange={(e) => setLinkMode(e.target.value)}>
+            <option value="qr">QR Code</option>
+            <option value="code">Pairing Code</option>
+          </select>
+          <small className="muted">
+            Pilih mode yang dipakai saat tombol Tautkan ditekan. Pairing code membutuhkan nomor WhatsApp.
+          </small>
+        </label>
+
+        <label className="field">
           <span>Webhook URL (opsional)</span>
           <input
             value={url}
@@ -64,14 +91,19 @@ export default function DeviceEditModal({ device, onClose, onSaved }) {
 
         <label className="field">
           <span>Webhook secret (opsional)</span>
-          <input
-            value={secret}
-            onChange={(e) => setSecret(e.target.value)}
-            placeholder="string acak panjang"
-            type="password"
-            autoComplete="new-password"
-            maxLength={255}
-          />
+          <div className="input-with-action">
+            <input
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              placeholder="string acak panjang"
+              type={showSecret ? "text" : "password"}
+              autoComplete="new-password"
+              maxLength={255}
+            />
+            <button type="button" className="btn btn-sm" onClick={() => setShowSecret((v) => !v)}>
+              {showSecret ? "Sembunyikan" : "Lihat"}
+            </button>
+          </div>
           <small className="muted">
             Jika diisi, setiap request membawa header <code>X-Signature</code> (HMAC-SHA256).
             Kosongkan untuk menghapus secret.

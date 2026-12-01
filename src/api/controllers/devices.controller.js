@@ -53,6 +53,12 @@ function parseWebhookSecret(value) {
   return secret;
 }
 
+function parseLinkMode(value) {
+  const mode = String(value ?? "").trim().toLowerCase();
+  if (!["qr", "code"].includes(mode)) throw httpError("Mode tautan harus qr atau code", 400);
+  return mode;
+}
+
 // Hanya ubah field yang dikirim (undefined = biarkan seperti sebelumnya).
 function webhookPatch(body) {
   const patch = {};
@@ -101,6 +107,7 @@ async function createDevice(req, res) {
     name,
     instance_key: randomUUID(),
     phone_number: phone || null,
+    link_mode: parseLinkMode(req.body?.link_mode || "qr"),
     status: "pending_qr",
     ...webhookPatch(req.body || {}),
   });
@@ -123,18 +130,27 @@ async function updateDevice(req, res) {
     patch.name = name;
   }
 
+  if (body.phone_number !== undefined) {
+    const phone = normalizePhoneDigits(body.phone_number || "");
+    patch.phone_number = phone || null;
+  }
+
+  if (body.link_mode !== undefined) {
+    patch.link_mode = parseLinkMode(body.link_mode);
+  }
+
   await device.update(patch);
   // Instance yang sedang berjalan harus memakai nama/webhook terbaru.
   manager.refreshDevice(device);
   res.json({ error: false, data: serialize(device, req.user) });
 }
 
-// Status + QR / pairing code. Memulai instance bila belum berjalan (mis. setelah restart
-// server), juga untuk device offline/disconnected: retry otomatis terbatas (default 3x,
-// setelah itu berhenti — buka lagi tombol Tautkan untuk mencoba dari awal).
-async function getDeviceQr(req, res) {
+async function getDeviceLinkInfo(req, res) {
   const device = await findDevice(req.params.id);
   await assertDeviceAccess(req.user, device.id);
+  const method = String(req.query?.method || device.link_mode || "qr").toLowerCase() === "code" ? "code" : "qr";
+  const phone = normalizePhoneDigits(req.query?.phone || device.phone_number || "");
+
   let instance = manager.get(device.instance_key);
   // start() aman dipanggil berulang (tidak melakukan apa pun bila socket sudah ada). Dipanggil juga
   // untuk instance yang terputus / logout / QR-nya kedaluwarsa, supaya QR baru dibuat tanpa restart server.
@@ -142,15 +158,44 @@ async function getDeviceQr(req, res) {
     startInBackground(device, { maxAttempts: config.whatsapp.qrStartMaxAttempts });
     instance = manager.get(device.instance_key);
   }
+
+  let pairingCode = instance?.pairingCode || null;
+  if (method === "code" && !pairingCode && !instance?.online) {
+    if (!phone) {
+      throw httpError("Nomor WhatsApp wajib diisi untuk pairing code", 400);
+    }
+    // requestPairingCode butuh socket sudah ada. Saat instance baru start, tunggu sebentar.
+    for (let i = 0; i < 20 && instance && !instance.sock && !instance.online; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    if (instance?.sock && !instance.online && !instance.authState?.creds?.registered) {
+      try {
+        pairingCode = await instance.requestPairingCode(phone);
+      } catch (err) {
+        // Jangan gagalkan polling QR bila pairing code gagal sementara.
+        logger.warn({ err: err.message, device: device.id }, "Gagal meminta pairing code");
+      }
+    }
+  }
+
   res.json({
     error: false,
     data: {
       status: instance?.status || device.status,
-      qr: instance?.qr || null,
+      qr: method === "qr" ? instance?.qr || null : null,
+      pairing_code: method === "code" ? pairingCode : null,
       // Sesi retry terbatas (null = tidak sedang mencoba / sudah berhenti)
       attempts: instance?.info().bounded ?? null,
+      cooldown_ms: instance?.info().cooldown_ms ?? null,
+      method,
     },
   });
+}
+
+// Backward-compatible alias.
+async function getDeviceQr(req, res) {
+  req.query = { ...(req.query || {}), method: "qr" };
+  return getDeviceLinkInfo(req, res);
 }
 
 async function getDeviceStatus(req, res) {
@@ -199,6 +244,7 @@ module.exports = {
   createDevice,
   updateDevice,
   getDeviceQr,
+  getDeviceLinkInfo,
   getDeviceStatus,
   removeDevice,
   redialDevice,

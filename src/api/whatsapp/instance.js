@@ -95,6 +95,7 @@ class WhatsAppInstance extends EventEmitter {
     this.status = "disconnected";
     this.phone = null;
     this.qr = null; // data URL PNG
+    this.pairingCode = null;
 
     this.stopped = false;
     this.starting = null;
@@ -262,6 +263,7 @@ class WhatsAppInstance extends EventEmitter {
     if (connection === "open") {
       this.reconnectAttempts = 0;
       this.qr = null;
+      this.pairingCode = null;
       this.bounded = null; // koneksi sukses: sesi start terbatas selesai
       this.phone = phoneFromJid(sock.user?.id);
       this._setStatus("connected");
@@ -272,7 +274,24 @@ class WhatsAppInstance extends EventEmitter {
 
   async _onQr(sock, qr) {
     this.qr = await QRCode.toDataURL(qr, { margin: 1, width: 320 });
+    this.pairingCode = null;
     this._setStatus("pending_qr");
+  }
+
+  async requestPairingCode(phoneNumber) {
+    if (!this.sock) throw httpError("Socket belum siap, coba lagi sesaat", 409);
+    if (this.authState?.creds?.registered) {
+      throw httpError("Device sudah terhubung/terdaftar, logout dulu untuk pairing ulang", 409);
+    }
+
+    const phone = String(phoneNumber || "").replace(/\D/g, "");
+    if (!phone) throw httpError("Nomor WhatsApp wajib diisi untuk pairing code", 400);
+
+    const code = await this.sock.requestPairingCode(phone);
+    this.pairingCode = code;
+    this.qr = null;
+    this._setStatus("pending_qr");
+    return code;
   }
 
   async _onClose(error) {
@@ -282,6 +301,7 @@ class WhatsAppInstance extends EventEmitter {
     logger.info({ key: this.key, code, reason: error?.message?.slice(0, 200) }, "Koneksi WhatsApp terputus");
     this._closeSocket();
     this.qr = null;
+    this.pairingCode = null;
 
     if (this.stopped) return;
 
@@ -598,6 +618,7 @@ class WhatsAppInstance extends EventEmitter {
       status: this.status,
       phone: this.phone,
       has_qr: !!this.qr,
+      pairing_code: this.pairingCode,
       // Sesi start terbatas aktif: { attempts_used, attempts_max } — null bila tidak ada.
       bounded: this.bounded ? { attempts_used: this.bounded.count, attempts_max: this.bounded.max } : null,
       // Bila sesi terbatas baru gagal: berapa lama lagi endpoint QR boleh mulai sesi baru.

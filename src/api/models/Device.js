@@ -7,6 +7,11 @@ const Device = sequelize.define("Device", {
   name: { type: DataTypes.STRING, allowNull: false }, // label bebas, mis. "CS Fokus.Net"
   instance_key: { type: DataTypes.STRING, allowNull: false, unique: true },
   phone_number: { type: DataTypes.STRING, allowNull: true }, // diisi otomatis setelah terhubung
+  link_mode: {
+    type: DataTypes.ENUM("qr", "code"),
+    allowNull: false,
+    defaultValue: "qr",
+  },
   status: {
     type: DataTypes.ENUM("pending_qr", "connected", "disconnected", "logged_out"),
     defaultValue: "pending_qr",

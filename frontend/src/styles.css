@@ -31,8 +31,39 @@
   color-scheme: light;
 }
 
+/* Tema gelap: dipakai saat pilihan manual "Dark" (data-theme) ATAU saat belum
+   ada pilihan tersimpan dan sistem pengguna memakai mode gelap. */
+:root[data-theme="dark"] {
+  --bg: #0e0f0d;
+  --app: #161714;
+  --surface: #1b1c18;
+  --surface-2: #22231e;
+  --surface-3: #1e1f1b;
+  --border: #2d2e28;
+  --border-strong: #3b3c34;
+  --text: #ecebe4;
+  --muted: #9b9a90;
+  --accent: #eae8e0;
+  --accent-strong: #ffffff;
+  --accent-soft: #2a2b25;
+  --on-accent: #15160f;
+  --success: #6fcc9c;
+  --success-strong: #8ddbb2;
+  --success-soft: #1e3529;
+  --bubble-in: #22231e;
+  --bubble-out: #1d3a2b;
+  --bubble-auto: #252b3c;
+  --warn-bg: #3a2f10;
+  --warn-text: #f0cf7a;
+  --err-bg: #3d1a1a;
+  --err-text: #f4a3a3;
+  --shadow: none;
+  --shadow-sm: none;
+  color-scheme: dark;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0e0f0d;
     --app: #161714;
     --surface: #1b1c18;
@@ -134,8 +165,6 @@ h2 { font-size: 17px; font-weight: 600; }
 .alert { padding: 10px 13px; border-radius: 10px; font-size: 13px; margin: 10px 0; }
 .alert-error { background: var(--err-bg); color: var(--err-text); }
 .alert-success { background: var(--success-soft); color: var(--success-strong); }
-.dark .alert-success { background: var(--success-soft); color: var(--success-strong); }
-@media (prefers-color-scheme: dark) { .alert-success { background: var(--success-soft); color: var(--success-strong); } }
 .alert-warn { background: var(--warn-bg); color: var(--warn-text); }
 
 .card {
@@ -171,10 +200,10 @@ h2 { font-size: 17px; font-weight: 600; }
 .job-target { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Shell ---------- */
-/* Shell fullscreen: isi aplikasi memenuhi viewport. */
+/* Shell fullscreen: sidebar di kiri, konten memenuhi sisa viewport. */
 .shell {
   display: grid;
-  grid-template-columns: 248px 1fr;
+  grid-template-columns: 268px 1fr;
   height: 100dvh;
   min-height: 100dvh;
   margin: 0;
@@ -187,62 +216,126 @@ h2 { font-size: 17px; font-weight: 600; }
 .sidebar {
   background: var(--surface-3);
   border-right: 1px solid var(--border);
-  display: flex; flex-direction: column; padding: 18px 14px;
+  display: flex; flex-direction: column; padding: 16px 12px; gap: 4px;
+  min-height: 0;
 }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; padding: 2px 6px 16px; letter-spacing: -0.02em; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; padding: 4px 8px 18px; letter-spacing: -0.02em; }
+.brand-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand-lg { font-size: 20px; padding: 0 0 6px; }
 .brand-mark {
+  flex: none;
   display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px;
   background: var(--accent); color: var(--on-accent);
 }
+/* Logo berfungsi ganda: di mode rail sempit ia menjadi tombol untuk membuka menu. */
+.brand-toggle { border: 0; padding: 0; cursor: pointer; font: inherit; }
+.brand-toggle:hover { filter: brightness(1.08); }
 .profile-card {
   display: flex; align-items: center; gap: 10px;
   background: var(--surface-2); border: 1px solid var(--border);
-  border-radius: 14px; padding: 9px 11px; margin-bottom: 16px;
+  border-radius: 14px; padding: 9px 11px; margin-top: 10px;
 }
 .profile-avatar {
   width: 36px; height: 36px; font-size: 12px;
   background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
 }
-.profile-meta { min-width: 0; }
+button.profile-avatar { padding: 0; font-family: inherit; cursor: pointer; }
+.profile-meta { min-width: 0; flex: 1; }
 .profile-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profile-role { font-size: 11px; color: var(--muted); text-transform: capitalize; }
-.nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.profile-role { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-actions { display: flex; align-items: center; gap: 1px; flex: none; }
+.nav { display: flex; flex-direction: column; gap: 3px; flex: 1; min-height: 0; overflow-y: auto; }
+.nav-group { display: flex; flex-direction: column; gap: 3px; }
+.nav-group + .nav-group { margin-top: 6px; }
+.nav-group-label {
+  margin: 6px 0 4px; padding: 0 11px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted);
+}
 .nav-link {
-  display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 11px;
+  display: flex; align-items: center; gap: 11px; padding: 9px 11px; border-radius: 11px;
   color: var(--muted); text-decoration: none; font-weight: 500;
   border: 1px solid transparent; transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
+.nav-link > svg { flex: none; }
 .nav-link:hover { background: var(--surface-2); color: var(--text); }
 .nav-link.active {
   background: var(--surface); color: var(--text);
   border-color: var(--border); box-shadow: var(--shadow-sm);
 }
-.sidebar-foot { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-badge {
+  flex: none; font-size: 11px; font-weight: 600; line-height: 1;
+  padding: 4px 7px; border-radius: 99px;
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+}
+.nav-link.active .nav-badge { background: var(--accent-soft); border-color: transparent; color: var(--text); }
+.sidebar-foot { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; }
 .who-name { font-weight: 600; }
 .who-meta { font-size: 12px; color: var(--muted); word-break: break-all; }
 .content { min-width: 0; overflow: auto; background: var(--app); height: 100dvh; }
 
-/* Sidebar bisa diciutkan di desktop (disembunyikan) lalu dibuka lagi lewat handle.
+/* Toggle Light / Dark ala referensi. */
+.theme-toggle {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
+  padding: 3px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface-2);
+}
+.theme-toggle button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 6px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--muted);
+  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.theme-toggle button > svg { flex: none; }
+.theme-toggle button:hover { color: var(--text); }
+.theme-toggle button.active {
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm);
+}
+
+/* Sidebar bisa diciutkan menjadi rail ikon (desktop) lalu diperlebar lagi.
    Di mobile tombol ini tidak tampil — drawer tetap memakai hamburger di topbar. */
-.sidebar-collapse { display: none; margin-left: auto; }
-.sidebar-reopen { display: none; }
+.sidebar-collapse { display: none; flex: none; }
 
 @media (min-width: 861px) {
-  .sidebar-collapse { display: inline-flex; align-items: center; justify-content: center; }
-  .shell.sidebar-collapsed { grid-template-columns: 0 1fr; }
-  .shell.sidebar-collapsed .sidebar { display: none; }
-  /* Saat sidebar disembunyikan, ia keluar dari grid sehingga .content (satu-satunya
-     item) akan jatuh ke kolom ke-1 yang lebarnya 0 -> tampak blank. Paksa konten
-     mengisi seluruh lebar. */
-  .shell.sidebar-collapsed .content { grid-column: 1 / -1; }
-  .shell.sidebar-collapsed .sidebar-reopen {
-    display: inline-flex; align-items: center; justify-content: center;
-    position: fixed; top: 50%; left: 0; transform: translateY(-50%); z-index: 25;
-    border-radius: 0 10px 10px 0;
-    border: 1px solid var(--border); background: var(--surface);
-    box-shadow: var(--shadow-sm); padding: 10px 8px;
+  .sidebar-collapse { display: inline-flex; }
+  .shell.sidebar-collapsed { grid-template-columns: 76px 1fr; }
+  .sidebar { position: relative; transition: padding 0.15s ease; }
+  .shell.sidebar-collapsed .sidebar { padding: 16px 10px; align-items: stretch; }
+  .shell.sidebar-collapsed .nav { overflow: visible; }
+  /* Pemisah antar kelompok menu saat rail sempit (label kelompok disembunyikan). */
+  .shell.sidebar-collapsed .nav-group + .nav-group {
+    margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
   }
+  .shell.sidebar-collapsed .brand { justify-content: center; padding: 4px 0 16px; }
+  /* Saat rail: tombol « disembunyikan, logo menjadi tombol untuk melebarkan menu. */
+  .shell.sidebar-collapsed .sidebar-collapse { display: none; }
+  .shell.sidebar-collapsed .brand-name,
+  .shell.sidebar-collapsed .nav-label,
+  .shell.sidebar-collapsed .nav-group-label,
+  .shell.sidebar-collapsed .nav-badge,
+  .shell.sidebar-collapsed .profile-meta,
+  .shell.sidebar-collapsed .theme-toggle span { display: none; }
+  .shell.sidebar-collapsed .nav-link { justify-content: center; padding: 10px; }
+  .shell.sidebar-collapsed .profile-card {
+    justify-content: center; gap: 0;
+    padding: 6px 0; background: transparent; border-color: transparent;
+  }
+  .shell.sidebar-collapsed .profile-actions { display: none; }
+  .shell.sidebar-collapsed .theme-toggle { display: flex; flex-direction: column; }
+  .shell.sidebar-collapsed .theme-toggle button { padding: 9px 6px; }
+  /* Tooltip nama menu saat rail sempit (muncul saat hover/fokus). */
+  .shell.sidebar-collapsed .nav-link { position: relative; }
+  .shell.sidebar-collapsed .nav-link::after {
+    content: attr(data-label);
+    position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%);
+    padding: 5px 9px; border-radius: 8px; white-space: nowrap;
+    background: var(--accent); color: var(--on-accent);
+    font-size: 12px; font-weight: 500; pointer-events: none;
+    opacity: 0; transition: opacity 0.12s; z-index: 60; box-shadow: var(--shadow-sm);
+  }
+  .shell.sidebar-collapsed .nav-link:hover::after,
+  .shell.sidebar-collapsed .nav-link:focus-visible::after { opacity: 1; }
 }
 
 /* ---------- Page ---------- */
@@ -400,6 +493,7 @@ h2 { font-size: 17px; font-weight: 600; }
     position: sticky; top: 0; z-index: 20;
   }
   .topbar-title { font-weight: 700; font-size: 15px; }
+  .topbar-theme { margin-left: auto; }
   .hamburger { font-size: 18px; }
 
   /* .content berada di baris grid ke-2 (1fr). Tanpa override, height:100dvh
@@ -423,6 +517,8 @@ h2 { font-size: 17px; font-weight: 600; }
   }
   .sidebar.open { transform: none; }
   .brand { padding: 4px 8px 18px; } /* label brand & menu tampil lengkap lagi di drawer */
+  /* Di drawer, tombol ciutkan tidak relevan (memakai hamburger). */
+  .sidebar-collapse { display: none !important; }
 
   .page { padding: 18px 14px; max-width: 100%; }
   .inbox { grid-template-columns: 1fr; }
@@ -522,7 +618,11 @@ html.font-small .stat-value { font-size: 19px; }
 code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
 .mono { overflow-wrap: anywhere; }
 .pairing { color: var(--text); }
-.pairing-code { font-family: var(--mono); font-size: 32px; font-weight: 700; letter-spacing: 0.12em; margin-top: 6px; }
+.pairing-switch { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.pairing-code-box { text-align: center; padding: 12px; }
+.pairing-code { font-family: var(--mono); font-size: 32px; font-weight: 700; letter-spacing: 0.12em; margin-top: 6px; word-break: break-word; }
+.input-with-action { display: flex; gap: 8px; align-items: center; }
+.input-with-action input { flex: 1; }
 
 .switch { position: relative; display: inline-block; width: 38px; height: 22px; }
 .switch input { opacity: 0; width: 0; height: 0; }

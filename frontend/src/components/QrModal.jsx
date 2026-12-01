@@ -3,10 +3,12 @@ import { api } from "../api";
 import { getSocket } from "../socket";
 import StatusBadge from "./StatusBadge";
 
-// Menampilkan QR untuk satu device dan memantau status sampai terhubung.
+// Menampilkan QR/pairing code untuk satu device dan memantau status sampai terhubung.
 // Setiap polling juga membuat backend memulai ulang instance yang terputus / QR-nya kedaluwarsa.
 export default function QrModal({ device, onClose, onConnected }) {
-  const [info, setInfo] = useState(null); // { status, qr }
+  const method = device.link_mode === "code" ? "code" : "qr";
+  const phone = device.phone_number || "";
+  const [info, setInfo] = useState(null); // { status, qr, pairing_code }
   const [status, setStatus] = useState(device.status);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -18,7 +20,7 @@ export default function QrModal({ device, onClose, onConnected }) {
 
     const tick = async () => {
       try {
-        const d = await api.deviceQr(device.id);
+        const d = await api.deviceLinkInfo(device.id);
         if (!alive) return;
         setInfo(d);
         setStatus(d.status);
@@ -38,6 +40,8 @@ export default function QrModal({ device, onClose, onConnected }) {
         timer = setTimeout(tick, 3000);
       }
     };
+    setLoading(true);
+    setError("");
     tick();
 
     const socket = getSocket();
@@ -80,6 +84,13 @@ export default function QrModal({ device, onClose, onConnected }) {
           </button>
         </div>
 
+        {!connected && (
+          <p className="muted small">
+            Mode linking: <strong>{method === "code" ? "Pairing Code" : "QR Code"}</strong>.
+            {method === "code" ? ` Nomor: ${phone || "-"}.` : ""} Ubah mode di tombol <strong>Edit</strong> device.
+          </p>
+        )}
+
         <div className="qr-area">
           {connected ? (
             <div className="qr-done">
@@ -88,18 +99,32 @@ export default function QrModal({ device, onClose, onConnected }) {
             </div>
           ) : loading ? (
             <div className="qr-placeholder">Memuat…</div>
-          ) : info?.qr ? (
+          ) : method === "qr" && info?.qr ? (
             <img src={info.qr} alt="QR WhatsApp" className="qr-img" />
+          ) : method === "code" && info?.pairing_code ? (
+            <div className="pairing-code-box">
+              <div className="pairing-code">{info.pairing_code}</div>
+              <p className="muted small">Masukkan kode ini di WhatsApp &gt; Perangkat tertaut &gt; Tautkan dengan nomor telepon.</p>
+            </div>
           ) : (
-            <div className="qr-placeholder">{error || "Menunggu QR dari WhatsApp…"}</div>
+            <div className="qr-placeholder">
+              {error || (method === "qr" ? "Menunggu QR dari WhatsApp…" : "Menunggu pairing code dari WhatsApp…")}
+            </div>
           )}
         </div>
 
-        {!connected && (
+        {!connected && method === "qr" && (
           <ol className="qr-steps">
             <li>Buka WhatsApp di ponsel</li>
             <li>Pengaturan → Perangkat tertaut → Tautkan perangkat</li>
             <li>Arahkan kamera ke QR di atas (QR diperbarui otomatis)</li>
+          </ol>
+        )}
+        {!connected && method === "code" && (
+          <ol className="qr-steps">
+            <li>Buka WhatsApp di ponsel</li>
+            <li>Pengaturan → Perangkat tertaut → Tautkan perangkat</li>
+            <li>Pilih “Tautkan dengan nomor telepon saja” lalu masukkan kode</li>
           </ol>
         )}
         {!connected && retryNote && <p className="muted small">{retryNote}</p>}

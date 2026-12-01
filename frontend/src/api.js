@@ -96,8 +96,16 @@ export const api = {
     request(`/api/devices/${id}`, { method: "PUT", body: patch }).then(data),
   deleteDevice: (id) => request(`/api/devices/${id}`, { method: "DELETE" }),
   // -> { status, qr (data URL PNG | null), pairing_code | null,
-  //      attempts: { attempts_used, attempts_max } | null, cooldown_ms | null }.
-  // Device offline/disconnected dicoba ulang otomatis maksimal 3x (DEVICE_QR_START_ATTEMPTS).
+  //      attempts: { attempts_used, attempts_max } | null, cooldown_ms | null, method }.
+  // method opsional: "qr" | "code". Default mengikuti device.link_mode di backend.
+  deviceLinkInfo: (id, { method, phone = "" } = {}) => {
+    const qs = new URLSearchParams();
+    if (method) qs.set("method", method);
+    if (phone) qs.set("phone", phone);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request(`/api/devices/${id}/link${suffix}`).then(data);
+  },
+  // Backward-compatible.
   deviceQr: (id) => request(`/api/devices/${id}/qr`).then(data),
 
   // --- chat

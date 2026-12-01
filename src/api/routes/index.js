@@ -65,7 +65,9 @@ router.get("/devices", devices.listDevices);
 router.post("/devices", admin, devices.createDevice);
 router.put("/devices/:id", admin, devices.updateDevice);
 router.patch("/devices/:id", admin, devices.updateDevice);
-// QR boleh dibuka admin & agent untuk menautkan WhatsApp device.
+// Info tautan device: QR atau pairing code. Boleh dibuka admin & agent.
+router.get("/devices/:id/link", devices.getDeviceLinkInfo);
+// Backward-compatible alias (QR).
 router.get("/devices/:id/qr", devices.getDeviceQr);
 router.get("/devices/:id/status", devices.getDeviceStatus);
 // Redial paksa satu device: putus lalu mulai ulang koneksinya.

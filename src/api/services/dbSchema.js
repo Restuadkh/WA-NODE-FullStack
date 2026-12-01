@@ -28,6 +28,15 @@ const DEVICE_WEBHOOK_COLUMNS = {
   webhook_secret: { type: DataTypes.STRING(255), allowNull: true },
 };
 
+// Mode tautan device (QR / pairing code).
+const DEVICE_LINK_COLUMNS = {
+  link_mode: {
+    type: DataTypes.ENUM("qr", "code"),
+    allowNull: false,
+    defaultValue: "qr",
+  },
+};
+
 // Reply/quote pesan (v2.6). Kolom pesan yang dibalas.
 const REPLY_COLUMNS = {
   reply_to_wa_id: { type: DataTypes.STRING, allowNull: true },
@@ -82,6 +91,11 @@ async function ensureMediaColumns(options = {}) {
 async function ensureDeviceWebhookColumns(options = {}) {
   const { Device } = require("../models");
   return ensureColumns(Device, DEVICE_WEBHOOK_COLUMNS, options);
+}
+
+async function ensureDeviceLinkColumns(options = {}) {
+  const { Device } = require("../models");
+  return ensureColumns(Device, DEVICE_LINK_COLUMNS, options);
 }
 
 async function ensureReplyColumns(options = {}) {
@@ -141,15 +155,28 @@ async function ensureDeviceWebhookSchema({ log = () => {}, warn = log, dryRun = 
   }
 }
 
+async function ensureDeviceLinkSchema({ log = () => {}, warn = log, dryRun = false, tolerant = false } = {}) {
+  try {
+    return await ensureDeviceLinkColumns({ log, dryRun });
+  } catch (err) {
+    if (!tolerant) throw err;
+    warn(`Kolom link_mode device belum lengkap (${err.message}). Jalankan: npm run db:upgrade`);
+    return { added: [], existing: [] };
+  }
+}
+
 module.exports = {
   ensureMediaSchema,
   ensureMediaColumns,
   ensureMessageTypeEnum,
   ensureDeviceWebhookSchema,
   ensureDeviceWebhookColumns,
+  ensureDeviceLinkSchema,
+  ensureDeviceLinkColumns,
   ensureReplyColumns,
   MEDIA_COLUMNS,
   DEVICE_WEBHOOK_COLUMNS,
+  DEVICE_LINK_COLUMNS,
   REPLY_COLUMNS,
   TYPE_VALUES,
 };

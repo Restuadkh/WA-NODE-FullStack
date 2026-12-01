@@ -24,6 +24,7 @@ export default function Devices() {
   const [phone, setPhone] = useState("");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
+  const [showWebhookSecret, setShowWebhookSecret] = useState(false);
   const [busy, setBusy] = useState(false);
   const [qrDevice, setQrDevice] = useState(null);
   const [editDevice, setEditDevice] = useState(null);
@@ -124,14 +125,19 @@ export default function Devices() {
           </label>
           <label className="field grow">
             <span>Webhook secret (opsional)</span>
-            <input
-              value={webhookSecret}
-              onChange={(e) => setWebhookSecret(e.target.value)}
-              placeholder="untuk signature X-Signature"
-              type="password"
-              autoComplete="new-password"
-              maxLength={255}
-            />
+            <div className="input-with-action">
+              <input
+                value={webhookSecret}
+                onChange={(e) => setWebhookSecret(e.target.value)}
+                placeholder="untuk signature X-Signature"
+                type={showWebhookSecret ? "text" : "password"}
+                autoComplete="new-password"
+                maxLength={255}
+              />
+              <button type="button" className="btn btn-sm" onClick={() => setShowWebhookSecret((v) => !v)}>
+                {showWebhookSecret ? "Sembunyikan" : "Lihat"}
+              </button>
+            </div>
           </label>
           <button className="btn btn-primary" disabled={busy}>
             {busy ? "Membuat…" : "Buat & tautkan"}
