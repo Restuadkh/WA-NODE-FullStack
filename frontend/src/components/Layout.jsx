@@ -1,9 +1,11 @@
+import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import { useEffect, useState } from "react";
 import { useAuth } from "../auth";
+import { useTheme } from "../theme";
+import { api } from "../api";
 
 const Icon = ({ d }) => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={d} />
   </svg>
 );
@@ -19,18 +21,27 @@ const initials = (name) =>
     .map((w) => w[0]?.toUpperCase() || "")
     .join("") || "?";
 
+const ICONS = {
+  inbox: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z",
+  contacts: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  devices: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01",
+  webhook: "M9 6a3 3 0 1 1 2.83 2.06 5 5 0 0 0-4.2 3.44M15 6a3 3 0 1 1 2.83 2.06 5 5 0 0 1 .4 5.94M9 18a3 3 0 1 1-2.83-2.06A5 5 0 0 1 10.4 10M15 18a3 3 0 1 0 2.83-2.06A5 5 0 0 0 13.6 10M12 3v2M12 19v2",
+  users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+  api: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
+};
+
 export default function Layout() {
   const { user, logout } = useAuth();
+  const { theme, setTheme } = useTheme();
+
   // Mode font kecil (A-) — pilihan tersimpan dan diterapkan ke seluruh halaman.
   const [smallFont, setSmallFont] = useState(() => localStorage.getItem(FONT_KEY) === "1");
-
   useEffect(() => {
     document.documentElement.classList.toggle("font-small", smallFont);
     localStorage.setItem(FONT_KEY, smallFont ? "1" : "0");
   }, [smallFont]);
 
-  // Sidebar bisa diciutkan di desktop (disembunyikan) dan dibuka lagi lewat
-  // handle di tepi kiri. Di mobile tetap memakai drawer (hamburger).
+  // Sidebar desktop bisa diciutkan menjadi rail ikon; status disimpan.
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
   useEffect(() => {
     localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
@@ -52,6 +63,37 @@ export default function Layout() {
     return () => window.removeEventListener("keydown", onKey);
   }, [navOpen]);
 
+  // Badge jumlah device pada menu Devices (dihitung ringan sekali saat mount).
+  const [deviceCount, setDeviceCount] = useState(0);
+  useEffect(() => {
+    api
+      .listDevices()
+      .then((list) => setDeviceCount(list.length))
+      .catch(() => {});
+  }, []);
+
+  const navGroups = useMemo(
+    () => [
+      {
+        label: "Menu",
+        items: [
+          { to: "/dashboard", end: true, icon: ICONS.inbox, label: "Inbox" },
+          { to: "/contacts", icon: ICONS.contacts, label: "Kontak" },
+          { to: "/devices", icon: ICONS.devices, label: "Devices", badge: deviceCount || null },
+        ],
+      },
+      {
+        label: "Lainnya",
+        items: [
+          { to: "/webhook", icon: ICONS.webhook, label: "Webhook" },
+          ...(user?.role === "admin" ? [{ to: "/users", icon: ICONS.users, label: "Pengguna" }] : []),
+          { to: "/api-docs", icon: ICONS.api, label: "Dok API" },
+        ],
+      },
+    ],
+    [user?.role, deviceCount],
+  );
+
   return (
     <div className={`shell ${collapsed ? "sidebar-collapsed" : ""}`}>
       <header className="topbar">
@@ -62,7 +104,25 @@ export default function Layout() {
         >
           ☰
         </button>
-        <span className="topbar-title">WA Dashboard</span>
+        <span className="topbar-title">Fokus Gateway</span>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm icon-btn topbar-theme"
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          title={theme === "dark" ? "Mode terang" : "Mode gelap"}
+          aria-label={theme === "dark" ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
+        >
+          {theme === "dark" ? (
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+            </svg>
+          ) : (
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+            </svg>
+          )}
+        </button>
       </header>
 
       {navOpen && <div className="backdrop" onClick={() => setNavOpen(false)} />}
@@ -75,13 +135,29 @@ export default function Layout() {
         }}
       >
         <div className="brand">
-          <span className="brand-mark">
-            <Icon d="M4 20l1.4-4.2A8 8 0 1 1 8.2 18.6z" />
-          </span>
-          <span>WA Dashboard</span>
+          {collapsed ? (
+            <button
+              type="button"
+              className="brand-mark brand-toggle"
+              onClick={() => setCollapsed(false)}
+              title="Tampilkan menu"
+              aria-label="Tampilkan menu"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 20l1.4-4.2A8 8 0 1 1 8.2 18.6z" />
+              </svg>
+            </button>
+          ) : (
+            <span className="brand-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 20l1.4-4.2A8 8 0 1 1 8.2 18.6z" />
+              </svg>
+            </span>
+          )}
+          <span className="brand-name">Fokus Gateway</span>
           <button
             type="button"
-            className="btn btn-ghost btn-sm sidebar-collapse"
+            className="btn btn-ghost btn-sm sidebar-collapse icon-btn"
             onClick={() => setCollapsed(true)}
             title="Sembunyikan menu"
             aria-label="Sembunyikan menu"
@@ -90,70 +166,100 @@ export default function Layout() {
           </button>
         </div>
 
-        <div className="profile-card">
-          <span className="avatar profile-avatar">{initials(user?.name)}</span>
-          <div className="profile-meta">
-            <div className="profile-name">{user?.name}</div>
-            <div className="profile-role">{user?.role === "admin" ? "Admin" : "Agent"}</div>
-          </div>
-        </div>
-
-        <nav className="nav">
-          <NavLink to="/dashboard" end aria-label="Inbox" title="Inbox" className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
-            <Icon d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-            <span>Inbox</span>
-          </NavLink>
-          <NavLink to="/contacts" aria-label="Kontak" title="Kontak" className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
-            <Icon d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" />
-            <span>Kontak</span>
-          </NavLink>
-          <NavLink to="/devices" aria-label="Devices" title="Devices" className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
-            <Icon d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01" />
-            <span>Devices</span>
-          </NavLink>
-          {user?.role === "admin" && (
-            <NavLink to="/users" aria-label="Pengguna" title="Pengguna" className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
-              <Icon d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-              <span>Pengguna</span>
-            </NavLink>
-          )}
-          <NavLink to="/api-docs" aria-label="API" title="Dokumentasi API" className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
-            <Icon d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-            <span>Dok API</span>
-          </NavLink>
+        <nav className="nav" aria-label="Menu utama">
+          {navGroups.map((group) => (
+            <div className="nav-group" key={group.label}>
+              <p className="nav-group-label">{group.label}</p>
+              {group.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  aria-label={item.label}
+                  data-label={item.label}
+                  className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}
+                >
+                  <Icon d={item.icon} />
+                  <span className="nav-label">{item.label}</span>
+                  {item.badge ? <span className="nav-badge">{item.badge}</span> : null}
+                </NavLink>
+              ))}
+            </div>
+          ))}
         </nav>
 
         <div className="sidebar-foot">
-          <div className="who-meta">
-            {user?.email}
-          </div>
-          <div className="foot-actions">
+          <div className="theme-toggle" role="group" aria-label="Tema tampilan">
             <button
-              className="btn btn-ghost btn-sm"
-              onClick={() => setSmallFont((v) => !v)}
-              title={smallFont ? "Kembalikan ukuran font normal" : "Perkecil ukuran font"}
-              aria-label={smallFont ? "Font normal" : "Font kecil"}
+              type="button"
+              className={theme === "light" ? "active" : ""}
+              onClick={() => setTheme("light")}
+              aria-pressed={theme === "light"}
+              title="Tema terang"
             >
-              {smallFont ? "A+" : "A−"}
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </svg>
+              <span>Light</span>
             </button>
-            <button className="btn btn-ghost btn-sm" onClick={logout}>
-              Keluar
+            <button
+              type="button"
+              className={theme === "dark" ? "active" : ""}
+              onClick={() => setTheme("dark")}
+              aria-pressed={theme === "dark"}
+              title="Tema gelap"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+              </svg>
+              <span>Dark</span>
             </button>
+          </div>
+
+          <div className="profile-card">
+            {collapsed ? (
+              <button
+                type="button"
+                className="avatar profile-avatar"
+                onClick={() => setCollapsed(false)}
+                title="Tampilkan menu"
+                aria-label="Tampilkan menu"
+              >
+                {initials(user?.name)}
+              </button>
+            ) : (
+              <span className="avatar profile-avatar">{initials(user?.name)}</span>
+            )}
+            <div className="profile-meta">
+              <div className="profile-name">{user?.name}</div>
+              <div className="profile-role">{user?.email || (user?.role === "admin" ? "Admin" : "Agent")}</div>
+            </div>
+            <div className="profile-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm icon-btn"
+                onClick={() => setSmallFont((v) => !v)}
+                title={smallFont ? "Kembalikan ukuran font normal" : "Perkecil ukuran font"}
+                aria-label={smallFont ? "Font normal" : "Font kecil"}
+              >
+                {smallFont ? "A+" : "A−"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm icon-btn"
+                onClick={logout}
+                title="Keluar"
+                aria-label="Keluar"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
       </aside>
-
-      {collapsed && (
-        <button
-          type="button"
-          className="btn btn-sm sidebar-reopen"
-          onClick={() => setCollapsed(false)}
-          title="Tampilkan menu"
-          aria-label="Tampilkan menu"
-        >
-          ☰
-        </button>
-      )}
 
       <main className="content">
         <Outlet />

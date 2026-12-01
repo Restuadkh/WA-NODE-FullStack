@@ -63,7 +63,7 @@ function SendModal({ deviceId, contact, onClose }) {
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
-        {ok && <div className="alert" style={{ background: "var(--ok-bg,#ecfdf3)", color: "var(--ok-text,#166534)" }}>{ok}</div>}
+        {ok && <div className="alert alert-success">{ok}</div>}
 
         <label className="field">
           <span>Tipe pesan</span>
