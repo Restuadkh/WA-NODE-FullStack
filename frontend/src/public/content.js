@@ -1,4 +1,4 @@
-import { site } from "./site";
+﻿import { site } from "./site";
 
 const TIDAK_TERSEDIA =
   "Belum tersedia di source code proyek. Informasi ini perlu dilengkapi oleh pemilik situs sebelum digunakan sebagai data resmi usaha.";
@@ -6,8 +6,8 @@ const TIDAK_TERSEDIA =
 // Tentang Kami -------------------------------------------------------------
 export const aboutPage = {
   eyebrow: "Profil",
-  title: "Tentang WA Dashboard",
-  lead: "WA Dashboard adalah perangkat lunak dashboard web untuk mengelola koneksi WhatsApp, membalas percakapan bersama tim secara realtime, dan menyediakan API pengirim pesan bagi aplikasi lain.",
+  title: "Tentang Fokus Gateway",
+  lead: "Fokus Gateway adalah perangkat lunak dashboard web untuk mengelola koneksi WhatsApp, membalas percakapan bersama tim secara realtime, dan menyediakan API pengirim pesan bagi aplikasi lain.",
   updated: null,
   sections: [
     {
@@ -33,7 +33,7 @@ export const aboutPage = {
       title: "Latar Belakang & Tujuan",
       paragraphs: [
         "WhatsApp banyak dipakai sebagai kanal komunikasi dengan pelanggan. Saat beberapa orang menangani percakapan yang sama, tanpa dashboard yang terpusat percakapan mudah terlewat dan riwayatnya tersebar di beberapa perangkat.",
-        "WA Dashboard dibangun untuk menyatukan pengelolaan device, inbox bersama, dan pengiriman pesan melalui API dalam satu aplikasi web. Tujuan ini mengikuti deskripsi yang memang tersedia di dokumentasi proyek; tidak ada klaim pendirian usaha, tahun berdiri, atau pencapaian tertentu yang ditambahkan pada halaman ini.",
+        "Fokus Gateway dibangun untuk menyatukan pengelolaan device, inbox bersama, dan pengiriman pesan melalui API dalam satu aplikasi web. Tujuan ini mengikuti deskripsi yang memang tersedia di dokumentasi proyek; tidak ada klaim pendirian usaha, tahun berdiri, atau pencapaian tertentu yang ditambahkan pada halaman ini.",
       ],
     },
     {
@@ -62,7 +62,7 @@ export const aboutPage = {
       note: {
         type: "notice",
         title: "Harga dan paket",
-        text: "Source code tidak memuat daftar produk berharga, paket langganan, mekanisme checkout, atau integrasi payment gateway. Karena itu halaman ini tidak menampilkan harga, dan tidak ada klaim pembayaran online.",
+        text: "Halaman beranda menampilkan indikasi paket langganan bulanan. Pembayaran saat ini masih manual via transfer dan konfirmasi WhatsApp; belum ada checkout otomatis.",
       },
     },
     {
@@ -80,12 +80,12 @@ export const aboutPage = {
       id: "wilayah",
       title: "Wilayah Operasional & Kontak",
       paragraphs: [
-        "WA Dashboard adalah layanan berbasis web sehingga dapat diakses melalui jaringan internet. Batas wilayah operasional, jam layanan, dan data kontak resmi belum didefinisikan secara tertulis di dalam proyek.",
+        "Fokus Gateway adalah layanan berbasis web sehingga dapat diakses melalui jaringan internet. Batas wilayah operasional, jam layanan, dan data kontak resmi belum didefinisikan secara tertulis di dalam proyek.",
       ],
       items: [
         { label: "Wilayah operasional", text: "Belum ditetapkan secara tertulis" },
-        { label: "Email resmi", text: "Belum tersedia — lengkapi oleh pemilik situs" },
-        { label: "Telepon / WhatsApp", text: "Belum tersedia — lengkapi oleh pemilik situs" },
+        { label: "Email resmi", text: site.contact.email || "Belum tersedia" },
+        { label: "WhatsApp resmi", text: site.contact.whatsapp ? `+${site.contact.whatsapp}` : "Belum tersedia" },
         { label: "Alamat usaha", text: "Belum tersedia — lengkapi oleh pemilik situs" },
       ],
       paragraphsAfter: [
@@ -100,7 +100,7 @@ export const legalPages = {
   privacy: {
     eyebrow: "Informasi Legal",
     title: "Kebijakan Privasi",
-    lead: "Kebijakan ini menjelaskan data yang diproses oleh WA Dashboard, tujuan penggunaannya, dan hak Anda atas data pribadi. Kebijakan ini disusun berdasarkan implementasi yang memang ada di source code proyek pada tanggal berlaku di bawah ini.",
+    lead: "Kebijakan ini menjelaskan data yang diproses oleh Fokus Gateway, tujuan penggunaannya, dan hak Anda atas data pribadi. Kebijakan ini disusun berdasarkan implementasi yang memang ada di source code proyek pada tanggal berlaku di bawah ini.",
     updated: site.effectiveDate,
     sections: [
       {
@@ -126,7 +126,7 @@ export const legalPages = {
         id: "data-transaksi",
         title: "3. Informasi Transaksi",
         paragraphs: [
-          "Saat ini WA Dashboard tidak memiliki katalog produk berharga, keranjang, checkout, atau integrasi payment gateway. Karena itu, tidak ada data kartu pembayaran, nomor rekening, atau bukti transfer yang dikumpulkan oleh situs ini.",
+          "Pembayaran langganan saat ini dilakukan manual via transfer/konfirmasi WhatsApp; data kartu pembayaran tidak pernah dikumpulkan oleh situs ini.",
           "Jika di masa depan fitur pembayaran ditambahkan, jenis data transaksi yang dikumpulkan akan dijelaskan terlebih dahulu pada pembaruan kebijakan ini.",
         ],
       },
@@ -227,7 +227,7 @@ export const legalPages = {
         id: "kontak-privasi",
         title: "14. Kontak Terkait Privasi",
         paragraphs: [
-          "Gunakan halaman Hubungi Kami untuk pertanyaan, permintaan akses, koreksi, atau penghapusan data. Alamat email dan nomor telepon resmi belum tersedia di source code proyek dan perlu dilengkapi oleh pemilik situs agar kanal kontak dapat diverifikasi secara publik.",
+          "Gunakan halaman Hubungi Kami untuk pertanyaan, permintaan akses, koreksi, atau penghapusan data. Kanal kontak resmi dapat dilihat pada halaman Hubungi Kami dan footer situs.",
         ],
       },
       {
@@ -243,7 +243,7 @@ export const legalPages = {
   terms: {
     eyebrow: "Informasi Legal",
     title: "Syarat & Ketentuan",
-    lead: "Syarat dan ketentuan berikut mengatur penggunaan situs dan dashboard WA Dashboard. Silakan baca sebelum mendaftar, menautkan device, atau memakai API pengirim pesan.",
+    lead: "Syarat dan ketentuan berikut mengatur penggunaan situs dan dashboard Fokus Gateway. Silakan baca sebelum mendaftar, menautkan device, atau memakai API pengirim pesan.",
     updated: site.effectiveDate,
     sections: [
       {
@@ -301,7 +301,7 @@ export const legalPages = {
         id: "pembayaran",
         title: "7. Ketentuan Pembayaran & Status Pembayaran",
         paragraphs: [
-          "Situs ini belum memiliki integrasi payment gateway dan tidak memproses pembayaran online. Status pembayaran dengan demikian tidak tersedia untuk diverifikasi di dashboard.",
+          "Pembayaran langganan saat ini manual via transfer dan konfirmasi WhatsApp; status langganan dapat diverifikasi melalui admin/CS.",
           "Jika pembayaran di masa depan diintegrasikan, status pembayaran akan mengikuti konfirmasi dari penyedia pembayaran yang digunakan, bukan asumsi dari tampilan situs.",
         ],
       },
@@ -336,7 +336,7 @@ export const legalPages = {
         id: "tanggung-jawab",
         title: "11. Pembatasan Tanggung Jawab",
         paragraphs: [
-          "WA Dashboard memakai Baileys, yaitu implementasi tidak resmi dari protokol WhatsApp. Gangguan pada layanan WhatsApp, pemblokiran nomor, atau perubahan protokol dapat memengaruhi koneksi dan pengiriman pesan di luar kendali aplikasi ini.",
+          "Fokus Gateway memakai Baileys, yaitu implementasi tidak resmi dari protokol WhatsApp. Gangguan pada layanan WhatsApp, pemblokiran nomor, atau perubahan protokol dapat memengaruhi koneksi dan pengiriman pesan di luar kendali aplikasi ini.",
           "Sejauh diizinkan hukum, layanan tidak menjamin bahwa pesan selalu terkirim dalam waktu tertentu. Tanggung jawab atas isi pesan dan penerimanya berada pada pengguna yang mengirimkannya.",
         ],
       },
@@ -367,14 +367,14 @@ export const legalPages = {
   refund: {
     eyebrow: "Informasi Legal",
     title: "Kebijakan Pengembalian Dana",
-    lead: "Kebijakan ini menjelaskan bagaimana pengajuan pengembalian dana diproses. Karena situs ini belum memiliki pembayaran online, seluruh ketentuan yang berkaitan dengan transaksi bersifat kondisional dan akan diperbarui bila fitur pembayaran tersedia.",
+    lead: "Kebijakan ini menjelaskan bagaimana pengajuan pengembalian dana diproses. Pembayaran langganan saat ini manual via transfer dan konfirmasi WhatsApp; ketentuan berikut berlaku untuk pembayaran tersebut.",
     updated: site.effectiveDate,
     sections: [
       {
         id: "ruang-lingkup",
         title: "1. Ruang Lingkup & Kondisi Saat Ini",
         paragraphs: [
-          "Hingga tanggal berlaku kebijakan ini, WA Dashboard tidak menyediakan produk berharga, checkout, atau payment gateway. Karena itu tidak ada pembayaran yang dipungut melalui situs dan tidak tersedia proses refund otomatis.",
+          "Langganan Fokus Gateway dibayar di muka per bulan. Pengembalian dana dapat diajukan sesuai Kebijakan Refund.",
           "Jika Anda memiliki transaksi yang dilakukan di luar situs ini (misalnya transfer langsung ke pihak tertentu), pengembalian dananya menjadi tanggung jawab pihak yang menerima dana tersebut.",
         ],
       },
@@ -464,7 +464,7 @@ export const legalPages = {
   cancellation: {
     eyebrow: "Informasi Legal",
     title: "Kebijakan Pembatalan",
-    lead: "Kebijakan ini menjelaskan pembatalan penggunaan layanan WA Dashboard. Karena saat ini tidak ada pemesanan atau pembayaran online, ketentuan yang menyangkut pesanan berbayar dinyatakan secara kondisional.",
+    lead: "Kebijakan ini menjelaskan pembatalan penggunaan layanan Fokus Gateway. Langganan dibayar di muka per bulan; ketentuan pembatalan dan refund berlaku seperti dijelaskan.",
     updated: site.effectiveDate,
     sections: [
       {

@@ -49,6 +49,7 @@ export default function PublicLayout() {
 
   const current = Object.entries(pages).find(([, value]) => value.path === location.pathname);
   const breadcrumbLabel = current?.[1]?.h1;
+  const waDemo = `https://wa.me/${site.contact.whatsapp}?text=${encodeURIComponent("Halo, saya ingin uji coba Fokus Gateway")}`;
 
   return (
     <div className={`site-shell ${isHome ? "site-home" : "site-locked"}`}>
@@ -98,7 +99,7 @@ export default function PublicLayout() {
             </details>
           </nav>
 
-          <Link className="btn btn-primary site-login" to="/login">Masuk Dashboard</Link>
+          <a className="btn btn-primary site-login" href={waDemo} target="_blank" rel="noreferrer">Coba Gratis</a>
         </div>
       </header>
 
@@ -126,8 +127,11 @@ export default function PublicLayout() {
               </div>
               <p>{site.description}</p>
               <p className="site-footer-hint">
-                Informasi kontak resmi belum tersedia di konfigurasi proyek.
-                Gunakan <Link to="/hubungi-kami">formulir kontak</Link>.
+                Coba gratis via WhatsApp:{" "}
+                <a href={`https://wa.me/${site.contact.whatsapp}`} target="_blank" rel="noreferrer">
+                  +{site.contact.whatsapp}
+                </a>{" "}
+                ({site.contact.hours}).
               </p>
             </div>
             {footerColumns.map((column) => (

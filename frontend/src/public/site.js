@@ -1,87 +1,93 @@
 // Satu sumber kebenaran untuk identitas dan metadata halaman publik.
-// Hanya memakai informasi yang benar-benar ditemukan di proyek (package.json, README.md, dan source code).
 export const site = {
-  name: "WA Dashboard",
+  name: "Fokus Gateway",
+  tagline: "WhatsApp Gateway API untuk Bisnis",
   description:
-    "WA Dashboard adalah dashboard web untuk mengelola device WhatsApp, membalas percakapan secara realtime, dan mengirim pesan melalui API.",
+    "Fokus Gateway adalah layanan WhatsApp gateway: kelola banyak nomor, balas chat bersama tim secara realtime, dan kirim pesan otomatis lewat API & webhook.",
   developer: "Restuadkh",
   effectiveDate: "27 November 2026",
-  // Belum ditemukan di source code. TODO: lengkapi oleh pemilik situs sebelum submit ke payment gateway.
+  // TODO: ganti dengan nomor/e-mail resmi Anda sebelum produksi.
   contact: {
     legalName: null,
     address: null,
-    email: null,
+    email: "cs@fokusgateway.example",
     phone: null,
-    whatsapp: null,
-    hours: null,
+    // Nomor demo/uji coba & pemesanan (format internasional tanpa "+").
+    whatsapp: "6281234567890",
+    hours: "Setiap hari, 08.00–21.00 WIB",
   },
 };
+
+// Link WhatsApp siap pakai dengan pesan bawaan.
+export const waLink = (text = "Halo, saya ingin uji coba Fokus Gateway") =>
+  `https://wa.me/${site.contact.whatsapp}?text=${encodeURIComponent(text)}`;
 
 const meta = (path, title, description, h1) => ({ path, title, description, h1 });
 
 export const pages = {
   home: meta(
     "/",
-    "WA Dashboard — Gateway WhatsApp & Dashboard Pesan",
-    "Dashboard web untuk mengelola device WhatsApp, membalas chat bersama tim secara realtime, dan mengirim pesan lewat API.",
-    "Gateway WhatsApp yang rapi untuk tim Anda",
+    "Fokus Gateway — WhatsApp Gateway API Murah & Terpercaya",
+    "Kirim & terima pesan WhatsApp lewat API. Multi-device, inbox tim realtime, webhook, media lengkap. Uji coba gratis, harga mulai puluhan ribu per bulan.",
+    "WhatsApp Gateway untuk bisnis Anda — murah, lengkap, siap pakai",
   ),
   about: meta(
     "/tentang-kami",
-    "Tentang Kami — WA Dashboard",
-    "Profil WA Dashboard: layanan dashboard gateway WhatsApp untuk pengelolaan device, inbox tim, dan API pesan.",
-    "Tentang WA Dashboard",
+    "Tentang Kami — Fokus Gateway",
+    "Profil Fokus Gateway: layanan WhatsApp gateway untuk pengelolaan multi-device, inbox tim, dan API pengiriman pesan.",
+    "Tentang Fokus Gateway",
   ),
   privacy: meta(
     "/kebijakan-privasi",
-    "Kebijakan Privasi — WA Dashboard",
-    "Kebijakan privasi WA Dashboard mengenai data akun, percakapan WhatsApp, formulir kontak, dan hak data sesuai UU PDP No. 27 Tahun 2022.",
+    "Kebijakan Privasi — Fokus Gateway",
+    "Kebijakan privasi Fokus Gateway mengenai data akun, percakapan WhatsApp, formulir kontak, dan hak data sesuai UU PDP No. 27 Tahun 2022.",
     "Kebijakan Privasi",
   ),
   terms: meta(
     "/syarat-ketentuan",
-    "Syarat & Ketentuan — WA Dashboard",
-    "Syarat dan ketentuan penggunaan WA Dashboard, akun, device, inbox, API pengirim pesan, dan webhook.",
+    "Syarat & Ketentuan — Fokus Gateway",
+    "Syarat dan ketentuan penggunaan Fokus Gateway: akun, device, inbox, API pengirim pesan, dan webhook.",
     "Syarat & Ketentuan",
   ),
   refund: meta(
     "/kebijakan-refund",
-    "Kebijakan Pengembalian Dana — WA Dashboard",
-    "Kebijakan pengembalian dana WA Dashboard, termasuk transaksi ganda dan pembayaran gagal namun saldo terpotong.",
+    "Kebijakan Pengembalian Dana — Fokus Gateway",
+    "Kebijakan pengembalian dana Fokus Gateway, termasuk transaksi ganda dan pembayaran gagal namun saldo terpotong.",
     "Kebijakan Pengembalian Dana",
   ),
   cancellation: meta(
     "/kebijakan-pembatalan",
-    "Kebijakan Pembatalan — WA Dashboard",
-    "Ketentuan pembatalan penggunaan layanan dan penghapusan device pada WA Dashboard serta hubungannya dengan kebijakan refund.",
+    "Kebijakan Pembatalan — Fokus Gateway",
+    "Ketentuan pembatalan langganan dan penghapusan device pada Fokus Gateway serta hubungannya dengan kebijakan refund.",
     "Kebijakan Pembatalan",
   ),
   contact: meta(
     "/hubungi-kami",
-    "Hubungi Kami — WA Dashboard",
-    "Hubungi WA Dashboard melalui formulir kontak untuk pertanyaan layanan, privacy, atau pengajuan pengembalian dana.",
+    "Hubungi Kami — Fokus Gateway",
+    "Hubungi Fokus Gateway via WhatsApp atau formulir kontak untuk demo, pertanyaan layanan, atau pengajuan refund.",
     "Hubungi Kami",
   ),
   faq: meta(
     "/faq",
-    "FAQ — Pertanyaan Umum WA Dashboard",
-    "Jawaban atas pertanyaan umum seputar pemesanan, pembayaran, status, pengiriman pesan, refund, dan dukungan WA Dashboard.",
+    "FAQ — Pertanyaan Umum Fokus Gateway",
+    "Jawaban atas pertanyaan umum seputar pemesanan, pembayaran, status, pengiriman pesan, refund, dan dukungan Fokus Gateway.",
     "Pertanyaan yang Sering Diajukan",
   ),
   notFound: meta(
     "/404",
-    "Halaman Tidak Ditemukan — WA Dashboard",
-    "Halaman yang Anda cari tidak tersedia di WA Dashboard.",
+    "Halaman Tidak Ditemukan — Fokus Gateway",
+    "Halaman yang Anda cari tidak tersedia di Fokus Gateway.",
     "Halaman tidak ditemukan",
   ),
 };
 
 export const footerColumns = [
   {
-    title: "Informasi Perusahaan",
+    title: "Layanan",
     links: [
       { to: "/tentang-kami", label: "Tentang Kami" },
-      { to: "/hubungi-kami", label: "Kontak Kami" },
+      { to: "/hubungi-kami", label: "Kontak & Demo" },
+      { to: "/faq", label: "FAQ" },
     ],
   },
   {

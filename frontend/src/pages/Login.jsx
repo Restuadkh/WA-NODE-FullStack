@@ -30,7 +30,7 @@ export default function Login() {
               <path d="M4 20l1.4-4.2A8 8 0 1 1 8.2 18.6z" />
             </svg>
           </span>
-          <span>WA Dashboard</span>
+          <span>Fokus Gateway</span>
         </div>
         <p className="muted">Masuk untuk mengelola device dan membalas chat.</p>
 

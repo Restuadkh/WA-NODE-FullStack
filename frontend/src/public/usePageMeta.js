@@ -28,7 +28,7 @@ export function usePageMeta(page) {
     document.title = page.title;
     upsertMeta("name", "description", page.description);
     upsertMeta("property", "og:type", "website");
-    upsertMeta("property", "og:site_name", "WA Dashboard");
+    upsertMeta("property", "og:site_name", "Fokus Gateway");
     upsertMeta("property", "og:title", page.title);
     upsertMeta("property", "og:description", page.description);
     upsertMeta("property", "og:url", url);

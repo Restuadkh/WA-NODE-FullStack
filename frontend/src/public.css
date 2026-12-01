@@ -1,4 +1,4 @@
-/* Situs publik (beranda, profil, legal, kontak, FAQ).
+﻿/* Situs publik (beranda, profil, legal, kontak, FAQ).
    Memakai variabel warna yang sama dengan dashboard agar identitas brand tetap konsisten. */
 
 .site-shell {
@@ -179,18 +179,31 @@
 .site-aside-card a:hover { color: var(--text); text-decoration: underline; }
 .site-aside-link { display: block; margin-top: 12px; text-align: center; font-size: 13px; }
 
-/* ---------- Beranda ---------- */
-.site-hero-home { background: var(--surface); border-bottom: 1px solid var(--border); }
+.site-hero-home {
+  background:
+    radial-gradient(1100px 480px at 8% -20%, var(--accent-soft), transparent 60%),
+    radial-gradient(900px 480px at 108% 112%, var(--success-soft), transparent 55%),
+    var(--surface);
+  border-bottom: 1px solid var(--border);
+}
 .site-hero-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(240px, 0.8fr);
   gap: 40px;
   align-items: center;
-  padding-top: 60px;
-  padding-bottom: 60px;
+  padding-top: 64px;
+  padding-bottom: 64px;
 }
-.site-hero-grid h1 { font-size: clamp(28px, 4.4vw, 42px); line-height: 1.18; }
+.site-hero-grid h1 { font-size: clamp(28px, 4.4vw, 44px); line-height: 1.18; }
+.site-hero-accent { color: var(--accent-strong); }
 .site-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.site-hero-checklist {
+  display: flex; flex-wrap: wrap; gap: 8px 18px;
+  list-style: none; margin: 18px 0 0; padding: 0;
+  font-size: 13px; color: var(--muted);
+}
+.site-hero-checklist li { display: flex; align-items: center; gap: 7px; }
+.site-hero-checklist li::before { content: "✓"; color: var(--success); font-weight: 700; }
 .site-hero-panel {
   background: var(--surface-3);
   border: 1px solid var(--border);
@@ -201,13 +214,69 @@
 .site-hero-panel-head { display: flex; gap: 6px; margin-bottom: 16px; }
 .site-hero-panel-head span { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
 .site-hero-panel-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; }
-.site-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+.site-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: none; }
+.site-dot.warn { background: var(--warn-text); }
 .site-home-content { padding-top: 44px; padding-bottom: 64px; }
 .site-home-content h2 { font-size: 22px; margin-bottom: 16px; }
 .site-feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
 .site-feature { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
-.site-feature h3 { font-size: 15px; margin: 0 0 8px; }
+.site-feature h3 { font-size: 15px; margin: 10px 0 8px; }
 .site-feature p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--muted); }
+.site-feature-icon {
+  display: grid; place-items: center;
+  width: 42px; height: 42px; border-radius: 12px; font-size: 20px;
+  background: var(--accent-soft); color: var(--accent-strong);
+}
+
+/* ---------- Cara kerja & harga ---------- */
+.site-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.site-step {
+  display: flex; gap: 14px; align-items: flex-start;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+}
+.site-step-num {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px;
+  border-radius: 50%; background: var(--accent); color: var(--on-accent);
+  font-weight: 700; font-size: 15px;
+}
+.site-step h3 { font-size: 15px; margin: 0 0 6px; }
+.site-step p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--muted); }
+
+.site-pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; align-items: stretch; }
+.site-pricing {
+  display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px;
+  position: relative;
+}
+.site-pricing-hl { border-color: var(--accent); box-shadow: var(--shadow); }
+.site-pricing-flag {
+  position: absolute; top: -11px; left: 50%; transform: translateX(-50%);
+  background: var(--accent); color: var(--on-accent);
+  font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+  padding: 4px 12px; border-radius: 99px; white-space: nowrap;
+}
+.site-pricing h3 { font-size: 15px; margin: 0; }
+.site-pricing-tagline { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+.site-pricing-price { font-size: 30px; font-weight: 750; margin: 12px 0 12px; color: var(--accent-strong); }
+.site-pricing-price span { font-size: 13px; font-weight: 500; color: var(--muted); }
+.site-pricing-list { list-style: none; margin: 0 0 16px; padding: 0; flex: 1; }
+.site-pricing-list li { font-size: 13px; padding: 6px 0 6px 24px; position: relative; line-height: 1.5; }
+.site-pricing-list li::before { content: "âœ“"; position: absolute; left: 2px; color: var(--success); font-weight: 700; }
+
+.site-demo-cta {
+  margin: 34px 0;
+  padding: 26px 28px;
+  border-radius: 18px;
+  display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+  background: linear-gradient(120deg, var(--accent), var(--success-strong));
+  color: #ffffff;
+  box-shadow: var(--shadow);
+}
+.site-demo-cta h2 { color: #ffffff; margin-bottom: 6px; }
+.site-demo-cta p { margin: 0; font-size: 14px; line-height: 1.7; color: rgba(255, 255, 255, 0.92); max-width: 640px; }
+.site-demo-cta .btn { background: #ffffff; border-color: #ffffff; color: var(--accent-strong); font-weight: 600; flex: none; }
+.site-demo-cta .btn:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent-soft); }
+
 .site-info-box {
   margin: 34px 0;
   padding: 20px 22px;
@@ -228,6 +297,9 @@
   text-decoration: none;
 }
 .site-link-grid a:hover { border-color: var(--border-strong); }
+
+/* ---------- Hero visual: mock panel ---------- */
+.site-hero-panel-row .site-dot.ok { box-shadow: 0 0 0 3px var(--success-soft); }
 
 /* ---------- Kontak ---------- */
 .site-form { margin-top: 4px; }
@@ -254,7 +326,7 @@
 }
 .site-faq-item summary::-webkit-details-marker { display: none; }
 .site-faq-item summary::after { content: "+"; float: right; color: var(--muted); font-weight: 500; }
-.site-faq-item[open] summary::after { content: "−"; }
+.site-faq-item[open] summary::after { content: "âˆ’"; }
 .site-faq-item p { padding: 0 16px 16px; margin: 0; font-size: 13px; line-height: 1.8; color: var(--muted); }
 
 .site-not-found { padding-top: 80px; padding-bottom: 100px; }

@@ -12,7 +12,7 @@ const contactRows = [
   { label: "Alamat usaha", value: site.contact.address },
   { label: "Email resmi", value: site.contact.email },
   { label: "Telepon", value: site.contact.phone },
-  { label: "WhatsApp customer service", value: site.contact.whatsapp },
+  { label: "WhatsApp customer service", value: site.contact.whatsapp ? `+${site.contact.whatsapp}` : null },
   { label: "Jam operasional", value: site.contact.hours },
 ];
 

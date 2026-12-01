@@ -12,7 +12,8 @@ export default function Faq() {
         <p className="site-eyebrow">Bantuan</p>
         <h1>{pages.faq.h1}</h1>
         <p className="site-lead">
-          Pertanyaan berikut dijawab berdasarkan fitur yang benar-benar tersedia di WA Dashboard saat ini.
+          Fokus Gateway adalah WhatsApp gateway: kelola banyak nomor WA, balas chat bersama tim, dan kirim pesan lewat API.
+          Berikut jawaban atas pertanyaan yang sering diajukan.
         </p>
       </header>
 
