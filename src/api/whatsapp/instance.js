@@ -6,6 +6,7 @@ const {
   Browsers,
   DisconnectReason,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   downloadMediaMessage,
 } = require("@whiskeysockets/baileys");
 const config = require("../../config/config");
@@ -27,9 +28,22 @@ function buildSendOpts(opts = {}) {
 // Versi WhatsApp diambil sekali lalu dipakai bersama SEMUA instance. Sebelumnya setiap sesi
 // memanggil fetchLatestBaileysVersion() sendiri; saat banyak sesi dipulihkan/terhubung ulang,
 // permintaan yang menumpuk membuat proses lambat dan reconnect sesi lain ikut tertunda.
-let versionCache = { at: 0, version: null };
+let versionCache = { at: 0, version: null, source: null };
 let versionPromise = null;
 const VERSION_TTL_MS = 6 * 60 * 60 * 1000;
+
+function isUsableVersion(version) {
+  return Array.isArray(version) && version.length >= 3 && version.every((n) => Number.isInteger(n) && n >= 0);
+}
+
+async function fetchVersionWithTimeout(fn, timeoutMs = 8000) {
+  const result = await Promise.race([
+    fn(),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), timeoutMs)),
+  ]);
+  if (!isUsableVersion(result?.version)) throw new Error("Versi WA Web tidak valid");
+  return result.version;
+}
 
 // Error kecil untuk validasi kirim media (statusCode 400, ditangkap errorHandler).
 function httpError400(message) {
@@ -41,17 +55,25 @@ async function resolveVersion() {
     return versionCache.version;
   }
   // Satu permintaan versi untuk semua sesi yang start bersamaan.
-  versionPromise ??= Promise.race([
-    fetchLatestBaileysVersion(),
-    new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000)),
-  ])
-    .then((latest) => {
-      versionCache = { at: Date.now(), version: latest.version };
-      return latest.version;
-    })
-    .finally(() => {
-      versionPromise = null;
-    });
+  versionPromise ??= (async () => {
+    const errors = [];
+    for (const [source, fn] of [
+      ["wa-web", fetchLatestWaWebVersion],
+      ["baileys", fetchLatestBaileysVersion],
+    ]) {
+      try {
+        const version = await fetchVersionWithTimeout(fn);
+        versionCache = { at: Date.now(), version, source };
+        logger.info({ version: version.join("."), source }, "Memakai versi WA Web");
+        return version;
+      } catch (err) {
+        errors.push(`${source}: ${err.message}`);
+      }
+    }
+    throw new Error(errors.join("; ") || "Tidak bisa mengambil versi WA");
+  })().finally(() => {
+    versionPromise = null;
+  });
   return versionPromise;
 }
 
