@@ -620,7 +620,20 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 .pairing { color: var(--text); }
 .pairing-switch { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .pairing-code-box { text-align: center; padding: 12px; }
-.pairing-code { font-family: var(--mono); font-size: 32px; font-weight: 700; letter-spacing: 0.12em; margin-top: 6px; word-break: break-word; }
+.pairing-code {
+  font-family: var(--mono);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  margin-top: 6px;
+  word-break: break-word;
+  color: #1c1d19;
+  background: #f5f3ee;
+  display: inline-block;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #e6e2d9;
+}
 .input-with-action { display: flex; gap: 8px; align-items: center; }
 .input-with-action input { flex: 1; }
 
