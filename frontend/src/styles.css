@@ -148,7 +148,7 @@ h2 { font-size: 17px; font-weight: 600; }
 .btn-sm { padding: 5px 11px; font-size: 13px; }
 .btn-block { width: 100%; padding: 10px 14px; border-radius: 10px; }
 
-.input, .select, .field input, textarea {
+.input, .select, .field input, .field select, textarea {
   width: 100%;
   font: inherit;
   color: var(--text);
@@ -158,7 +158,7 @@ h2 { font-size: 17px; font-weight: 600; }
   padding: 9px 12px;
   transition: border-color 0.15s, background 0.15s;
 }
-.input:hover, .select:hover, .field input:hover, textarea:hover { border-color: var(--border-strong); }
+.input:hover, .select:hover, .field input:hover, .field select:hover, textarea:hover { border-color: var(--border-strong); }
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
 .field span { font-size: 12px; font-weight: 600; color: var(--muted); }
 

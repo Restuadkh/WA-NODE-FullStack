@@ -65,7 +65,7 @@ export default function DeviceEditModal({ device, onClose, onSaved }) {
 
         <label className="field">
           <span>Mode linking</span>
-          <select value={linkMode} onChange={(e) => setLinkMode(e.target.value)}>
+          <select className="select" value={linkMode} onChange={(e) => setLinkMode(e.target.value)}>
             <option value="qr">QR Code</option>
             <option value="code">Pairing Code</option>
           </select>
