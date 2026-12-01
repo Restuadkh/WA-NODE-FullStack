@@ -274,7 +274,10 @@ class WhatsAppInstance extends EventEmitter {
 
   async _onQr(sock, qr) {
     this.qr = await QRCode.toDataURL(qr, { margin: 1, width: 320 });
-    this.pairingCode = null;
+    // Pada mode pairing code, Baileys tetap bisa mengirim event QR berkala.
+    // Jangan hapus pairingCode yang sudah aktif agar kode tidak cepat berganti
+    // sebelum user sempat memasukkannya di WhatsApp.
+    if (this.device?.link_mode !== "code") this.pairingCode = null;
     this._setStatus("pending_qr");
   }
 

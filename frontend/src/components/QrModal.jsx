@@ -20,7 +20,7 @@ export default function QrModal({ device, onClose, onConnected }) {
 
     const tick = async () => {
       try {
-        const d = await api.deviceLinkInfo(device.id);
+        const d = await api.deviceLinkInfo(device.id, { method, phone });
         if (!alive) return;
         setInfo(d);
         setStatus(d.status);
