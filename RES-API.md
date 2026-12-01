@@ -113,15 +113,40 @@ Semua memerlukan `Authorization: Bearer <JWT>`.
 
 ### 3.1 Device
 
+> `:id` pada endpoint device di bawah bisa diisi **UUID device** (`id`) atau **`instance_key`**.
+
 | Method | Path | Akses | Fungsi |
 |---|---|---|---|
 | GET | `/api/devices` | JWT | Daftar device. `instance_key`/webhook hanya terlihat oleh admin |
 | POST | `/api/devices` | admin | Tambah device + mulai sesi |
 | PUT/PATCH | `/api/devices/:id` | admin | Ubah nama / webhook |
-| GET | `/api/devices/:id/qr` | JWT | QR untuk menautkan WhatsApp |
+| GET | `/api/devices/:id/link` | JWT | Info tautan: QR/pairing code (`?method=qr|code`) |
+| GET | `/api/devices/:id/qr` | JWT | Alias QR untuk menautkan WhatsApp |
 | GET | `/api/devices/:id/status` | JWT | Status & nomor device |
-| POST | `/api/devices/:id/redial` | admin | Putus lalu mulai ulang koneksi |
+| GET | `/api/devices/:id/webhook-logs` | JWT | Log webhook device |
+| POST | `/api/devices/:id/webhook-test` | JWT | Kirim event uji ke webhook device |
+| POST | `/api/devices/:id/redial` | admin | Putus lalu mulai ulang koneksi device |
 | DELETE | `/api/devices/:id` | admin | Logout + hapus device, chat, pesan, media |
+
+Contoh redial (pakai `instance_key`):
+
+```bash
+curl -X POST "https://wa.contoh.com/api/devices/<instance_key>/redial" \
+  -H "Authorization: Bearer <JWT_ADMIN>"
+```
+
+Respons:
+
+```json
+{
+  "error": false,
+  "message": "Redial dijalankan untuk device ini",
+  "data": {
+    "device_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "status": "disconnected"
+  }
+}
+```
 
 Contoh membuat device:
 

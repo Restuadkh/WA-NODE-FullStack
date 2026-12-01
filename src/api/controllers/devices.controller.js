@@ -68,8 +68,13 @@ function webhookPatch(body) {
   return patch;
 }
 
-async function findDevice(id) {
-  const device = await Device.findByPk(id);
+// Terima UUID device (id) atau instance_key agar endpoint device bisa dipanggil
+// dengan kunci yang terlihat di dashboard/API.
+async function findDevice(idOrKey) {
+  const value = String(idOrKey || "").trim();
+  if (!value) throw httpError("Device tidak ditemukan", 404);
+  let device = await Device.findByPk(value);
+  if (!device) device = await Device.findOne({ where: { instance_key: value } });
   if (!device) throw httpError("Device tidak ditemukan", 404);
   return device;
 }

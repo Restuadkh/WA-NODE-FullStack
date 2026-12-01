@@ -1,6 +1,25 @@
-# Changelog
+﻿# Changelog
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/); versi mengikuti SemVer.
+
+## [3.2.0] — 2026-11-30
+
+### Ditambah
+- **Device API pakai `instance_key`**: endpoint `/api/devices/:id/*` menerima UUID device atau `instance_key` sebagai parameter path. Contoh: `POST /api/devices/<instance_key>/redial`.
+
+### Diubah — Tampilan Dashboard (shell baru)
+- **Sidebar bergaya rail**: di desktop sidebar bisa diciutkan menjadi rail ikon sempit; setiap ikon menampilkan tooltip nama menu. Klik logo saat rail untuk melebarkan kembali. Status ciut tersimpan di `localStorage` (`wa_sidebar_collapsed`).
+- **Menu berkelompok**: navigasi dibagi menjadi grup **Menu** (Inbox, Kontak, Devices) dan **Lainnya** (Pengguna untuk admin, Dok API), dengan badge jumlah device.
+- **Kartu profil di bawah sidebar**: avatar inisial, nama/email, tombol perkecil font (A−/A+) dan tombol keluar.
+- **Toggle tema manual Light/Dark**: pilihan tersimpan di `localStorage` (`wa_theme`) dan diterapkan lewat `<html data-theme>`; bila belum pernah memilih, tema mengikuti preferensi sistem. Tersedia di sidebar dan tombol cepat di topbar (mobile).
+- **Anti-kedip tema**: skrip kecil `frontend/public/theme-init.js` menerapkan tema sebelum React mount (dimuat sebagai file eksternal agar lolos CSP).
+- **Responsif dipertahankan**: di ≤860px sidebar tetap berupa drawer (hamburger), inbox tetap satu panel dengan tombol kembali, dan composer tidak terpotong.
+
+### Diperbaiki
+- **Warna sukses di halaman Kontak** kini memakai kelas `.alert-success` (bukan gaya inline) sehingga ikut tema gelap.
+
+### 🧪 Tes
+- `npm run lint` lolos; `npm --prefix frontend run build` lolos. `npm test`: 32/33 lolos dengan 1 kegagalan baseline `markRead` (tidak terkait).
 
 ## [3.1.4] — 2026-11-30
 

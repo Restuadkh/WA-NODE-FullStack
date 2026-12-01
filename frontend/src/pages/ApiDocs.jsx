@@ -231,7 +231,7 @@ if (!hash_equals($expected, $request->header('X-Signature', ''))) abort(401);`}<
         <h2>Dashboard API (JWT)</h2>
         <p className="small">
           Endpoint untuk dashboard SPA / integrasi internal. Autentikasi memakai token JWT dari login, dikirim lewat
-          header <code className="inline">Authorization: Bearer &lt;TOKEN&gt;</code>.
+          header <code className="inline">Authorization: Bearer &lt;TOKEN&gt;</code>. Parameter <code className="inline">:id</code> pada endpoint device bisa berupa UUID device atau <code className="inline">instance_key</code>.
         </p>
         <Code>{`curl -X POST "https://wa.contoh.com/api/auth/login" \\
   -H "Content-Type: application/json" \\
@@ -257,11 +257,14 @@ if (!hash_equals($expected, $request->header('X-Signature', ''))) abort(401);`}<
           <tbody>
             <tr><td><code className="inline">/api/status</code></td><td>GET</td><td>Publik</td><td>Cek server hidup</td></tr>
             <tr><td><code className="inline">/api/auth/login</code></td><td>POST</td><td>Publik (rate limit)</td><td>Login, dapat JWT (maks 10 percobaan / 15 menit per IP)</td></tr>
-            <tr><td><code className="inline">/api/devices</code></td><td>GET</td><td>JWT</td><td>Daftar device</td></tr>
+            <tr><td><code className="inline">/api/devices</code></td><td>GET</td><td>JWT</td><td>Daftar device. <code className="inline">instance_key</code>/webhook hanya terlihat admin</td></tr>
             <tr><td><code className="inline">/api/devices</code></td><td>POST</td><td>JWT (admin)</td><td>Tambah device</td></tr>
-            <tr><td><code className="inline">/api/devices/:id</code></td><td>PUT / PATCH</td><td>JWT (admin)</td><td>Ubah nama / webhook device</td></tr>
-            <tr><td><code className="inline">/api/devices/:id/qr</code></td><td>GET</td><td>JWT (admin &amp; agent)</td><td>QR untuk menautkan WhatsApp</td></tr>
+            <tr><td><code className="inline">/api/devices/:id</code></td><td>PUT / PATCH</td><td>JWT (admin)</td><td>Ubah device (<code className="inline">:id</code> = UUID/<code className="inline">instance_key</code>)</td></tr>
+            <tr><td><code className="inline">/api/devices/:id/link</code></td><td>GET</td><td>JWT</td><td>Info tautan QR/pairing code</td></tr>
+            <tr><td><code className="inline">/api/devices/:id/qr</code></td><td>GET</td><td>JWT</td><td>Alias QR untuk menautkan WhatsApp</td></tr>
             <tr><td><code className="inline">/api/devices/:id/status</code></td><td>GET</td><td>JWT</td><td>Status &amp; nomor device</td></tr>
+            <tr><td><code className="inline">/api/devices/:id/webhook-logs</code></td><td>GET</td><td>JWT</td><td>Log webhook device</td></tr>
+            <tr><td><code className="inline">/api/devices/:id/webhook-test</code></td><td>POST</td><td>JWT</td><td>Kirim event uji webhook</td></tr>
             <tr><td><code className="inline">/api/devices/:id/redial</code></td><td>POST</td><td>JWT (admin)</td><td>Redial paksa satu device</td></tr>
             <tr><td><code className="inline">/api/devices/:id</code></td><td>DELETE</td><td>JWT (admin)</td><td>Logout + hapus device beserta chat &amp; media</td></tr>
             <tr><td><code className="inline">/api/devices/:deviceId/chats</code></td><td>GET</td><td>JWT</td><td>Daftar chat pada device</td></tr>
