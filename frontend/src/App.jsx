@@ -7,6 +7,7 @@ import Inbox from "./pages/Inbox";
 import Contacts from "./pages/Contacts";
 import Users from "./pages/Users";
 import ApiDocs from "./pages/ApiDocs";
+import Webhook from "./pages/Webhook";
 import PublicLayout from "./public/PublicLayout";
 import Home from "./public/pages/Home";
 import { About, Cancellation, Privacy, Refund, Terms } from "./public/pages/LegalPages";
@@ -37,6 +38,7 @@ export default function App() {
         <Route path="/dashboard" element={<Inbox />} />
         <Route path="/contacts" element={<Contacts />} />
         <Route path="/devices" element={<Devices />} />
+        <Route path="/webhook" element={<Webhook />} />
         <Route path="/users" element={user?.role === "admin" ? <Users /> : <Navigate to="/dashboard" replace />} />
         <Route path="/api-docs" element={<ApiDocs />} />
       </Route>

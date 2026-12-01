@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const config = require("../../config/config");
 const logger = require("./logger");
 const cache = require("./cache");
+const { normalizePhoneDigits } = require("../whatsapp/jid");
 
 let WebhookLog;
 function getWebhookLogModel() {
@@ -21,7 +22,8 @@ function logCacheKey(deviceId, options = {}) {
   const limit = Math.min(Math.max(Number(options.limit) || 50, 1), 200);
   const before = options.before ? String(options.before) : "";
   const status = String(options.status || "all");
-  return `webhook-logs:${deviceId}:${limit}:${before}:${status}`;
+  const event = String(options.event || "all");
+  return `webhook-logs:${deviceId}:${limit}:${before}:${status}:${event}`;
 }
 
 function invalidateWebhookLogCache(deviceId) {
@@ -69,6 +71,20 @@ function notify(event, device, data) {
     return;
   }
 
+  const { id, body, headers } = buildRequest(event, device, data, url);
+  logger.debug({ url, event, device_id: device.id, body, headers }, "Mengirim webhook");
+
+  deliver(url, body, headers)
+    .then(async ({ entry }) => {
+      if (!entry.success) logger.warn({ status: entry.status_code, event, device_id: device.id }, "Webhook ditolak penerima");
+      else logger.info({ event, status: entry.status_code, device_id: device.id }, "Webhook terkirim");
+      await persistLog({ ...entry, device_id: device.id, event, url, request_id: id });
+    })
+    .catch((err) => logger.warn({ err: err.message, event, device_id: device.id }, "Webhook gagal terkirim"));
+}
+
+// Susun payload + header sesuai format standar (dipakai notify & sendTest).
+function buildRequest(event, device, data, url) {
   const secret = device?.webhook_secret || config.webhook.secret;
   const id = crypto.randomUUID();
   const payload = {
@@ -90,60 +106,107 @@ function notify(event, device, data) {
     "X-Webhook-Id": id,
   };
   if (secret) headers["X-Signature"] = sign(secret, body);
-  logger.debug({ url, event, device_id: device.id, body, headers }, "Mengirim webhook");
+  return { id, body, headers };
+}
 
+// Kirim dan tunggu hasilnya. Selalu resolve dengan entry log (tidak melempar).
+async function deliver(url, body, headers) {
   const startedAt = Date.now();
-  fetch(url, {
-    method: "POST",
-    headers,
-    body,
-    signal: AbortSignal.timeout(config.webhook.timeoutMs),
-  })
-    .then(async (res) => {
-      const responseBody = clip(await res.text().catch(() => ""));
-      const entry = {
-        device_id: device.id,
-        event,
-        url,
-        request_id: id,
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body,
+      signal: AbortSignal.timeout(config.webhook.timeoutMs),
+    });
+    const responseBody = clip(await res.text().catch(() => ""));
+    return {
+      entry: {
         success: res.ok,
         status_code: res.status,
         duration_ms: Date.now() - startedAt,
         error: res.ok ? null : `HTTP ${res.status}`,
         payload: clip(body),
         response_body: responseBody || null,
-      };
-      if (!res.ok) logger.warn({ status: res.status, event, device_id: device.id }, "Webhook ditolak penerima");
-      else logger.info({ event, status: res.status, device_id: device.id }, "Webhook terkirim");
-      await persistLog(entry);
-    })
-    .catch(async (err) => {
-      logger.warn({ err: err.message, event, device_id: device.id }, "Webhook gagal terkirim");
-      await persistLog({
-        device_id: device.id,
-        event,
-        url,
-        request_id: id,
+      },
+      status: res.status,
+      ok: res.ok,
+    };
+  } catch (err) {
+    return {
+      entry: {
         success: false,
         status_code: null,
         duration_ms: Date.now() - startedAt,
         error: clip(err.message || "Webhook gagal terkirim", 1000),
         payload: clip(body),
         response_body: null,
-      });
-    });
+      },
+      status: null,
+      ok: false,
+    };
+  }
+}
+
+// Contoh data per event untuk tombol "kirim event uji" di dashboard.
+function testData(event, device) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const demoJid = `${normalizePhoneDigits(device.phone_number) || "6281234567890"}@s.whatsapp.net`;
+  if (event === "message.update") {
+    return {
+      id: `TEST-${nowSec}`,
+      jid: demoJid,
+      from_me: true,
+      status: "delivered",
+      previous_status: "sent",
+    };
+  }
+  if (event === "connection") {
+    return { status: "connected", phone: device.phone_number || "6281234567890" };
+  }
+  return {
+    id: `TEST-${nowSec}`,
+    jid: demoJid,
+    from_me: false,
+    push_name: "Uji Coba",
+    type: "text",
+    body: "Pesan uji webhook dari Fokus Gateway. Bila Anda menerima ini, webhook sudah benar.",
+    media_url: null,
+    media_mimetype: null,
+    media_filename: null,
+    media_ptt: false,
+    timestamp: nowSec,
+  };
+}
+
+/**
+ * Kirim satu event uji ke webhook device (dipakai tombol "Test" di halaman Devices).
+ * URL yang dipakai sama dengan notify(): device.webhook_url, fallback WEBHOOK_URL global.
+ * Mengembalikan null bila tidak ada URL yang dikonfigurasi.
+ */
+async function sendTest(event, device) {
+  const deviceUrl = String(device?.webhook_url || "").trim();
+  const url = deviceUrl || config.webhook.url;
+  if (!url) return null;
+
+  const { id, body, headers } = buildRequest(event, device, testData(event, device), url);
+  const { entry } = await deliver(url, body, headers);
+  await persistLog({ ...entry, device_id: device.id, event, url, request_id: id });
+  return { event, url, request_id: id, ...entry };
 }
 
 async function listLogs(deviceId, options = {}) {
   const limit = Math.min(Math.max(Number(options.limit) || 50, 1), 200);
   const before = options.before ? new Date(options.before) : null;
   const status = String(options.status || "all");
+  const event = String(options.event || "all");
   const where = { device_id: deviceId };
   if (before && !Number.isNaN(before.getTime())) where.createdAt = { [require("sequelize").Op.lt]: before };
   if (status === "success") where.success = true;
   if (status === "failed") where.success = false;
+  if (event !== "all") where.event = event;
 
-  const cacheKey = logCacheKey(deviceId, { limit, before: where.createdAt ? before.toISOString() : "", status });
+  const cacheKey = logCacheKey(deviceId, { limit, before: where.createdAt ? before.toISOString() : "", status, event });
   return cache.wrap(cacheKey, LOG_CACHE_TTL_MS, async () => {
     const rows = await getWebhookLogModel().findAll({
       where,
@@ -154,4 +217,4 @@ async function listLogs(deviceId, options = {}) {
   });
 }
 
-module.exports = { notify, sign, listLogs, invalidateWebhookLogCache };
+module.exports = { notify, sendTest, sign, listLogs, invalidateWebhookLogCache };

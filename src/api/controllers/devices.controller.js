@@ -7,8 +7,8 @@ const manager = require("../whatsapp/manager");
 const mediaStore = require("../services/mediaStore");
 const logger = require("../services/logger");
 const { assertDeviceAccess } = require("../services/deviceAccess");
-const { normalizePhoneDigits } = require("../whatsapp/jid");
 const webhook = require("../services/webhook");
+const { normalizePhoneDigits } = require("../whatsapp/jid");
 
 const httpError = require("../services/httpError");
 
@@ -247,8 +247,30 @@ async function getDeviceWebhookLogs(req, res) {
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
   const before = req.query.before ? String(req.query.before) : "";
   const status = ["all", "success", "failed"].includes(String(req.query.status)) ? String(req.query.status) : "all";
-  const data = await webhook.listLogs(device.id, { limit, before, status });
+  const event = ["all", "messages", "message.update", "connection"].includes(String(req.query.event))
+    ? String(req.query.event)
+    : "all";
+  const data = await webhook.listLogs(device.id, { limit, before, status, event });
   res.json({ error: false, data });
+}
+
+// Kirim satu event uji ke webhook device. Bila `event` tidak valid, memakai "messages".
+// Mengembalikan hasil pengiriman (status HTTP, durasi, response body) agar admin langsung
+// tahu webhook-nya bekerja atau tidak.
+async function testDeviceWebhook(req, res) {
+  const device = await findDevice(req.params.id);
+  await assertDeviceAccess(req.user, device.id);
+  const event = ["messages", "message.update", "connection"].includes(String(req.body?.event))
+    ? String(req.body.event)
+    : "messages";
+  const result = await webhook.sendTest(event, device);
+  if (!result) {
+    throw httpError(
+      "Webhook belum diatur untuk device ini. Isi Webhook URL lewat tombol Edit (atau WEBHOOK_URL global).",
+      400,
+    );
+  }
+  res.json({ error: false, message: "Event uji terkirim", data: result });
 }
 
 module.exports = {
@@ -259,6 +281,7 @@ module.exports = {
   getDeviceLinkInfo,
   getDeviceStatus,
   getDeviceWebhookLogs,
+  testDeviceWebhook,
   removeDevice,
   redialDevice,
   findDevice,

@@ -126,21 +126,105 @@ export default function ApiDocs() {
       </Endpoint>
 
       <section className="card docs-card">
-        <h2>Webhook (keluar)</h2>
+        <h2>Webhook (keluar) — Gateway → Aplikasi Anda</h2>
         <p className="small">
-          Server juga bisa mengirim event ke aplikasi Anda: <code className="inline">messages</code> (pesan masuk),{" "}
-          <code className="inline">message.update</code> (status terkirim/dibaca), dan <code className="inline">connection</code>{" "}
-          (status device). Diatur per device dari halaman Devices → Edit. Bila secret diisi, setiap request membawa header{" "}
-          <code className="inline">X-Signature: sha256=&lt;hex&gt;</code> (HMAC-SHA256 dari body mentah).
+          Gateway mengirim callback HTTP <code className="inline">POST</code> (JSON) ke aplikasi Anda setiap ada
+          pesan atau perubahan status device. Daftarkan URL di halaman <b>Devices → Edit</b>. Bila secret diisi,
+          setiap request membawa header <code className="inline">X-Signature: sha256=&lt;hex&gt;</code> (HMAC-SHA256
+          dari <b>body mentah</b>).
         </p>
+
+        <h3>Alur</h3>
+        <Code>{`WhatsApp ──► Fokus Gateway ──HTTP POST──► Aplikasi Anda
+                 │                        │
+                 │  event: messages       │ verifikasi X-Signature (raw body)
+                 │  event: message.update │ balas 2xx < 5 detik
+                 │  event: connection     │ proses berat -> queue`}</Code>
+
+        <h3>Header request</h3>
+        <table className="table">
+          <thead>
+            <tr><th>Header</th><th>Wajib</th><th>Keterangan</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code className="inline">Content-Type</code></td><td>Ya</td><td><code className="inline">application/json</code></td></tr>
+            <tr><td><code className="inline">X-Webhook-Event</code></td><td>Disarankan</td><td>Nama event (<code className="inline">messages</code> / <code className="inline">message.update</code> / <code className="inline">connection</code>).</td></tr>
+            <tr><td><code className="inline">X-Webhook-Id</code></td><td>Tidak</td><td>ID unik pengiriman — dipakai untuk idempotency/tracing.</td></tr>
+            <tr><td><code className="inline">X-Signature</code></td><td>Ya*</td><td><code className="inline">sha256=&lt;hex&gt;</code> = HMAC-SHA256 dari body mentah memakai secret device (atau <code className="inline">WEBHOOK_SECRET</code> global). Tidak ada secret = header tidak dikirim.</td></tr>
+            <tr><td><code className="inline">User-Agent</code></td><td>-</td><td><code className="inline">WA-Dashboard-Webhook/1.0</code></td></tr>
+          </tbody>
+        </table>
+
+        <h3>Envelope payload (semua event)</h3>
         <Code>{`{
-  "id": "uuid", "version": "1.0", "event": "messages",
-  "device_id": "3fa1...", "device_name": "CS Utama",
-  "timestamp": 1769500000000,
-  "data": { "id": "3EB0...", "jid": "628111111111@s.whatsapp.net",
-            "from_me": false, "push_name": "Budi", "type": "text",
-            "body": "Halo", "media_url": null, "timestamp": 1769499999 } }`}</Code>
-        <p className="muted small">Panduan integrasi &amp; verifikasi signature: berkas WebHook.md.</p>
+  "id": "6f1c2a9e-...",          // UUID unik — pakai untuk idempotency
+  "version": "1.0",
+  "event": "messages",           // messages | message.update | connection
+  "device_id": "3fa1...",         // ID device di gateway (stabil, aman sebagai kunci)
+  "device_name": "CS Utama",
+  "timestamp": 1769500000000,     // epoch milidetik (UTC)
+  "data": { ... }                // spesifik per event
+}`}</Code>
+
+        <h3>Event <code className="inline">messages</code> — pesan masuk/keluar</h3>
+        <Code>{`data: {
+  "id": "3EB0...",               // wa_message_id (dedupe: device_id + jid + id)
+  "jid": "628111111111@s.whatsapp.net",
+  "from_me": false,              // true = dikirim dari ponsel yang tertaut
+  "push_name": "Budi",
+  "type": "text",                // text | image | video | audio | sticker | document | other
+  "body": "Pesan uji webhook dari Fokus Gateway...",
+  "media_url": null,             // path relatif bertanda tangan; unduh segera
+  "media_mimetype": null, "media_filename": null, "media_ptt": false,
+  "timestamp": 1769499999        // epoch detik
+}`}</Code>
+
+        <h3>Event <code className="inline">message.update</code> — status pesan keluar</h3>
+        <Code>{`data: {
+  "id": "3EB0...",               // cocokkan dengan wa_message_id saat kirim
+  "jid": "628111111111@s.whatsapp.net",
+  "from_me": true,
+  "status": "delivered",         // sent -> delivered -> read (hanya transisi naik)
+  "previous_status": "sent",
+  "message_id": "0192...",       // ID pesan di database gateway (bila ada)
+  "chat_id": "b2c3...",          // ID chat di database gateway (bila ada)
+  "timestamp": 1769499999
+}`}</Code>
+
+        <h3>Event <code className="inline">connection</code> — status device</h3>
+        <Code>{`data: {
+  "status": "connected",         // pending_qr | connected | disconnected | logged_out
+  "phone": "628111111111"
+}`}</Code>
+
+        <h3>Verifikasi signature</h3>
+        <p className="small">
+          Hitung HMAC-SHA256 dari <b>byte body persis</b> (bukan hasil parse→stringify ulang), lalu bandingkan
+          constant-time dengan header <code className="inline">X-Signature</code>. Tidak cocok → tolak <code className="inline">401</code>.
+        </p>
+        <Code>{`// Node.js (Express) — pakai express.raw, bukan express.json
+const expected = "sha256=" + crypto.createHmac("sha256", SECRET).update(rawBody).digest("hex");
+const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(req.get("x-signature") || ""));
+
+// PHP
+$expected = 'sha256=' . hash_hmac('sha256', $request->getContent(), $secret);
+if (!hash_equals($expected, $request->header('X-Signature', ''))) abort(401);`}</Code>
+
+        <h3>Ringkasan</h3>
+        <table className="table">
+          <tbody>
+            <tr><td>Event</td><td><code className="inline">messages</code>, <code className="inline">message.update</code>, <code className="inline">connection</code></td></tr>
+            <tr><td>Timeout</td><td>5 detik, tanpa retry otomatis</td></tr>
+            <tr><td>Response yang diharapkan</td><td><code className="inline">2xx</code> (mis. <code className="inline">{`{"ok":true}`}</code>)</td></tr>
+            <tr><td>Idempotency</td><td>Simpan <code className="inline">X-Webhook-Id</code>; dedupe pesan dengan <code className="inline">device_id + jid + data.id</code></td></tr>
+            <tr><td>Webhook per device</td><td>Menerima semua event; filter <code className="inline">WEBHOOK_ALLOWED_EVENTS</code> hanya untuk fallback global</td></tr>
+          </tbody>
+        </table>
+        <p className="muted small">
+          Panduan integrasi lengkap (contoh penerima Node/PHP/Laravel/Python/Go, tunnel, troubleshooting):
+          berkas <code className="inline">WebHook.md</code> di root proyek. Uji dari dashboard: Devices → tombol
+          Log → kirim event uji.
+        </p>
       </section>
 
       <section className="card docs-card">

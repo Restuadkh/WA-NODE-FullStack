@@ -107,11 +107,14 @@ export const api = {
   },
   // Backward-compatible.
   deviceQr: (id) => request(`/api/devices/${id}/qr`).then(data),
-  deviceWebhookLogs: (id, { limit = 50, before = "", status = "all" } = {}) => {
-    const qs = new URLSearchParams({ limit: String(limit), status });
+  deviceWebhookLogs: (id, { limit = 50, before = "", status = "all", event = "all" } = {}) => {
+    const qs = new URLSearchParams({ limit: String(limit), status, event });
     if (before) qs.set("before", before);
     return request(`/api/devices/${id}/webhook-logs?${qs.toString()}`).then(data);
   },
+  // Kirim event uji ke webhook device. event: "messages" | "message.update" | "connection".
+  deviceWebhookTest: (id, event = "messages") =>
+    request(`/api/devices/${id}/webhook-test`, { method: "POST", body: { event } }).then(data),
 
   // --- chat
   listChats: (deviceId) => request(`/api/devices/${deviceId}/chats`).then(data),

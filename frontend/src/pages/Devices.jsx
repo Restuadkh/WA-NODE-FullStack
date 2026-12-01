@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { getSocket } from "../socket";
@@ -31,6 +31,10 @@ export default function Devices() {
   const [logDevice, setLogDevice] = useState(null);
   const [logs, setLogs] = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
+  const [testEvent, setTestEvent] = useState("messages");
+  const [testBusy, setTestBusy] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+  const [expandedLog, setExpandedLog] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -82,6 +86,8 @@ export default function Devices() {
   const loadLogs = async (d) => {
     setLogDevice(d);
     setLogsLoading(true);
+    setTestResult(null);
+    setExpandedLog(null);
     try {
       setLogs(await api.deviceWebhookLogs(d.id, { limit: 50 }));
     } catch (e) {
@@ -89,6 +95,21 @@ export default function Devices() {
       setLogs([]);
     } finally {
       setLogsLoading(false);
+    }
+  };
+
+  // Kirim event uji ke webhook device, lalu tampilkan hasilnya (status HTTP, durasi, response).
+  const sendTest = async (d, event = testEvent) => {
+    setTestBusy(true);
+    setTestResult(null);
+    try {
+      const result = await api.deviceWebhookTest(d.id, event);
+      setTestResult(result);
+      setLogs((prev) => [result, ...prev].slice(0, 50)); // tampilkan langsung di atas
+    } catch (e) {
+      setTestResult({ success: false, error: e.message });
+    } finally {
+      setTestBusy(false);
     }
   };
 
@@ -260,6 +281,41 @@ export default function Devices() {
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLogDevice(null)}>Tutup</button>
               </div>
             </div>
+
+            {/* Panel kirim event uji ke webhook */}
+            {isAdmin && (
+              <div className="webhook-test-panel">
+                <div className="field grow" style={{ marginBottom: 0 }}>
+                  <span>Event uji</span>
+                  <select
+                    className="select"
+                    value={testEvent}
+                    onChange={(e) => setTestEvent(e.target.value)}
+                  >
+                    <option value="messages">messages — pesan masuk</option>
+                    <option value="message.update">message.update — status pesan</option>
+                    <option value="connection">connection — status device</option>
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={testBusy}
+                  onClick={() => sendTest(logDevice)}
+                >
+                  {testBusy ? "Mengirim…" : "Kirim event uji"}
+                </button>
+              </div>
+            )}
+
+            {testResult && (
+              <div className={`alert ${testResult.success ? "alert-success" : "alert-error"}`}>
+                {testResult.success
+                  ? `Terkirim — HTTP ${testResult.status_code ?? "-"}, ${testResult.duration_ms ?? "-"}ms. Balasan: ${testResult.response_body || "(kosong)"}`
+                  : `Gagal: ${testResult.error}`}
+              </div>
+            )}
+
             {logsLoading ? (
               <div className="empty">Memuat…</div>
             ) : logs.length === 0 ? (
@@ -279,14 +335,36 @@ export default function Devices() {
                   </thead>
                   <tbody>
                     {logs.map((l) => (
-                      <tr key={l.id}>
-                        <td className="muted small">{fmt(l.createdAt)}</td>
-                        <td><code>{l.event}</code></td>
-                        <td>{l.success ? <span className="badge badge-success">Sukses</span> : <span className="badge badge-error">Gagal</span>}</td>
-                        <td className="mono">{l.status_code ?? "-"}</td>
-                        <td className="mono">{l.duration_ms != null ? `${l.duration_ms}ms` : "-"}</td>
-                        <td className="small muted" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>{l.error || l.url}</td>
-                      </tr>
+                      <Fragment key={l.id ?? `${l.request_id}-${l.createdAt}`}>
+                        <tr
+                          className="log-row"
+                          onClick={() => setExpandedLog((cur) => (cur === l.id ? null : l.id))}
+                          title="Klik untuk lihat payload & response"
+                        >
+                          <td className="muted small">{fmt(l.createdAt)}</td>
+                          <td><code>{l.event}</code></td>
+                          <td>{l.success ? <span className="badge badge-success">Sukses</span> : <span className="badge badge-error">Gagal</span>}</td>
+                          <td className="mono">{l.status_code ?? "-"}</td>
+                          <td className="mono">{l.duration_ms != null ? `${l.duration_ms}ms` : "-"}</td>
+                          <td className="small muted" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>{l.error || l.url}</td>
+                        </tr>
+                        {expandedLog === l.id && (
+                          <tr className="log-detail-row">
+                            <td colSpan={6}>
+                              <div className="log-detail-grid">
+                                <div>
+                                  <strong>Request (payload)</strong>
+                                  <pre>{l.payload || "(tidak terekam)"}</pre>
+                                </div>
+                                <div>
+                                  <strong>Response</strong>
+                                  <pre>{l.response_body || "(kosong)"}</pre>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
