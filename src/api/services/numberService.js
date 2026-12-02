@@ -6,7 +6,7 @@
 const { Op } = require("sequelize");
 const { ContactName, Chat } = require("../models");
 const cache = require("./cache");
-const { phoneFromJid } = require("../whatsapp/jid");
+const { phoneFromJid, normalizePhoneDigits } = require("../whatsapp/jid");
 
 function pickJid(key, suffix) {
   if (!key) return null;
@@ -247,6 +247,56 @@ function jidPhone(jid) {
   return phone || null;
 }
 
+/**
+ * Identitas untuk webhook (nomor <-> LID).
+ *
+ * Aturan: utamakan nomor asli (`@s.whatsapp.net`); pakai `@lid` hanya bila
+ * nomornya tidak diketahui. Grup (`@g.us`) selalu dikembalikan apa adanya.
+ *
+ * Mengembalikan:
+ *   jid          -> nomor bila ada, jika tidak `@lid`/jid asli (grup tetap grup)
+ *   phone_number -> digit nomor (mis. "628123456789") atau null
+ *   lid          -> jid `@lid` terkait atau null
+ */
+async function resolveWebhookIdentity(device, { jid, contactJid, contactLid } = {}) {
+  const deviceId = device?.id;
+  const raw = clean(jid) || "";
+  const phone = clean(contactJid);
+  const lid = clean(contactLid);
+
+  // Grup: jangan ganti dengan nomor pengirim, biarkan jid grup.
+  if (raw.endsWith("@g.us")) return { jid: raw, phone_number: null, lid: null };
+
+  const withPhone = (phoneJid, lidJid) => ({
+    jid: phoneJid,
+    phone_number: normalizePhoneDigits(phoneFromJid(phoneJid)) || null,
+    lid: lidJid || null,
+  });
+
+  // 1. Nomor sudah tersedia dari key pesan (remoteJidAlt/participant).
+  if (phone) return withPhone(phone, lid);
+  // 2. JID asli sudah berupa nomor.
+  if (raw.endsWith("@s.whatsapp.net")) return withPhone(raw, lid);
+
+  // 3. JID berupa `@lid`: cari nomornya di tabel kontak.
+  const lookup = lid || (raw.endsWith("@lid") ? raw : null);
+  if (deviceId && lookup) {
+    try {
+      const row = await ContactName.findOne({
+        where: { device_id: deviceId, lid_user: lookup, from_jid: { [Op.ne]: null } },
+        attributes: ["from_jid"],
+      });
+      const digits = normalizePhoneDigits(phoneFromJid(row?.from_jid));
+      if (digits) return { jid: `${digits}@s.whatsapp.net`, phone_number: digits, lid: lookup };
+    } catch {
+      // abaikan: fallback ke lid
+    }
+  }
+
+  // 4. Tidak ada nomor: kirim `@lid` (atau jid asli bila bukan lid).
+  return { jid: raw || null, phone_number: null, lid: lookup || null };
+}
+
 module.exports = {
   getWhatsappJid,
   getWhatsappLid,
@@ -255,6 +305,7 @@ module.exports = {
   upsertContact,
   syncContacts,
   getRegisteredName,
+  resolveWebhookIdentity,
   groupContactRows,
   contactPrimarySort,
   consolidateContacts,

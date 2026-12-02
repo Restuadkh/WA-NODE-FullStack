@@ -188,6 +188,8 @@ Dikirim untuk setiap pesan WhatsApp yang masuk/disinkronkan (termasuk pesan dari
   "data": {
     "id": "3EB0A1B2C3D4E5F6",
     "jid": "628123456789@s.whatsapp.net",
+    "phone_number": "628123456789",
+    "lid": null,
     "from_me": false,
     "push_name": "Budi",
     "type": "image",
@@ -204,7 +206,9 @@ Dikirim untuk setiap pesan WhatsApp yang masuk/disinkronkan (termasuk pesan dari
 | Field `data` | Tipe | Keterangan |
 |---|---|---|
 | `id` | string | ID pesan WhatsApp (`wa_message_id`). Unik per chat — pakai bersama `jid` untuk dedupe. |
-| `jid` | string | Pengirim/chat: `...@s.whatsapp.net` (pribadi), `...@g.us` (grup), `...@lid` |
+| `jid` | string | Pengirim/chat. **Nomor** (`...@s.whatsapp.net`) bila diketahui; `...@g.us` untuk grup; `...@lid` hanya bila nomornya tidak diketahui |
+| `phone_number` | string/null | Nomor WhatsApp (digit, mis. `628123456789`) bila diketahui — `null` bila hanya tersedia `@lid` |
+| `lid` | string/null | JID `@lid` terkait (mis. `123456789012345@lid`), `null` bila tidak ada |
 | `from_me` | boolean | `true` = dikirim dari nomor Anda (termasuk dari ponsel) |
 | `push_name` | string/null | Nama tampilan pengirim dari WhatsApp |
 | `type` | string | `text`, `image`, `video`, `audio`, `sticker`, `document`, `other` |
@@ -256,6 +260,8 @@ Berlaku untuk semua pesan keluar: dashboard, API `/api/message/*`, dan pesan yan
   "data": {
     "id": "3EB0A1B2C3D4E5F6",
     "jid": "628123456789@s.whatsapp.net",
+    "phone_number": "628123456789",
+    "lid": null,
     "from_me": true,
     "status": "delivered",
     "previous_status": "sent",
@@ -275,7 +281,9 @@ Berlaku untuk semua pesan keluar: dashboard, API `/api/message/*`, dan pesan yan
 | Field `data` | Tipe | Keterangan |
 |---|---|---|
 | `id` | string | ID pesan WhatsApp (`wa_message_id`). Pakai bersama `jid` untuk mencocokkan pesan. |
-| `jid` | string | Chat tujuan: `...@s.whatsapp.net`, `...@g.us`, `...@lid` |
+| `jid` | string | Chat tujuan. **Nomor** (`...@s.whatsapp.net`) bila diketahui; `...@g.us`; `...@lid` hanya bila nomornya tidak diketahui |
+| `phone_number` | string/null | Nomor WhatsApp (digit) bila diketahui |
+| `lid` | string/null | JID `@lid` terkait, `null` bila tidak ada |
 | `from_me` | boolean | Selalu `true` (status hanya untuk pesan keluar) |
 | `status` | string | Status baru: `sent`, `delivered`, atau `read` |
 | `previous_status` | string | Status sebelumnya di database |

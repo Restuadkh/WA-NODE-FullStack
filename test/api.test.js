@@ -779,6 +779,8 @@ test("status pesan keluar naik: sent -> delivered -> read, dan dikirim ke webhoo
     assert.equal(received[0].headers["x-webhook-event"], "message.update");
     assert.equal(payload.data.id, key.id);
     assert.equal(payload.data.jid, "628111111111@s.whatsapp.net");
+    assert.equal(payload.data.phone_number, "628111111111", "nomor WhatsApp dilampirkan");
+    assert.equal(payload.data.lid, null, "tanpa LID karena nomor sudah diketahui");
     assert.equal(payload.data.from_me, true);
     assert.equal(payload.data.status, "read");
     assert.equal(payload.data.previous_status, "sent");
@@ -794,6 +796,51 @@ test("status pesan keluar naik: sent -> delivered -> read, dan dikirim ke webhoo
     receiver.closeAllConnections?.();
     await new Promise((r) => receiver.close(r));
   }
+});
+
+test("webhook identity: utamakan nomor WhatsApp, @lid hanya bila nomor tidak diketahui", async () => {
+  const { resolveWebhookIdentity } = require("../src/api/services/numberService");
+  const deviceObj = { id: device.id };
+
+  // 1. Nomor tersedia dari key pesan -> dipakai, LID dilampirkan sebagai referensi.
+  let r = await resolveWebhookIdentity(deviceObj, {
+    jid: "555@lid",
+    contactJid: "628123000111@s.whatsapp.net",
+    contactLid: "555@lid",
+  });
+  assert.equal(r.jid, "628123000111@s.whatsapp.net");
+  assert.equal(r.phone_number, "628123000111");
+  assert.equal(r.lid, "555@lid");
+
+  // 2. JID berupa @lid yang punya pemetaan di tabel kontak -> dipetakan ke nomor.
+  const lid = "777001@lid";
+  await ContactName.create({
+    device_id: device.id,
+    from_jid: "628777000111@s.whatsapp.net",
+    lid_user: lid,
+    notify: "Tujuh",
+  });
+  r = await resolveWebhookIdentity(deviceObj, { jid: lid, contactJid: null, contactLid: lid });
+  assert.equal(r.jid, "628777000111@s.whatsapp.net");
+  assert.equal(r.phone_number, "628777000111");
+  assert.equal(r.lid, lid);
+
+  // 3. Tanpa nomor sama sekali -> kirim @lid apa adanya.
+  r = await resolveWebhookIdentity(deviceObj, { jid: "999888@lid", contactJid: null, contactLid: "999888@lid" });
+  assert.equal(r.jid, "999888@lid");
+  assert.equal(r.phone_number, null);
+  assert.equal(r.lid, "999888@lid");
+
+  // 4. Grup tidak diganti dengan nomor pengirim.
+  r = await resolveWebhookIdentity(deviceObj, {
+    jid: "12345@g.us",
+    contactJid: "628123000111@s.whatsapp.net",
+    contactLid: null,
+  });
+  assert.equal(r.jid, "12345@g.us");
+  assert.equal(r.phone_number, null);
+
+  await ContactName.destroy({ where: { device_id: device.id, lid_user: lid } });
 });
 
 test("gateway API: key, normalisasi nomor, nomor tidak terdaftar, device offline", async () => {

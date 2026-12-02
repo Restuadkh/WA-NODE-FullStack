@@ -151,11 +151,14 @@ async function deliver(url, body, headers) {
 // Contoh data per event untuk tombol "kirim event uji" di dashboard.
 function testData(event, device) {
   const nowSec = Math.floor(Date.now() / 1000);
-  const demoJid = `${normalizePhoneDigits(device.phone_number) || "6281234567890"}@s.whatsapp.net`;
+  const demoDigits = normalizePhoneDigits(device.phone_number) || "6281234567890";
+  const demoJid = `${demoDigits}@s.whatsapp.net`;
   if (event === "message.update") {
     return {
       id: `TEST-${nowSec}`,
       jid: demoJid,
+      phone_number: demoDigits,
+      lid: null,
       from_me: true,
       status: "delivered",
       previous_status: "sent",
@@ -167,6 +170,8 @@ function testData(event, device) {
   return {
     id: `TEST-${nowSec}`,
     jid: demoJid,
+    phone_number: demoDigits,
+    lid: null,
     from_me: false,
     push_name: "Uji Coba",
     type: "text",

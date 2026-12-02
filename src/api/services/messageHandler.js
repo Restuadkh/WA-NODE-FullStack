@@ -6,7 +6,7 @@ const mediaStore = require("./mediaStore");
 const cache = require("./cache");
 const config = require("../../config/config");
 const { parseContent, parseMedia, waTimestamp, findOrCreateChat, storeMessage } = require("./messageService");
-const { getWhatsappJid, getWhatsappLid, getWhatsappName, storeNumberName, getRegisteredName } = require("./numberService");
+const { getWhatsappJid, getWhatsappLid, getWhatsappName, storeNumberName, getRegisteredName, resolveWebhookIdentity } = require("./numberService");
 const { normalizePhoneDigits } = require("../whatsapp/jid");
 
 const IGNORED_JID = (jid) =>
@@ -165,9 +165,14 @@ async function handleIncoming(device, instance, msg, { fromHistory = false } = {
   // dan tanpa auto-reply (jangan menimpali chat berumur hari).
   if (fromHistory) return;
 
+  // Identitas webhook: kirim nomor WhatsApp bila diketahui, `@lid` hanya sebagai fallback.
+  const identity = await resolveWebhookIdentity(device, { jid, contactJid, contactLid });
+
   notify("messages", device, {
     id: msg.key.id,
-    jid,
+    jid: identity.jid,
+    phone_number: identity.phone_number,
+    lid: identity.lid,
     from_me: fromMe,
     push_name: msg.pushName || null,
     type: parsed.type,
@@ -207,9 +212,17 @@ async function handleStatusUpdates(device, updates) {
 
     // Status pesan juga dikirim ke webhook agar aplikasi lain bisa melacak
     // terkirim/dibaca tanpa polling. Hanya transisi naik (tidak ada duplikat).
+    // Identitas: nomor WhatsApp bila diketahui, `@lid` hanya sebagai fallback.
+    const identity = await resolveWebhookIdentity(device, {
+      jid: message.Chat?.wa_jid || key.remoteJid || null,
+      contactJid: getWhatsappJid(key),
+      contactLid: getWhatsappLid(key),
+    });
     notify("message.update", device, {
       id: key.id,
-      jid: message.Chat?.wa_jid || key.remoteJid || null,
+      jid: identity.jid,
+      phone_number: identity.phone_number,
+      lid: identity.lid,
       from_me: true,
       status,
       previous_status: previousStatus,

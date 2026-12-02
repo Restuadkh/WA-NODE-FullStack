@@ -2,6 +2,13 @@
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/); versi mengikuti SemVer.
 
+## [Belum dirilis]
+
+### Diubah — Webhook
+- **Identitas pakai nomor WhatsApp, bukan `@lid`**: event `messages` dan `message.update` kini mengirim `data.jid` sebagai **nomor** (`...@s.whatsapp.net`) bila nomor diketahui. `@lid` hanya dikirim bila nomornya benar-benar tidak ada (fallback). Untuk chat grup, `data.jid` tetap jid grup.
+- **Field baru `phone_number` dan `lid`**: nomor WhatsApp (digit) dilampirkan di `data.phone_number`, dan jid `@lid` terkait (bila ada) di `data.lid` — sehingga aplikasi penerima tetap bisa mengorelasikan nomor dengan LID.
+- Event uji (`webhook-test`) untuk `messages`/`message.update` ikut menyertakan field baru ini.
+
 ## [3.2.0] — 2026-11-30
 
 ### Ditambah
