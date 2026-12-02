@@ -74,7 +74,7 @@ router.get("/devices/:id/webhook-logs", devices.getDeviceWebhookLogs);
 // Kirim event uji ke webhook device (admin & agent yang punya akses device).
 router.post("/devices/:id/webhook-test", devices.testDeviceWebhook);
 // Redial paksa satu device: putus lalu mulai ulang koneksinya.
-router.post("/devices/:id/redial", admin, devices.redialDevice);
+router.post("/devices/:id/redial", devices.redialDevice);
 router.delete("/devices/:id", admin, devices.removeDevice);
 
 router.get("/devices/:deviceId/chats", chats.listChats);
