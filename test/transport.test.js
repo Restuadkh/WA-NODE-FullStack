@@ -16,6 +16,7 @@ Object.assign(process.env, {
   NODE_ENV: "test",
   JWT_SECRET: "test-secret-test-secret-test-secret",
   WHATSAPP_ENABLED: "false",
+  WA_WORKER_TRANSPORT: "ipc", // tes default ipc; tes ws menyetel kind secara eksplisit
   AUTH_DIR: authDir,
   LOG_LEVEL: "silent",
 });
@@ -25,6 +26,7 @@ const assert = require("node:assert/strict");
 
 const { encode, decode } = require("../src/worker/transport/wire");
 const { createClientTransport } = require("../src/worker/transport");
+const { sanitizeWorkerEnv } = require("../src/worker/env");
 const ws = require("../src/worker/transport/ws");
 
 const FAKE_WORKER = path.join(__dirname, "fixtures", "fakeWorker.js");
@@ -158,6 +160,40 @@ test("workerLauncher: nama app PM2 & alokasi port unik", () => {
   const c = {};
   assert.equal(_internal.resolvePort(c), pa);
   _internal.releasePort(c);
+});
+
+test("workerLauncher: deteksi aplikasi PM2 salah arah (script berbeda)", () => {
+  const { _internal } = require("../src/api/whatsapp/workerLauncher");
+  const script = "D:/repo/src/worker/whatsappWorker.js";
+  const ok = { pm2_env: { pm_exec_path: "D:/repo/src/worker/whatsappWorker.js", WA_WORKER_PORT: "41000" } };
+  const wrongScript = { pm2_env: { pm_exec_path: "D:/repo/src/server.js", WA_WORKER_PORT: "41000" } };
+  const wrongPort = { pm2_env: { pm_exec_path: "D:/repo/src/worker/whatsappWorker.js", WA_WORKER_PORT: "41001" } };
+
+  assert.equal(_internal.appMatches(ok, script, 41000), true);
+  assert.equal(_internal.appMatches(wrongScript, script, 41000), false, "script beda -> dibuat ulang");
+  assert.equal(_internal.appMatches(wrongPort, script, 41000), false, "port beda -> dibuat ulang");
+  assert.equal(_internal.appMatches(null, script, 41000), false);
+});
+
+test("worker env: metadata PM2 dibuang agar worker tidak mewarisi script main", () => {
+  const base = {
+    PATH: "/usr/bin",
+    NODE_ENV: "production",
+    name: "wa-dashboard",
+    pm_id: "0",
+    pm_exec_path: "/www/repo/src/server.js",
+    exec_interpreter: "node",
+    NODE_APP_INSTANCE: "0",
+    PM2_USAGE: "CLI",
+    WA_ARCH: "separated",
+  };
+  const env = sanitizeWorkerEnv(base);
+  for (const key of ["name", "pm_id", "pm_exec_path", "exec_interpreter", "NODE_APP_INSTANCE", "PM2_USAGE"]) {
+    assert.equal(key in env, false, `${key} harus dibuang`);
+  }
+  assert.equal(env.PATH, "/usr/bin");
+  assert.equal(env.NODE_ENV, "production");
+  assert.equal(env.WA_ARCH, "separated");
 });
 
 function freePort() {

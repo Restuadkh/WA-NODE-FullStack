@@ -147,6 +147,12 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
 
 **Catatan F6c (worker mandiri):** aktif hanya bila `WA_WORKER_TRANSPORT=ws` (bersama `WA_ARCH=separated`). Supervisor memanggil `workerLauncher` yang memakai API programatik `pm2` untuk menjalankan/menggunakan ulang aplikasi `wa-worker-<key>` di port `WA_WORKER_PORT_BASE + n`. Client WS menyambung ulang otomatis (backoff) sehingga restart worker oleh PM2 maupun restart main tidak memutus sesi; token deterministik menjaga worker lama tetap bisa disambung. Transport `ipc` tetap default agar perilaku/tes lama aman.
 
+**Pengaman anti-bentrok port (EADDRINUSE).** Dua lapis:
+1. `workerEnv` **membuang metadata PM2** yang diwarisi main (`pm_exec_path`, `pm_id`, `name`, `exec_interpreter`, `NODE_APP_INSTANCE`, `PM2_USAGE`) sebelum diteruskan ke worker. Tanpa ini, saat main dikelola PM2, PM2 bisa keliru memakai metadata main (`src/server.js`) untuk membuat aplikasi worker.
+2. `workerLauncher.ensureApp` memeriksa `pm_exec_path` aplikasi lama; bila tidak cocok dengan entry worker (mis. sisa deploy lama yang menunjuk `src/server.js`), aplikasi **dihapus lalu dibuat ulang**. Selain itu `src/server.js` punya pengaman: bila `WA_WORKER=1`, ia otomatis menjalankan entry worker alih-alih server HTTP.
+
+Gejala yang ditangani: `listen EADDRINUSE :::PORT` berulang dari proses yang seharusnya worker, disertai log `Mode production`/`Realtime (socket.io) aktif` di app worker. Bila masih terjadi, bersihkan aplikasi usang sekali: `pm2 delete all && pm2 start ecosystem.config.js`.
+
 ---
 
 ## 7. Catatan penting (jebakan)

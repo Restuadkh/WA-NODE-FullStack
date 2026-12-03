@@ -1,3 +1,12 @@
+// Pengaman: bila proses ini ternyata diluncurkan sebagai WORKER (mis. aplikasi PM2
+// worker yang salah arah ke `src/server.js`), jalankan entry worker — bukan server
+// HTTP. Ini mencegah dua proses memperebutkan PORT dashboard (EADDRINUSE) dan tidak
+// mengubah perilaku normal. Lihat ROADMAP-WORKER.md §5 F6c.
+if (process.env.WA_WORKER === "1") {
+  require("./worker/whatsappWorker");
+  return;
+}
+
 const http = require("http");
 const config = require("./config/config");
 const { validateConfig } = require("./config/validate");
@@ -53,7 +62,15 @@ async function main() {
   const server = http.createServer(app);
   initRealtime(server); // socket.io harus dipasang di server yang sama dengan yang listen
 
-  await new Promise((resolve) => server.listen(config.port, resolve));
+  // Port bentrok (mis. ada instance dashboard lain) = fatal & jelas, bukan sekadar
+  // "uncaught exception" yang membuat proses gagal tetap hidup tanpa melayani.
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(config.port, () => {
+      server.removeListener("error", reject);
+      resolve();
+    });
+  });
   logger.info(`Server berjalan di port ${config.port}`);
 
   if (config.whatsapp.restoreOnStartup) {

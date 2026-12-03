@@ -8,6 +8,7 @@ const { Device } = require("../models");
 const { WorkerClient } = require("./workerClient");
 const { attachHandlers } = require("./instanceBridge");
 const { createClientTransport } = require("../../worker/transport");
+const { sanitizeWorkerEnv } = require("../../worker/env");
 const { listStoredKeys, removeAuthState } = require("./authStore");
 const { normalizePhoneDigits } = require("./jid");
 
@@ -51,7 +52,7 @@ function resolveToken(entry) {
 
 function baseWorkerEnv(entry) {
   return {
-    ...process.env,
+    ...sanitizeWorkerEnv(process.env),
     WA_WORKER: "1",
     WA_WORKER_KEY: entry.client.key,
     WA_WORKER_TOKEN: resolveToken(entry),

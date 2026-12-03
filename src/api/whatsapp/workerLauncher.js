@@ -4,6 +4,7 @@ const path = require("path");
 const config = require("../../config/config");
 const logger = require("../services/logger");
 const { createClientTransport } = require("../../worker/transport");
+const { sanitizeWorkerEnv } = require("../../worker/env");
 
 /**
  * Peluncur worker mandiri (F6c) untuk transport jaringan (`WA_WORKER_TRANSPORT=ws`).
@@ -96,8 +97,10 @@ function call(api, method, ...args) {
 }
 
 function workerEnv({ key, token, host, port }) {
+  // Buang metadata PM2 yang diwarisi main; kalau tidak, aplikasi worker bisa
+  // dibuat dengan `script` milik main (src/server.js) dan bentrok port.
   return {
-    ...process.env,
+    ...sanitizeWorkerEnv(process.env),
     WA_WORKER: "1",
     WA_WORKER_KEY: key,
     WA_WORKER_TOKEN: token,
@@ -115,17 +118,36 @@ async function existingPort(api, name) {
   return Number.isFinite(port) && port > 0 ? port : null;
 }
 
+// Apakah aplikasi PM2 lama sudah menunjuk script + port yang benar?
+function appMatches(app, script, port) {
+  const currentScript = app?.pm2_env?.pm_exec_path;
+  if (!currentScript) return false;
+  if (path.resolve(currentScript) !== path.resolve(script)) return false;
+  const currentPort = Number(app?.pm2_env?.WA_WORKER_PORT);
+  return Number.isFinite(currentPort) ? currentPort === Number(port) : true;
+}
+
 // Jalankan bila belum ada, restart bila berhenti, reuse bila sudah online.
+// Aplikasi lama yang salah arah (mis. masih menunjuk `src/server.js`) dihapus dan
+// dibuat ulang agar worker tidak pernah menjalankan server HTTP.
 async function ensureApp({ name, script, key, token, host, port }) {
   return withPm2(async (api) => {
     const list = await call(api, "describe", name).catch(() => null);
     const app = Array.isArray(list) ? list[0] : null;
 
-    if (app?.pm2_env?.status === "online") return "reuse";
-    if (app) {
+    if (app && !appMatches(app, script, port)) {
+      logger.warn(
+        { name, current: app?.pm2_env?.pm_exec_path, expected: script },
+        "Aplikasi PM2 worker salah arah; dibuat ulang",
+      );
+      await call(api, "delete", name).catch(() => null);
+    } else if (app?.pm2_env?.status === "online") {
+      return "reuse";
+    } else if (app) {
       await call(api, "restart", name);
       return "restart";
     }
+
     await new Promise((resolve, reject) => {
       api.start(
         {
@@ -152,7 +174,7 @@ async function spawn(entry, cfg = config, log = logger) {
   const key = entry.client.key;
   const name = appName(key);
   const host = cfg.whatsapp.workerHost;
-  const script = cfg.whatsapp.workerEntry || DEFAULT_ENTRY;
+  const script = path.resolve(cfg.whatsapp.workerEntry || DEFAULT_ENTRY);
   entry.pm2Name = name;
 
   // Bila aplikasi PM2 sudah ada (mis. main di-restart), pakai port lamanya agar
@@ -206,5 +228,5 @@ module.exports = {
   stop,
   appName,
   // Diekspor untuk tes unit tanpa daemon PM2.
-  _internal: { resolvePort, releasePort, usedPorts },
+  _internal: { resolvePort, releasePort, usedPorts, appMatches, DEFAULT_ENTRY },
 };

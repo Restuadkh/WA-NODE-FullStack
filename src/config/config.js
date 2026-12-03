@@ -1,4 +1,6 @@
-require("dotenv").config({ quiet: true });
+// `DOTENV_CONFIG_PATH` dihormati agar tes dapat menunjuk file env yang tidak ada
+// (isolasi dari `.env` repo). Produksi tidak menyetelnya -> tetap memakai `.env`.
+require("dotenv").config({ path: process.env.DOTENV_CONFIG_PATH || undefined, quiet: true });
 const path = require("path");
 
 const bool = (value, fallback = false) =>
