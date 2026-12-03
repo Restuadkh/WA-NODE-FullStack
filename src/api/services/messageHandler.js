@@ -161,9 +161,12 @@ async function handleIncoming(device, instance, msg, { fromHistory = false } = {
   });
   if (!created) return;
 
-  // History sync: simpan saja ke DB — tanpa webhook (bisa ratusan pesan lama)
-  // dan tanpa auto-reply (jangan menimpali chat berumur hari).
-  if (fromHistory) return;
+  // Pesan yang datang saat device sempat offline dikirim Baileys dengan type "append"
+  // dan sampai ke sini sebagai fromHistory. Pesan tetap disimpan sebagai is_history,
+  // tetapi webhook HANYA dilewati bila forwardHistory dimatikan. Secara default pesan
+  // offline tetap diteruskan ke webhook (data.is_history=true) supaya gateway tidak
+  // kehilangan pesan — lihat WEBHOOK_FORWARD_HISTORY.
+  if (fromHistory && !config.webhook.forwardHistory) return;
 
   // Identitas webhook: kirim nomor WhatsApp bila diketahui, `@lid` hanya sebagai fallback.
   const identity = await resolveWebhookIdentity(device, { jid, contactJid, contactLid });
@@ -174,6 +177,7 @@ async function handleIncoming(device, instance, msg, { fromHistory = false } = {
     phone_number: identity.phone_number,
     lid: identity.lid,
     from_me: fromMe,
+    is_history: fromHistory,
     push_name: msg.pushName || null,
     type: parsed.type,
     body: parsed.body,

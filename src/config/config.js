@@ -101,5 +101,10 @@ module.exports = {
     includeKey: bool(process.env.WEBHOOK_INCLUDE_KEY),
     // Batas waktu request webhook (ms). Integrasi harus membalas 2xx secepat mungkin.
     timeoutMs: int(process.env.WEBHOOK_TIMEOUT_MS, 5000),
+    // true = pesan yang datang saat device sempat offline (Baileys "append") juga
+    // diteruskan ke webhook dengan penanda data.is_history=true. Ini penting untuk
+    // gateway: tanpa ini pesan offline hanya muncul di Inbox tetapi webhook tidak
+    // pernah dikirim. Set false untuk kembali ke perilaku lama (lewati pesan offline).
+    forwardHistory: bool(process.env.WEBHOOK_FORWARD_HISTORY, true),
   },
 };

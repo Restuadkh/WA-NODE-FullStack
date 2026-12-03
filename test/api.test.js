@@ -378,6 +378,62 @@ test("pesan masuk: tersimpan, dedupe, nama kontak, grup, pesan sistem diabaikan"
   assert.equal(mine.status, "sent");
 });
 
+test("webhook: pesan offline/history diteruskan default (is_history=true)", async () => {
+  const config = require("../src/config/config");
+  const received = [];
+  const receiver = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      received.push({ raw, headers: req.headers });
+      res.writeHead(200).end("ok");
+    });
+  });
+  await new Promise((r) => receiver.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${receiver.address().port}/hook`;
+  const waitFor = async (n) => {
+    for (let i = 0; i < 100 && received.length < n; i++) await new Promise((r) => setTimeout(r, 20));
+  };
+  const oldUrl = device.webhook_url;
+  const oldForward = config.webhook.forwardHistory;
+  try {
+    device.webhook_url = url;
+    config.webhook.forwardHistory = true;
+
+    await handleIncoming(
+      device,
+      instance,
+      incoming("pesan saat offline", { key: { remoteJid: "628333333333@s.whatsapp.net", fromMe: false, id: "HIST-1" } }),
+      { fromHistory: true },
+    );
+    await waitFor(1);
+    assert.equal(received.length, 1, "pesan offline harus diteruskan ke webhook");
+    const payload = JSON.parse(received[0].raw);
+    assert.equal(payload.event, "messages");
+    assert.equal(payload.data.body, "pesan saat offline");
+    assert.equal(payload.data.is_history, true);
+    const row = await Message.findOne({ where: { wa_message_id: "HIST-1" } });
+    assert.equal(row.is_history, true);
+
+    // forwardHistory=false -> kembali ke perilaku lama: tidak ada webhook.
+    const before = received.length;
+    config.webhook.forwardHistory = false;
+    await handleIncoming(
+      device,
+      instance,
+      incoming("offline kedua", { key: { remoteJid: "628333333333@s.whatsapp.net", fromMe: false, id: "HIST-2" } }),
+      { fromHistory: true },
+    );
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(received.length, before, "webhook dilewati saat forwardHistory=false");
+  } finally {
+    device.webhook_url = oldUrl;
+    config.webhook.forwardHistory = oldForward;
+    receiver.closeAllConnections?.();
+    await new Promise((r) => receiver.close(r));
+  }
+});
+
 test("contact_name: pesan masuk tidak menimpa nama kontak yang sudah terdaftar", async () => {
   const chat = await Chat.findOne({ where: { wa_jid: "628111111111@s.whatsapp.net" } });
   assert.equal(chat.contact_name, "Budi");
@@ -722,7 +778,7 @@ test("reply: membalas pesan pribadi & grup menyertakan quoted key yang benar", a
   assert.equal(quoted3.key.participant, incG.sender_jid);
 });
 
-test("history sync (reconnect): pesan lama disimpan tanpa auto-reply & webhook", async () => {
+test("history sync (reconnect): pesan lama disimpan tanpa auto-reply", async () => {
   // Riwayat ala Baileys: tipe "append", berisi pesan masuk & keluar saat device offline.
   const historyMsg = (text, jid, fromMe, id) => ({
     key: { remoteJid: jid, fromMe, id },
@@ -746,7 +802,8 @@ test("history sync (reconnect): pesan lama disimpan tanpa auto-reply & webhook",
   assert.equal(msgs.find((m) => m.wa_message_id === "HS1").direction, "incoming");
   assert.equal(msgs.find((m) => m.wa_message_id === "HS2").direction, "outgoing");
 
-  // Tidak ada auto-reply terkirim & tidak ada webhook history
+  // Tidak ada auto-reply terkirim. Webhook history mengikuti WEBHOOK_FORWARD_HISTORY
+  // (diuji terpisah); di sini device tidak punya URL sehingga tidak ada pengiriman.
   assert.equal(sent.length, sentBefore, "auto-reply tidak terpicu oleh history");
 
   // Untuk chat BARU dari history: last_message_at = waktu pesan history (sudah benar).
