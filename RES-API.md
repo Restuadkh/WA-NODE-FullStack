@@ -7,6 +7,27 @@ Dokumen ini menjelaskan API yang tersedia pada **v3.0.0** (versi ramping). Untuk
 
 ---
 
+## 0. Arsitektur — mode `embedded` vs `separated`
+
+Sejak v3.x gateway bisa dijalankan dalam dua mode (env `WA_ARCH`):
+
+- `embedded` (default) — Baileys hidup di proses yang sama dengan dashboard (perilaku lama).
+- `separated` — dashboard (control/main) berjalan sebagai satu proses PM2, sedangkan **tiap device WhatsApp dijalankan di proses worker sendiri** (1 nomor = 1 proses, lewat `child_process.fork`).
+
+> **Penting untuk integrasi:** semua endpoint HTTP di dokumen ini selalu dilayani oleh proses **main (dashboard)**, apa pun mode-nya. Klien **tidak pernah** menghubungi worker secara langsung.
+
+```
+Aplikasi lain ──HTTP──> MAIN (dashboard, PORT) ──IPC/WS (localhost)──> WORKER (1 per device)
+```
+
+Di mode `separated`, main memproksi pemanggilan Baileys ke worker secara transparan, sehingga:
+
+- Base URL, port, header, dan bentuk respons **identik** di kedua mode — aplikasi klien tidak perlu berubah.
+- Webhook per-device tetap dikirim dari proses **main**.
+- Worker hanya membuka transport internal di `127.0.0.1` (`WA_WORKER_PORT`) dan **tidak punya HTTP publik**. Jangan mengarahkan request ke port worker.
+
+---
+
 ## 1. Autentikasi
 
 ### 1.1 Login dashboard (JWT)
