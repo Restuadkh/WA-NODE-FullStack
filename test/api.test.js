@@ -33,6 +33,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("http");
 const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 
 const sequelize = require("../src/config/database");
 const { User, Device, Chat, Message, ContactName } = require("../src/api/models");
@@ -40,7 +41,7 @@ const app = require("../src/app");
 const { initRealtime } = require("../src/api/services/realtime");
 const manager = require("../src/api/whatsapp/manager");
 const { handleIncoming, handleStatusUpdates } = require("../src/api/services/messageHandler");
-const { parseContent, parseMedia } = require("../src/api/services/messageService");
+const { parseContent, parseMedia, storeMessage } = require("../src/api/services/messageService");
 const mediaStore = require("../src/api/services/mediaStore");
 const { toJid, normalizePhoneDigits } = require("../src/api/whatsapp/jid");
 
@@ -177,6 +178,19 @@ test("login: salah, benar, dan akses tanpa token", async () => {
 
   assert.equal((await call("GET", "/api/devices")).status, 401);
   assert.equal((await call("GET", "/api/devices", { token: "bukan-jwt" })).status, 401);
+});
+
+test("auth: token dengan akun yang sudah dihapus ditolak", async () => {
+  // Bug produksi: JWT tetap valid setelah user dihapus -> req.user.id tidak ada di users,
+  // sehingga INSERT messages.sent_by_user_id gagal (ER_NO_REFERENCED_ROW_2).
+  const stale = jwt.sign(
+    { id: "00000000-0000-4000-8000-000000000000", email: "hapus@test.id", role: "admin" },
+    "test-secret-test-secret-test-secret",
+    { algorithm: "HS256", expiresIn: "1h" },
+  );
+  const res = await call("GET", "/api/devices", { token: stale });
+  assert.equal(res.status, 401);
+  assert.match(res.body.message, /Akun tidak ditemukan/);
 });
 
 test("monitoring: /api/workers butuh admin, bentuk respons konsisten", async () => {
@@ -602,6 +616,21 @@ test("balas dari dashboard: sukses, validasi, dan device offline", async () => {
   instance.status = "disconnected";
   assert.equal((await call("POST", `/api/chats/${chat.id}/messages`, { token: agentToken, body: { text: "x" } })).status, 409);
   instance.status = "connected";
+});
+
+test("storeMessage: userId tidak dikenal disimpan anonim (tanpa FK error)", async () => {
+  const chat = await Chat.findOne({ where: { wa_jid: "628111111111@s.whatsapp.net" } });
+  const { message, created } = await storeMessage({
+    device,
+    chat,
+    direction: "outgoing",
+    type: "text",
+    body: "dari akun yang sudah dihapus",
+    waMessageId: "STALE-USER-1",
+    userId: "00000000-0000-4000-8000-000000000000",
+  });
+  assert.equal(created, true);
+  assert.equal(message.sent_by_user_id, null, "FK tidak boleh menolak; simpan sebagai anonim");
 });
 
 test("kirim kontak: vCard terkirim & tersimpan sebagai pesan [Kontak]", async () => {

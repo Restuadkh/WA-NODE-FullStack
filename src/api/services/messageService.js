@@ -1,5 +1,5 @@
 const { Op } = require("sequelize");
-const { Chat, Message } = require("../models");
+const { Chat, Message, User } = require("../models");
 const { emitToDevice } = require("./realtime");
 const logger = require("./logger");
 const mediaStore = require("./mediaStore");
@@ -217,6 +217,18 @@ async function storeMessage({
       }
     : {};
 
+  // Pertahanan terakhir: userId bisa berasal dari JWT lama/akun terhapus. FK
+  // `messages.sent_by_user_id -> users.id` akan menolak INSERT dan pesan yang sudah
+  // terkirim ke WhatsApp gagal masuk riwayat. Simpan sebagai anonim (null) bila tidak ada.
+  let safeUserId = userId || null;
+  if (safeUserId) {
+    const sender = await User.findByPk(safeUserId, { attributes: ["id"] }).catch(() => null);
+    if (!sender) {
+      logger.warn({ userId: safeUserId, chat_id: chat.id }, "Pengirim tidak ditemukan, pesan disimpan anonim");
+      safeUserId = null;
+    }
+  }
+
   let message;
   try {
     message = await Message.create({
@@ -230,7 +242,7 @@ async function storeMessage({
       ...mediaPatch,
       ...replyPatch,
       status,
-      sent_by_user_id: userId || null,
+      sent_by_user_id: safeUserId,
       is_auto_reply: !!isAutoReply,
       ...(at ? { createdAt: at } : {}),
     });
