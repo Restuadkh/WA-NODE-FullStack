@@ -12,6 +12,7 @@ Object.assign(process.env, {
   DB_STORAGE: ":memory:",
   JWT_SECRET: "test-secret-test-secret-test-secret",
   WHATSAPP_ENABLED: "false",
+  WA_ARCH: "embedded",
   AUTH_DIR: authDir,
   MEDIA_DIR: path.join(authDir, "media"),
   CONTACT_DIR: path.join(authDir, "contact"),
@@ -117,7 +118,11 @@ test("unit: toJid, parseContent, parseMedia", () => {
 });
 
 test("health dan 404 JSON", async () => {
-  assert.equal((await call("GET", "/api/status")).body.status, "ok");
+  const health = await call("GET", "/api/status");
+  assert.equal(health.body.status, "ok");
+  assert.equal(health.body.arch, "embedded");
+  assert.equal(typeof health.body.workers_total, "number");
+  assert.equal(typeof health.body.workers_online, "number");
   const nf = await call("GET", "/api/tidak-ada");
   assert.equal(nf.status, 404);
   assert.equal(nf.body.error, true);
@@ -172,6 +177,18 @@ test("login: salah, benar, dan akses tanpa token", async () => {
 
   assert.equal((await call("GET", "/api/devices")).status, 401);
   assert.equal((await call("GET", "/api/devices", { token: "bukan-jwt" })).status, 401);
+});
+
+test("monitoring: /api/workers butuh admin, bentuk respons konsisten", async () => {
+  assert.equal((await call("GET", "/api/workers")).status, 401);
+  assert.equal((await call("GET", "/api/workers", { token: agentToken })).status, 403);
+
+  const res = await call("GET", "/api/workers", { token: adminToken });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.arch, "embedded");
+  assert.equal(typeof res.body.workers_total, "number");
+  assert.equal(typeof res.body.workers_online, "number");
+  assert.ok(Array.isArray(res.body.workers));
 });
 
 test("device: hak akses, pembuatan, dan penyembunyian instance_key", async () => {

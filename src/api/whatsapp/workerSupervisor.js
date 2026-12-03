@@ -47,6 +47,7 @@ function spawnClient(entry) {
   entry.child = child;
   entry.client.setChild(child);
   entry.restarts += 1;
+  entry.startedAt = Date.now();
 
   child.on("message", (message) => entry.client.handleMessage(message));
   child.on("error", (err) => logger.error({ err, key: entry.client.key }, "Worker error"));
@@ -245,4 +246,32 @@ async function stopAll() {
   await Promise.allSettled([...entries.entries()].map(([key, entry]) => killEntry(entry, key)));
 }
 
-module.exports = { ensure, get, redial, remove, refreshDevice, restoreAll, stopAll };
+// Snapshot proses worker untuk monitoring (endpoint /api/workers).
+// TIDAK menyertakan instance_key (kredensial API kirim) — hanya id device.
+function stats() {
+  const workers = [...entries.entries()].map(([, entry]) => ({
+    device_id: entry.client.device?.id || null,
+    name: entry.client.device?.name || null,
+    status: entry.client.status,
+    online: entry.client.online,
+    has_qr: !!entry.client.qr,
+    registered: entry.client.registered,
+    pid: entry.child?.pid ?? null,
+    connected: !!entry.child?.connected,
+    restarts: entry.restarts,
+    uptime_ms: entry.startedAt ? Date.now() - entry.startedAt : null,
+    stopping: !!entry.stopping,
+  }));
+  return {
+    arch: "separated",
+    enabled: config.whatsapp.enabled,
+    pid: process.pid,
+    uptime_ms: Math.round(process.uptime() * 1000),
+    memory_rss: process.memoryUsage().rss,
+    workers_total: workers.length,
+    workers_online: workers.filter((w) => w.online).length,
+    workers,
+  };
+}
+
+module.exports = { ensure, get, redial, remove, refreshDevice, restoreAll, stopAll, stats };

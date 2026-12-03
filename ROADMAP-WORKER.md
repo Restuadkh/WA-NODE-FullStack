@@ -44,7 +44,7 @@
 - Transport = **Node IPC** (`process.send` / `child.on("message")`) via `child_process.fork` dengan `serialization: "advanced"` (Buffer lolos apa adanya). Alasan: tanpa port/token/CORS, child otomatis anak PM2, Buffer native.
 - Supervisor mem-fork **1 worker per device**. Jumlah worker = jumlah device (otomatis "1 atau lebih").
 - Worker dimatikan bila dihapus; di-restart otomatis (backoff) bila crash selama device masih aktif.
-- **Fase lanjutan (belum dikerjakan):** transport jaringan (HTTP/WS) agar worker bisa jadi app PM2 mandiri; worker pool; health endpoint. Jangan mulai tanpa menyelesaikan fase saat ini.
+- **Fase lanjutan (belum dikerjakan):** transport jaringan (HTTP/WS) agar worker bisa jadi app PM2 mandiri; worker pool. Rincian & urutan ada di §5 (F6a–F6d). Jangan melebarkan topik tanpa menyelesaikan sub-fase berurutan.
 
 ---
 
@@ -77,11 +77,12 @@ Arah **worker → main**:
 | `src/api/whatsapp/workerClient.js` | ＋ proxy instance di main (EventEmitter + RPC) |
 | `src/api/whatsapp/workerSupervisor.js` | ＋ manager separated (fork/restart/stop) |
 | `src/api/whatsapp/managerEmbedded.js` | ＋ isi `manager.js` lama (dipindah) |
-| `src/api/whatsapp/manager.js` | ⇄ dispatcher `arch` → embedded/supervisor |
+| `src/api/whatsapp/manager.js` | ⇄ dispatcher `arch` → embedded/supervisor; `stats()` tersedia di kedua mode |
 | `src/api/whatsapp/instance.js` | ✎ getter `hasSocket`/`registered`, `readMessages`, event `state`, `info()` lengkap |
 | `src/config/config.js` | ✎ `whatsapp.arch`, restart, `workerEntry` |
 | `src/api/controllers/devices.controller.js` | ✎ jangan akses `.sock`/`.authState` langsung |
 | `src/api/controllers/chats.controller.js` | ✎ pakai `isOnWhatsApp`/`readMessages` |
+| `src/api/controllers/system.controller.js` | ＋ monitoring worker (admin) → `manager.stats()` |
 | `src/server.js`, `ecosystem.config.js`, `README.md`, `CHANGELOG.md` | ✎ dokumentasi & boot |
 | `test/fixtures/fakeWorker.js`, `test/worker.test.js` | ＋ uji flow data + multi-worker |
 
@@ -97,23 +98,31 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
 - ✅ **F3** Kabel ulang controller (devices/chats) agar netral terhadap embedded/separated.
 - ✅ **F4** Boot/shutdown, `ecosystem.config.js`, README, CHANGELOG.
 - ✅ **F5** `test/worker.test.js` (fake worker): flow data + multi-worker + RPC kirim.
-- ⬜ **F6 (nanti)** Transport jaringan untuk worker mandiri di PM2; worker pool; health.
+- ✅ **F6a** Health & monitoring worker: `manager.stats()` (kedua mode), `GET /api/workers` (admin), `/api/status` diperluas (arch + jumlah worker). Tanpa mengubah protokol/fitur.
+- ⬜ **F6b** Abstraksi transport: pindahkan transport IPC ke modul swappable (`ipc` sekarang; `http`/`ws` menyusul) + token auth worker antar-proses. **Tanpa** mengubah perilaku publik.
+- ⬜ **F6c** Worker mandiri di PM2 (transport jaringan HTTP/WS): worker menjadi aplikasi PM2 sendiri (bukan `fork`), supervisor menjadi client; perlu port + token + CORS/allowlist. **Risiko tinggi** — hanya setelah F6b stabil.
+- ⬜ **F6d** Worker pool: satu proses menangani beberapa device dengan batas konkurensi. ⚠️ **Perlu tinjauan ulang** vs aturan "1 nomor = 1 socket/proses" (Baileys tetap 1 koneksi per nomor; pool hanya menyiasati jumlah proses). Jangan mulai sebelum F6c.
+
+> **Urutan wajib:** F6a → F6b → F6c → F6d. Jangan lompat ke F6c/F6d; itu mengubah topologi proses dan kontrak transport yang sudah dipilih (§2).
 
 ---
 
 ## 6. Definisi selesai (acceptance)
 
-**Status: ✅ terpenuhi (F0–F5).**
+**Status: ✅ terpenuhi (F0–F5) · ➕ F6a terpenuhi.**
 
-1. `WA_ARCH=embedded` → seluruh tes lama tetap lolos. `npm test` = 39/40; satu-satunya gagal adalah **tes lama #14 (`markRead`) yang sudah gagal sebelum pekerjaan ini** (baseline, tidak terkait).
-2. `WA_ARCH=separated` + `test/worker.test.js` (7/7 hijau): 
+1. `WA_ARCH=embedded` → seluruh tes lama tetap lolos. `npm test` = **42/43**; satu-satunya gagal adalah **tes lama `markRead` yang sudah gagal sebelum pekerjaan ini** (baseline, tidak terkait).
+2. `WA_ARCH=separated` + `test/worker.test.js`: 
    - `ensure(device)` men-fork 1 worker & `get()` mengembalikan proxy;
    - event `message` dari worker tersimpan ke DB (flow data);
    - `sendText` mengembalikan hasil RPC;
    - 2 device → 2 worker, event tidak tercampur (multi-worker);
+   - `stats()` melaporkan arch/pid/online per device (F6a);
    - worker yang crash dihidupkan ulang otomatis;
    - `remove(device)` mematikan worker tanpa mengganggu worker lain.
 3. `npm run lint` lolos (0 error; 1 warning lama di `webhook.js`). Tidak mengubah API publik.
+
+**Catatan F6a (monitoring):** bentuk snapshot `manager.stats()` identik di kedua mode, tanpa kredensial (`instance_key` tidak disertakan). `/api/status` sengaja hanya membocorkan jumlah worker (aman tanpa auth); detail penuh ada di `/api/workers` (khusus admin).
 
 ---
 
@@ -136,6 +145,13 @@ WA_ARCH=separated
 npm start          # atau: pm2 start ecosystem.config.js
 ```
 Semua device yang di-restore/dibuat otomatis mendapat satu proses worker (terlihat di `pm2 logs` / stdout main sebagai log worker).
+
+**Monitoring**
+```bash
+GET /api/status     # publik: { status, arch, workers_total, workers_online }
+GET /api/workers    # admin (Bearer JWT): PID, status, online, restarts, uptime, memory_rss per worker
+```
+`/api/workers` berbentuk sama di mode `embedded` maupun `separated` sehingga dashboard tidak perlu tahu mode proses.
 
 **Uji**
 ```bash

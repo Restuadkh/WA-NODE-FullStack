@@ -2,6 +2,7 @@ const express = require("express");
 const multer = require("multer");
 
 const config = require("../../config/config");
+const manager = require("../whatsapp/manager");
 const { authMiddleware, requireRole } = require("../middlewares/auth");
 const gatewayAuth = require("../middlewares/gatewayAuth");
 const rateLimit = require("../middlewares/rateLimit");
@@ -13,6 +14,7 @@ const contacts = require("../controllers/contacts.controller");
 const gateway = require("../controllers/gateway.controller");
 const users = require("../controllers/users.controller");
 const contact = require("../controllers/contact.controller");
+const system = require("../controllers/system.controller");
 
 const router = express.Router();
 const admin = requireRole("admin");
@@ -26,7 +28,17 @@ const uploadOptions = {
 const upload = multer(uploadOptions).single("file");
 const chatUpload = multer(uploadOptions).single("file");
 
-router.get("/status", (req, res) => res.json({ status: "ok" }));
+// Health probe publik & ringan: status proses + ringkasan jumlah worker saja
+// (tanpa nama/PID device agar tidak bocor lewat endpoint tanpa auth).
+router.get("/status", (req, res) => {
+  const s = manager.stats();
+  res.json({
+    status: "ok",
+    arch: s.arch,
+    workers_total: s.workers_total,
+    workers_online: s.workers_online,
+  });
+});
 
 // ---- Formulir kontak publik (maks 5 pesan / 15 menit per IP)
 router.post("/contact", rateLimit({ windowMs: 15 * 60 * 1000, max: 5 }), contact.submit);
@@ -59,7 +71,10 @@ message.post("/doc", online, upload, gateway.document);
 router.use("/message", message);
 
 // ---- Dashboard (JWT). Hanya path dashboard yang dijaga, sehingga path tak dikenal tetap 404.
-router.use(["/devices", "/chats", "/users"], authMiddleware);
+router.use(["/devices", "/chats", "/users", "/workers"], authMiddleware);
+
+// Monitoring worker/proses (admin): PID, status koneksi, jumlah restart, uptime.
+router.get("/workers", admin, system.getWorkers);
 
 router.get("/devices", devices.listDevices);
 router.post("/devices", admin, devices.createDevice);

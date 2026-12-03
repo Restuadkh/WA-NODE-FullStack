@@ -8,6 +8,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/); ve
 - **Mode `WA_ARCH=separated`**: dashboard (control/main) tetap satu proses PM2, sedangkan setiap device WhatsApp dijalankan di **proses worker sendiri** (`child_process.fork`, 1 worker per device) dengan komunikasi IPC. Beban Baileys/kripto/media tidak lagi memblokir event loop dashboard. Main mengelola siklus hidup worker (fork/restart saat crash/berhenti saat device dihapus).
 - **Mode `embedded` tetap default** — perilaku lama tidak berubah; tidak ada perubahan API/DB.
 - Env baru: `WA_ARCH`, `WA_WORKER_RESTART_DELAY_MS`, `WA_WORKER_RESTART_MAX` (opsional `WA_WORKER_ENTRY` untuk tes). Rincian: **[ROADMAP-WORKER.md](ROADMAP-WORKER.md)**.
+- **Monitoring worker**: `GET /api/workers` (admin) mengembalikan snapshot proses per worker — PID, status, `online`, jumlah restart, uptime, dan `memory_rss`. `GET /api/status` (publik) kini juga menyertakan `arch`, `workers_total`, dan `workers_online`. Bentuk respons sama di mode `embedded` maupun `separated`.
 
 ### Diubah — Webhook
 - **Identitas pakai nomor WhatsApp, bukan `@lid`**: event `messages` dan `message.update` kini mengirim `data.jid` sebagai **nomor** (`...@s.whatsapp.net`) bila nomor diketahui. `@lid` hanya dikirim bila nomornya benar-benar tidak ada (fallback). Untuk chat grup, `data.jid` tetap jid grup.

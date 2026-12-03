@@ -114,6 +114,24 @@ test("multi-worker: 2 device -> 2 worker, event tidak tercampur", async () => {
   assert.equal(leakedChat, null, "event worker B tidak bocor ke worker A");
 });
 
+test("stats(): snapshot worker (arch, pid, online) per device", () => {
+  const s = manager.stats();
+  assert.equal(s.arch, "separated");
+  assert.equal(s.workers_total, 2);
+  assert.equal(s.workers_online, 2);
+  assert.deepEqual(
+    s.workers.map((w) => w.name).sort(),
+    ["Worker A", "Worker B"],
+  );
+  for (const w of s.workers) {
+    assert.ok(w.pid > 0, "pid proses worker anak ada");
+    assert.notEqual(w.pid, process.pid, "worker hidup di proses terpisah");
+    assert.equal(w.connected, true);
+    assert.equal(w.online, true);
+    assert.equal(w.status, "connected");
+  }
+});
+
 test("restart: worker yang crash dihidupkan ulang otomatis", async () => {
   const clientB = manager.get("key-b");
   assert.ok(clientB?.child);

@@ -205,6 +205,33 @@ Aturan:
 - admin terakhir tidak bisa diturunkan menjadi agent atau dihapus.
 - tidak bisa menghapus akun sendiri.
 
+### 3.4 Monitoring worker (admin)
+
+| Method | Path | Akses | Fungsi |
+|---|---|---|---|
+| GET | `/api/workers` | admin | Snapshot proses per worker WhatsApp |
+
+Respons (bentuk sama di mode `embedded` & `separated`):
+
+```json
+{
+  "arch": "separated",
+  "enabled": true,
+  "pid": 1234,
+  "uptime_ms": 52000,
+  "memory_rss": 98765432,
+  "workers_total": 2,
+  "workers_online": 2,
+  "workers": [
+    { "device_id": 1, "name": "Utama", "status": "connected", "online": true,
+      "has_qr": false, "registered": true, "pid": 1240, "connected": true,
+      "restarts": 0, "uptime_ms": 51000, "stopping": false }
+  ]
+}
+```
+
+Field `pid` pada tiap worker hanya berbeda dari `pid` induk di mode `separated` (worker = proses `child_process.fork` terpisah).
+
 ---
 
 ## 4. Status & error
@@ -260,7 +287,19 @@ Bila secret diisi, header `X-Signature: sha256=<hex>` berisi HMAC-SHA256 dari bo
 
 ## 7. Endpoint publik (tanpa login)
 
-### 7.1 Formulir kontak
+### 7.1 Health check
+
+| Method | Path | Akses | Fungsi |
+|---|---|---|---|
+| GET | `/api/status` | publik | Health probe + ringkasan mode & jumlah worker |
+
+```json
+{ "status": "ok", "arch": "embedded", "workers_total": 0, "workers_online": 0 }
+```
+
+Hanya jumlah worker yang dibocorkan (tanpa nama/PID device). Detail lengkap per worker ada di `/api/workers` (butuh admin).
+
+### 7.2 Formulir kontak
 
 | Method | Path | Akses | Fungsi |
 |---|---|---|---|

@@ -1,4 +1,5 @@
 const { Op } = require("sequelize");
+const config = require("../../config/config");
 const { Device } = require("../models");
 const logger = require("../services/logger");
 const { WhatsAppInstance } = require("./instance");
@@ -121,4 +122,32 @@ async function stopAll() {
   await Promise.allSettled([...instances.values()].map((i) => i.stop()));
 }
 
-module.exports = { ensure, get, redial, remove, refreshDevice, restoreAll, stopAll };
+// Snapshot instance untuk monitoring (endpoint /api/workers), bentuk sama dengan
+// mode terpisah agar controller tidak perlu tahu mode. Tanpa kredensial.
+function stats() {
+  const workers = [...instances.values()].map((instance) => ({
+    device_id: instance.device?.id || null,
+    name: instance.device?.name || null,
+    status: instance.status,
+    online: instance.online,
+    has_qr: !!instance.qr,
+    registered: instance.registered,
+    pid: process.pid,
+    connected: true,
+    restarts: 0,
+    uptime_ms: null,
+    stopping: false,
+  }));
+  return {
+    arch: "embedded",
+    enabled: config.whatsapp.enabled,
+    pid: process.pid,
+    uptime_ms: Math.round(process.uptime() * 1000),
+    memory_rss: process.memoryUsage().rss,
+    workers_total: workers.length,
+    workers_online: workers.filter((w) => w.online).length,
+    workers,
+  };
+}
+
+module.exports = { ensure, get, redial, remove, refreshDevice, restoreAll, stopAll, stats };

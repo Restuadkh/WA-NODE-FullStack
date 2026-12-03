@@ -53,6 +53,8 @@ Satu nomor WhatsApp hanya boleh dibuka oleh satu proses. Terdapat dua mode prose
 pm2 start ecosystem.config.js && pm2 save
 ```
 Worker adalah proses anak dari main, jadi tidak perlu didaftarkan ke PM2 satu per satu. Pada kedua mode, tetap jalankan **satu** proses PM2 (mode `fork`).
+
+Monitoring proses: `GET /api/status` (publik) mengembalikan `{ status, arch, workers_total, workers_online }`; `GET /api/workers` (admin, Bearer JWT) mengembalikan detail per worker (PID, status, `online`, `restarts`, `uptime_ms`, `memory_rss`). Bentuk respons sama di mode `embedded` maupun `separated`.
 Windows 24/7 (proses tetap hidup setelah terminal ditutup / reboot): lihat **[DEPLOY-WINDOWS.md](DEPLOY-WINDOWS.md)** — PM2 + Task Scheduler, atau NSSM sebagai Windows Service.
 Nginx (WebSocket wajib diteruskan):
 ```nginx
