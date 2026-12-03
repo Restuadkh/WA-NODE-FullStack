@@ -43,12 +43,16 @@ Pengembangan: `npm run dev` (backend) dan `cd frontend && npm run dev` (Vite di 
 **Server menolak start** bila `JWT_SECRET` kosong/kurang dari 16 karakter, atau `PROTECT_ROUTES=true` tanpa `TOKEN`. Di `NODE_ENV=production`, konfigurasi rawan (mis. CORS `*`, webhook tanpa secret) dicatat sebagai peringatan saat start.
 
 ## Produksi
-Aplikasi ini **harus berjalan sebagai satu proses**: koneksi WhatsApp hidup di memori proses, jadi **jangan** pakai PM2 *cluster mode* atau menjalankan beberapa replika.
+Satu nomor WhatsApp hanya boleh dibuka oleh satu proses. Terdapat dua mode proses, diatur lewat env `WA_ARCH`:
 
-PM2 (mode `fork`, bawaan):
+- **`embedded`** (default) — instance WhatsApp hidup di proses dashboard. **Jangan** pakai PM2 *cluster mode* atau menjalankan beberapa replika pada mode ini.
+- **`separated`** — dashboard (main) tetap **satu** proses PM2, dan setiap device WhatsApp dijalankan di **proses worker sendiri** (`child_process.fork`, 1 worker per device). Ini memisahkan beban Baileys/kripto/media dari event loop dashboard. Main otomatis mem-fork worker untuk setiap device dan me-restart-nya bila crash selama device masih terdaftar. Rincian: **[ROADMAP-WORKER.md](ROADMAP-WORKER.md)**.
+
 ```bash
+# mode terpisah: set WA_ARCH=separated di .env (atau env PM2), lalu
 pm2 start ecosystem.config.js && pm2 save
 ```
+Worker adalah proses anak dari main, jadi tidak perlu didaftarkan ke PM2 satu per satu. Pada kedua mode, tetap jalankan **satu** proses PM2 (mode `fork`).
 Windows 24/7 (proses tetap hidup setelah terminal ditutup / reboot): lihat **[DEPLOY-WINDOWS.md](DEPLOY-WINDOWS.md)** — PM2 + Task Scheduler, atau NSSM sebagai Windows Service.
 Nginx (WebSocket wajib diteruskan):
 ```nginx

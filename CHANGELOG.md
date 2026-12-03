@@ -4,6 +4,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/); ve
 
 ## [Belum dirilis]
 
+### Ditambah — Arsitektur control + worker (opsional)
+- **Mode `WA_ARCH=separated`**: dashboard (control/main) tetap satu proses PM2, sedangkan setiap device WhatsApp dijalankan di **proses worker sendiri** (`child_process.fork`, 1 worker per device) dengan komunikasi IPC. Beban Baileys/kripto/media tidak lagi memblokir event loop dashboard. Main mengelola siklus hidup worker (fork/restart saat crash/berhenti saat device dihapus).
+- **Mode `embedded` tetap default** — perilaku lama tidak berubah; tidak ada perubahan API/DB.
+- Env baru: `WA_ARCH`, `WA_WORKER_RESTART_DELAY_MS`, `WA_WORKER_RESTART_MAX` (opsional `WA_WORKER_ENTRY` untuk tes). Rincian: **[ROADMAP-WORKER.md](ROADMAP-WORKER.md)**.
+
 ### Diubah — Webhook
 - **Identitas pakai nomor WhatsApp, bukan `@lid`**: event `messages` dan `message.update` kini mengirim `data.jid` sebagai **nomor** (`...@s.whatsapp.net`) bila nomor diketahui. `@lid` hanya dikirim bila nomornya benar-benar tidak ada (fallback). Untuk chat grup, `data.jid` tetap jid grup.
 - **Field baru `phone_number` dan `lid`**: nomor WhatsApp (digit) dilampirkan di `data.phone_number`, dan jid `@lid` terkait (bila ada) di `data.lid` — sehingga aplikasi penerima tetap bisa mengorelasikan nomor dengan LID.

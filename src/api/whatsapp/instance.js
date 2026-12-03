@@ -116,6 +116,22 @@ class WhatsAppInstance extends EventEmitter {
     return this.status === "connected" && !!this.sock;
   }
 
+  // Dipakai controller agar tidak perlu mengintip `sock`/`authState` langsung —
+  // penting di mode terpisah (worker), di mana keduanya hidup di proses lain.
+  get hasSocket() {
+    return !!this.sock;
+  }
+
+  get registered() {
+    return !!this.authState?.creds?.registered;
+  }
+
+  // Kirim snapshot ringkas state (status/qr/pairing/info) agar proxy di main bisa
+  // menyegarkan atributnya tanpa memanggil info() secara sinkron.
+  _emitState() {
+    this.emit("state", this.info());
+  }
+
   // ---------------------------------------------------------------- lifecycle
 
   /**
@@ -279,6 +295,8 @@ class WhatsAppInstance extends EventEmitter {
     // sebelum user sempat memasukkannya di WhatsApp.
     if (this.device?.link_mode !== "code") this.pairingCode = null;
     this._setStatus("pending_qr");
+    // QR bisa berganti tanpa perubahan status → pastikan snapshot tetap dikirim.
+    this._emitState();
   }
 
   async requestPairingCode(phoneNumber) {
@@ -294,6 +312,7 @@ class WhatsAppInstance extends EventEmitter {
     this.pairingCode = code;
     this.qr = null;
     this._setStatus("pending_qr");
+    this._emitState();
     return code;
   }
 
@@ -486,11 +505,18 @@ class WhatsAppInstance extends EventEmitter {
     if (this.status === status) return;
     this.status = status;
     this.emit("status", { status, phone: this.phone });
+    this._emitState();
   }
 
   _markRead(messages) {
     const keys = messages.filter((m) => !m.key.fromMe && m.key.id).map((m) => m.key);
     if (keys.length) this.sock?.readMessages(keys).catch(() => {});
+  }
+
+  // Tandai pesan dibaca di WhatsApp (dipakai dashboard). Dipusatkan di sini agar
+  // mode terpisah bisa meneruskan lewat RPC tanpa mengakses `sock` langsung.
+  readMessages(keys) {
+    return this._ensureOnline().readMessages(keys);
   }
 
   // ---------------------------------------------------------------- media
@@ -621,6 +647,8 @@ class WhatsAppInstance extends EventEmitter {
       status: this.status,
       phone: this.phone,
       has_qr: !!this.qr,
+      has_socket: !!this.sock,
+      registered: !!this.authState?.creds?.registered,
       pairing_code: this.pairingCode,
       // Sesi start terbatas aktif: { attempts_used, attempts_max } — null bila tidak ada.
       bounded: this.bounded ? { attempts_used: this.bounded.count, attempts_max: this.bounded.max } : null,

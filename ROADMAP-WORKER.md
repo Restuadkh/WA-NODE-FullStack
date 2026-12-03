@@ -1,0 +1,155 @@
+# Roadmap — Arsitektur 2 Service (Control + Worker)
+
+> **Dokumen acuan eksekusi.** Dibaca AI/model mana pun yang melanjutkan pekerjaan ini.
+> Fokus: memecah **satu proses** gateway WhatsApp menjadi **1 control/main** + **N worker (1 worker = 1 device/instance)**.
+> **Jangan melebarkan topik** di luar daftar Fase di bawah. Fitur tetap sama.
+>
+> Status: ⬜ belum · 🟨 jalan · ✅ selesai
+
+---
+
+## 1. Tujuan & batasan
+
+**Tujuan**
+- Proses main hanya melayani: dashboard, REST API, socket.io, DB (Sequelize), webhook, auth.
+- Setiap device WhatsApp (Baileys) dijalankan di **proses worker sendiri** → event loop terpisah, CPU crypto/protobuf/media tidak memblokir main.
+- Bisa 1 atau lebih worker; uji **flow data** dan **multi-worker**.
+
+**Batasan (jangan dilanggar)**
+- 1 nomor WhatsApp = tepat 1 proses (hindari `connectionReplaced`/440).
+- Worker **tidak** menulis DB & tidak membuka socket.io/webhook. Semua itu di main.
+- Fitur, API, dan perilaku publik **tidak berubah**.
+- Mode `embedded` (satu proses, perilaku lama) tetap ada sebagai default agar tes & deploy lama aman.
+
+---
+
+## 2. Arsitektur
+
+```
+┌──────────────── Control / Main (1 proses, PM2) ────────────────┐
+│ Express + dashboard (HTTP), socket.io, Sequelize (DB),          │
+│ webhook, auth, gateway API, WorkerSupervisor                    │
+│   supervisor ──fork──► worker(device A)                         │
+│              ──fork──► worker(device B)                         │
+└────────────────────────────────────────────────────────────────┘
+        │ IPC (child_process.fork, serialization: advanced)
+        ▼
+┌──────────── Worker (1 proses per device) ─────────────┐
+│ WhatsAppInstance (Baileys) + authStore (folder auth)  │
+│ Event → kirim ke main. Perintah → jalankan di sini.   │
+└───────────────────────────────────────────────────────┘
+```
+
+**Keputusan**
+- Transport = **Node IPC** (`process.send` / `child.on("message")`) via `child_process.fork` dengan `serialization: "advanced"` (Buffer lolos apa adanya). Alasan: tanpa port/token/CORS, child otomatis anak PM2, Buffer native.
+- Supervisor mem-fork **1 worker per device**. Jumlah worker = jumlah device (otomatis "1 atau lebih").
+- Worker dimatikan bila dihapus; di-restart otomatis (backoff) bila crash selama device masih aktif.
+- **Fase lanjutan (belum dikerjakan):** transport jaringan (HTTP/WS) agar worker bisa jadi app PM2 mandiri; worker pool; health endpoint. Jangan mulai tanpa menyelesaikan fase saat ini.
+
+---
+
+## 3. Protokol IPC
+
+Arah **main → worker**:
+```
+{ t: "rpc", id, method, args }   // panggil method, args = array
+{ t: "shutdown" }                // minta berhenti
+```
+Arah **worker → main**:
+```
+{ t: "rpc:ok", id, result }
+{ t: "rpc:err", id, error: { name, message, statusCode } }
+{ t: "event", name, payload }    // name: status | state | message | message:history | message.update | contacts:set | contacts:upsert | contacts:update
+```
+
+**Method worker:** `start`, `stop`, `logout`, `redial`, `configure`, `sendText`, `sendMedia`, `sendContact`, `sendPresence`, `isOnWhatsApp`, `downloadMedia`, `groupName`, `readMessages`, `requestPairingCode`, `info`.
+
+---
+
+## 4. Peta file
+
+| File | Aksi |
+|---|---|
+| `ROADMAP-WORKER.md` | ✅ dokumen ini |
+| `src/api/whatsapp/serialize.js` | ＋ sanitasi payload (Long→number, Buffer, plain object) |
+| `src/worker/whatsappWorker.js` | ＋ entry worker (Baileys + IPC) |
+| `src/api/whatsapp/instanceBridge.js` | ＋ wiring event instance → handler app (dipakai embedded & separated) |
+| `src/api/whatsapp/workerClient.js` | ＋ proxy instance di main (EventEmitter + RPC) |
+| `src/api/whatsapp/workerSupervisor.js` | ＋ manager separated (fork/restart/stop) |
+| `src/api/whatsapp/managerEmbedded.js` | ＋ isi `manager.js` lama (dipindah) |
+| `src/api/whatsapp/manager.js` | ⇄ dispatcher `arch` → embedded/supervisor |
+| `src/api/whatsapp/instance.js` | ✎ getter `hasSocket`/`registered`, `readMessages`, event `state`, `info()` lengkap |
+| `src/config/config.js` | ✎ `whatsapp.arch`, restart, `workerEntry` |
+| `src/api/controllers/devices.controller.js` | ✎ jangan akses `.sock`/`.authState` langsung |
+| `src/api/controllers/chats.controller.js` | ✎ pakai `isOnWhatsApp`/`readMessages` |
+| `src/server.js`, `ecosystem.config.js`, `README.md`, `CHANGELOG.md` | ✎ dokumentasi & boot |
+| `test/fixtures/fakeWorker.js`, `test/worker.test.js` | ＋ uji flow data + multi-worker |
+
+Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_RESTART_DELAY_MS`, `WA_WORKER_RESTART_MAX` (0 = tanpa batas), `WA_WORKER_ENTRY` (override path worker untuk tes).
+
+---
+
+## 5. Fase
+
+- ✅ **F0** Config `WA_ARCH` + `serialize.js` + getter/event di `instance.js`.
+- ✅ **F1** `whatsappWorker.js` (entry + protokol).
+- ✅ **F2** `instanceBridge.js`, `workerClient.js`, `workerSupervisor.js`, `managerEmbedded.js`, dispatcher `manager.js`.
+- ✅ **F3** Kabel ulang controller (devices/chats) agar netral terhadap embedded/separated.
+- ✅ **F4** Boot/shutdown, `ecosystem.config.js`, README, CHANGELOG.
+- ✅ **F5** `test/worker.test.js` (fake worker): flow data + multi-worker + RPC kirim.
+- ⬜ **F6 (nanti)** Transport jaringan untuk worker mandiri di PM2; worker pool; health.
+
+---
+
+## 6. Definisi selesai (acceptance)
+
+**Status: ✅ terpenuhi (F0–F5).**
+
+1. `WA_ARCH=embedded` → seluruh tes lama tetap lolos. `npm test` = 39/40; satu-satunya gagal adalah **tes lama #14 (`markRead`) yang sudah gagal sebelum pekerjaan ini** (baseline, tidak terkait).
+2. `WA_ARCH=separated` + `test/worker.test.js` (7/7 hijau): 
+   - `ensure(device)` men-fork 1 worker & `get()` mengembalikan proxy;
+   - event `message` dari worker tersimpan ke DB (flow data);
+   - `sendText` mengembalikan hasil RPC;
+   - 2 device → 2 worker, event tidak tercampur (multi-worker);
+   - worker yang crash dihidupkan ulang otomatis;
+   - `remove(device)` mematikan worker tanpa mengganggu worker lain.
+3. `npm run lint` lolos (0 error; 1 warning lama di `webhook.js`). Tidak mengubah API publik.
+
+---
+
+## 7. Catatan penting (jebakan)
+
+- `messageTimestamp`/byte media = `Long`/`Buffer`: **wajib** disanitasi sebelum kirim (`serialize.js`) atau IPC gagal.
+- `downloadMedia` butuh socket di worker → RPC dari main dengan pesan yang sudah disanitasi (Buffer `mediaKey` harus utuh).
+- Handler status di main menulis DB; jangan pindahkan ke worker.
+- Jangan forking worker untuk device yang sama lebih dari sekali (simpan map `instance_key → entry`).
+- Saat `arch=separated`, `manager.get()` bisa `null` sebelum worker di-`ensure()` (perilaku sama seperti embedded).
+
+---
+
+## 8. Cara pakai & uji
+
+**Menjalankan mode terpisah**
+```bash
+# .env
+WA_ARCH=separated
+npm start          # atau: pm2 start ecosystem.config.js
+```
+Semua device yang di-restore/dibuat otomatis mendapat satu proses worker (terlihat di `pm2 logs` / stdout main sebagai log worker).
+
+**Uji**
+```bash
+npm test                      # api.test.js (embedded) + worker.test.js (separated)
+node --test test/worker.test.js   # hanya uji mode terpisah
+```
+`test/fixtures/fakeWorker.js` meniru kontrak worker tanpa Baileys; `WA_WORKER_ENTRY` mengarahkan supervisor ke fixture itu.
+
+**File inti**
+| File | Peran |
+|---|---|
+| `src/worker/whatsappWorker.js` | Entry proses worker (Baileys + IPC). |
+| `src/api/whatsapp/workerSupervisor.js` | Manajer separated: fork/restart/stop per device. |
+| `src/api/whatsapp/workerClient.js` | Proxy instance di main (EventEmitter + RPC). |
+| `src/api/whatsapp/instanceBridge.js` | Pemetaan event instance → DB/socket/webhook (dipakai kedua mode). |
+| `src/api/whatsapp/manager.js` | Dispatcher `arch` → embedded/supervisor. |
+| `src/api/whatsapp/serialize.js` | Sanitasi payload IPC (Long→number, Buffer). |

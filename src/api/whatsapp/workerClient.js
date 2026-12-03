@@ -1,0 +1,192 @@
+const { EventEmitter } = require("events");
+
+/**
+ * Proxy instance WhatsApp di sisi main untuk mode terpisah.
+ *
+ * Meniru API `WhatsAppInstance` yang dipakai aplikasi (online/status/qr/pairingCode,
+ * sendText/sendMedia/... , info()) tetapi semua aksi diteruskan ke proses worker
+ * lewat IPC. Event dari worker (status/message/...) diteruskan sebagai event EventEmitter
+ * sehingga `instanceBridge.attachHandlers` bisa memakai objek ini transparan.
+ */
+const RPC_TIMEOUT_MS = Math.max(10_000, Number(process.env.WA_WORKER_RPC_TIMEOUT_MS) || 120_000);
+
+class WorkerClient extends EventEmitter {
+  constructor({ device, child, key }) {
+    super();
+    this.device = device;
+    this.child = child;
+    this.key = key || device?.instance_key;
+    this.status = device?.status || "disconnected";
+    this.phone = device?.phone_number || null;
+    this.qr = null;
+    this.pairingCode = null;
+    this.hasSocket = false;
+    this.registered = false;
+    this._info = {};
+    this._seq = 0;
+    this._pending = new Map();
+    this._closed = false;
+  }
+
+  get online() {
+    return this.status === "connected" && this.hasSocket;
+  }
+
+  setChild(child) {
+    this.child = child;
+  }
+
+  // Kirim RPC ke worker; reject bila channel tertutup / timeout.
+  send(method, args = []) {
+    if (this._closed || !this.child || !this.child.connected) {
+      return Promise.reject(Object.assign(new Error("Proses worker tidak aktif"), { statusCode: 503 }));
+    }
+    const id = ++this._seq;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this._pending.delete(id);
+        reject(Object.assign(new Error(`Worker timeout: ${method}`), { statusCode: 504 }));
+      }, RPC_TIMEOUT_MS);
+      this._pending.set(id, { resolve, reject, timer });
+      try {
+        this.child.send({ t: "rpc", id, method, args });
+      } catch (err) {
+        clearTimeout(timer);
+        this._pending.delete(id);
+        reject(err);
+      }
+    });
+  }
+
+  // Dipanggil supervisor saat ada pesan dari child.
+  handleMessage(message) {
+    if (!message || typeof message !== "object") return;
+
+    if (message.t === "rpc:ok" || message.t === "rpc:err") {
+      const pending = this._pending.get(message.id);
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      this._pending.delete(message.id);
+      if (message.t === "rpc:ok") {
+        pending.resolve(message.result);
+      } else {
+        pending.reject(
+          Object.assign(new Error(message.error?.message || "Worker error"), {
+            statusCode: message.error?.statusCode ?? 500,
+            name: message.error?.name || "Error",
+          }),
+        );
+      }
+      return;
+    }
+
+    if (message.t === "event") this._onEvent(message.name, message.payload);
+  }
+
+  _onEvent(name, payload) {
+    if (name === "status") {
+      if (payload?.status) this.status = payload.status;
+      if (payload?.phone) this.phone = payload.phone;
+      this.emit("status", payload || {});
+      return;
+    }
+
+    if (name === "state") {
+      const info = payload || {};
+      this._info = info;
+      if (info.status) this.status = info.status;
+      if (info.phone !== undefined) this.phone = info.phone;
+      this.qr = info.qr ?? null;
+      this.pairingCode = info.pairing_code ?? null;
+      this.hasSocket = !!info.has_socket;
+      this.registered = !!info.registered;
+      return;
+    }
+
+    // message / message:history / message.update / contacts:* -> teruskan ke handler.
+    this.emit(name, payload);
+  }
+
+  // Tolak semua RPC yang menggantung (mis. worker mati) TANPA melepas listener,
+  // sehingga client bisa dipakai ulang saat worker di-restart.
+  failPending(reason = "Worker berhenti") {
+    for (const [, pending] of this._pending) {
+      clearTimeout(pending.timer);
+      pending.reject(Object.assign(new Error(reason), { statusCode: 503 }));
+    }
+    this._pending.clear();
+    // Tandai socket hilang sampai worker baru melaporkan state lagi.
+    this.hasSocket = false;
+  }
+
+  // Menutup client secara permanen: tolak RPC menggantung + lepas listener.
+  close() {
+    this._closed = true;
+    this.failPending("Worker dihentikan");
+    this.removeAllListeners();
+  }
+
+  // ---- API yang meniru WhatsAppInstance -------------------------------------
+
+  start(opts = {}) {
+    return this.send("start", [{ key: this.key, linkMode: this.device?.link_mode, ...opts }]);
+  }
+
+  configure() {
+    return this.send("configure", [{ linkMode: this.device?.link_mode }]);
+  }
+
+  stop() {
+    return this.send("stop");
+  }
+
+  logout() {
+    return this.send("logout");
+  }
+
+  redial() {
+    return this.send("redial");
+  }
+
+  info() {
+    return this._info;
+  }
+
+  sendText(jid, text, opts) {
+    return this.send("sendText", [jid, text, opts]);
+  }
+
+  sendMedia(jid, file, type, caption, opts) {
+    return this.send("sendMedia", [jid, file, type, caption, opts]);
+  }
+
+  sendContact(jid, payload, opts) {
+    return this.send("sendContact", [jid, payload, opts]);
+  }
+
+  sendPresence(jid, state) {
+    return this.send("sendPresence", [jid, state]);
+  }
+
+  isOnWhatsApp(jid) {
+    return this.send("isOnWhatsApp", [jid]);
+  }
+
+  downloadMedia(msg) {
+    return this.send("downloadMedia", [msg]);
+  }
+
+  groupName(jid) {
+    return this.send("groupName", [jid]);
+  }
+
+  readMessages(keys) {
+    return this.send("readMessages", [keys]);
+  }
+
+  requestPairingCode(phone) {
+    return this.send("requestPairingCode", [phone]);
+  }
+}
+
+module.exports = { WorkerClient };

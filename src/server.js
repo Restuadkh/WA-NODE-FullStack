@@ -20,7 +20,7 @@ const { ensureMediaSchema, ensureDeviceWebhookSchema, ensureDeviceLinkSchema } =
 const manager = require("./api/whatsapp/manager");
 
 async function main() {
-  logger.info(`Mode ${config.env}`);
+  logger.info(`Mode ${config.env} (WA_ARCH=${config.whatsapp.arch})`);
   await sequelize.authenticate();
   logger.info("Database terhubung");
   // Hanya membuat tabel yang belum ada; tidak mengubah/menghapus data.

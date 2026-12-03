@@ -42,6 +42,15 @@ module.exports = {
   whatsapp: {
     // false = jalankan API/dashboard tanpa membuka koneksi WhatsApp (development / test)
     enabled: bool(process.env.WHATSAPP_ENABLED, true),
+    // Arsitektur proses:
+    //   "embedded"  = instance Baileys di proses yang sama dengan dashboard (perilaku lama).
+    //   "separated" = main (dashboard) mem-fork 1 proses worker per device. Lihat ROADMAP-WORKER.md.
+    arch: String(process.env.WA_ARCH || "embedded").toLowerCase() === "separated" ? "separated" : "embedded",
+    // Override path entry worker (dipakai tes). Kosong = src/worker/whatsappWorker.js.
+    workerEntry: process.env.WA_WORKER_ENTRY || "",
+    workerRestartDelayMs: int(process.env.WA_WORKER_RESTART_DELAY_MS, 3000),
+    // Batas restart otomatis worker yang crash (0 = tanpa batas).
+    workerRestartMax: int(process.env.WA_WORKER_RESTART_MAX, 0),
     authDir: process.env.AUTH_DIR || path.join(__dirname, "../auth"),
     restoreOnStartup: bool(process.env.RESTORE_SESSIONS_ON_START_UP, true),
     markMessagesRead: bool(process.env.MARK_MESSAGES_READ),

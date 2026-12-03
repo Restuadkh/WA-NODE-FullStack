@@ -1,9 +1,13 @@
 // Konfigurasi PM2 untuk Windows/Linux.
 //
-// PENTING: aplikasi ini WAJIB berjalan sebagai SATU proses (fork, instances: 1).
-// Instance WhatsApp, socket, dan worker antrean hidup di memori proses ini.
-// Jangan memakai mode "cluster" atau menaikkan instances — sesi akan saling berebut
-// (connectionReplaced) dan job antrean bisa dikirim ganda.
+// Mode EMBEDDED (default, `WA_ARCH` tidak diset): aplikasi WAJIB berjalan sebagai SATU
+// proses (fork, instances: 1) karena instance WhatsApp, socket, dan worker antrean hidup
+// di memori proses ini. Jangan memakai "cluster"/menaikkan instances — sesi akan saling
+// berebut (connectionReplaced) dan job antrean terkirim ganda.
+//
+// Mode TERPISAH (`WA_ARCH=separated`): main tetap SATU proses PM2; proses worker
+// WhatsApp di-fork otomatis oleh main (1 worker per device) dan tidak dikelola PM2
+// langsung. Lihat ROADMAP-WORKER.md. Tetap jangan pakai mode "cluster" untuk main.
 module.exports = {
   apps: [
     {
@@ -21,6 +25,7 @@ module.exports = {
       time: true,
       env: {
         NODE_ENV: "production",
+        // WA_ARCH: "separated", // aktifkan arsitektur control + worker (1 worker/device)
       },
     },
   ],

@@ -252,12 +252,12 @@ async function sendMessage(req, res) {
       if (!digits || digits.length < 8) throw httpError(`Nomor kontak tidak valid: ${name || "(tanpa nama)"}`, 400);
 
       // Periksa apakah nomor terdaftar di WhatsApp sebelum membuat vCard.
+      // `instance.isOnWhatsApp` netral terhadap mode (embedded/terpisah).
       try {
-        const sock = typeof instance._ensureOnline === "function" ? instance._ensureOnline() : instance.sock || instance;
-        const [result] = (await sock.onWhatsApp(digits)) || [];
-        if (!result?.exists) throw httpError(`Nomor ${digits} tidak terdaftar di WhatsApp`, 400);
+        const exists = await instance.isOnWhatsApp(digits);
+        if (!exists) throw httpError(`Nomor ${digits} tidak terdaftar di WhatsApp`, 400);
       } catch (err) {
-        if (err?.status) throw err;
+        if (err?.status || err?.statusCode) throw err;
         throw httpError(`Gagal memeriksa nomor ${digits} di WhatsApp`, 502);
       }
 
@@ -388,7 +388,7 @@ async function markRead(req, res) {
         fromMe: false,
         messageTimestamp: Math.floor(new Date(m.createdAt).getTime() / 1000),
       }));
-      if (keys.length) await instance.sock?.readMessages?.(keys);
+      if (keys.length) await instance.readMessages(keys);
       if (unread.length) {
         await Message.update(
           { status: "read" },
