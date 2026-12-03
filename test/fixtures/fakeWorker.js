@@ -11,8 +11,13 @@
 let key = process.env.WA_WORKER_KEY || "fake-key";
 let started = false;
 
+// Pakai transport server yang sama dengan worker sungguhan sehingga handshake token
+// (ipc/ws) ikut teruji.
+const { createServerTransport } = require("../../src/worker/transport");
+const transport = createServerTransport({ token: process.env.WA_WORKER_TOKEN || "" });
+
 function send(message) {
-  if (process.send) process.send(message);
+  transport.send(message);
 }
 const sendEvent = (name, payload) => send({ t: "event", name, payload });
 const info = () => ({
@@ -74,7 +79,7 @@ const methods = {
   },
 };
 
-process.on("message", (message) => {
+transport.on("message", (message) => {
   if (!message || typeof message !== "object") return;
 
   if (message.t === "shutdown") {
@@ -95,4 +100,4 @@ process.on("message", (message) => {
     .catch((err) => send({ t: "rpc:err", id: message.id, error: { name: err.name, message: err.message, statusCode: err.statusCode ?? 500 } }));
 });
 
-process.on("disconnect", () => process.exit(0));
+transport.on("disconnect", () => process.exit(0));

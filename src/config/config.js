@@ -46,8 +46,20 @@ module.exports = {
     //   "embedded"  = instance Baileys di proses yang sama dengan dashboard (perilaku lama).
     //   "separated" = main (dashboard) mem-fork 1 proses worker per device. Lihat ROADMAP-WORKER.md.
     arch: String(process.env.WA_ARCH || "embedded").toLowerCase() === "separated" ? "separated" : "embedded",
+    // Transport worker <-> main:
+    //   "ipc" (default) = child_process.fork + advanced serialization (worker anak main).
+    //   "ws"            = worker jadi aplikasi PM2 mandiri, dihubungi main via WebSocket.
+    workerTransport: String(process.env.WA_WORKER_TRANSPORT || "ipc").toLowerCase() === "ws" ? "ws" : "ipc",
     // Override path entry worker (dipakai tes). Kosong = src/worker/whatsappWorker.js.
     workerEntry: process.env.WA_WORKER_ENTRY || "",
+    // Token handshake worker <-> main. Kosong = dibuat otomatis per worker oleh main.
+    workerToken: process.env.WA_WORKER_TOKEN || "",
+    // Host/port dasar untuk transport jaringan. Port worker = base + indeks (lihat supervisor).
+    workerHost: process.env.WA_WORKER_HOST || "127.0.0.1",
+    workerPortBase: int(process.env.WA_WORKER_PORT_BASE, 41000),
+    workerPortRange: int(process.env.WA_WORKER_PORT_RANGE, 1000),
+    // Prefix nama aplikasi PM2 untuk worker mandiri (transport "ws").
+    workerPm2Prefix: process.env.WA_WORKER_PM2_PREFIX || "wa-worker-",
     workerRestartDelayMs: int(process.env.WA_WORKER_RESTART_DELAY_MS, 3000),
     // Batas restart otomatis worker yang crash (0 = tanpa batas).
     workerRestartMax: int(process.env.WA_WORKER_RESTART_MAX, 0),

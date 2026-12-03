@@ -1,4 +1,5 @@
 const path = require("path");
+const crypto = require("crypto");
 const { fork } = require("child_process");
 const { Op } = require("sequelize");
 const config = require("../../config/config");
@@ -6,6 +7,7 @@ const logger = require("../services/logger");
 const { Device } = require("../models");
 const { WorkerClient } = require("./workerClient");
 const { attachHandlers } = require("./instanceBridge");
+const { createClientTransport } = require("../../worker/transport");
 const { listStoredKeys, removeAuthState } = require("./authStore");
 const { normalizePhoneDigits } = require("./jid");
 
@@ -27,37 +29,62 @@ const WORKER_ENTRY =
 const RESTART_DELAY_MS = config.whatsapp.workerRestartDelayMs;
 const RESTART_MAX = config.whatsapp.workerRestartMax; // 0 = tanpa batas
 
-/** @type {Map<string, {client: WorkerClient, child: import('child_process').ChildProcess, restarts: number, stopping: boolean}>} */
+/** @type {Map<string, {client: WorkerClient, child: import('child_process').ChildProcess|null, transport: object|null, token: string, port: number|null, restarts: number, stopping: boolean, startedAt: number}>} */
 const entries = new Map();
 let shuttingDown = false;
 
-function spawnClient(entry) {
+// Token handshake per worker. Bila `WA_WORKER_TOKEN` diisi, semua worker memakai token
+// yang sama (memudahkan operasi); bila kosong, dibuat acak per worker dan disimpan agar
+// stabil saat worker di-restart.
+function resolveToken(entry) {
+  if (!entry.token) entry.token = config.whatsapp.workerToken || crypto.randomBytes(24).toString("hex");
+  return entry.token;
+}
+
+function baseWorkerEnv(entry) {
+  return {
+    ...process.env,
+    WA_WORKER: "1",
+    WA_WORKER_KEY: entry.client.key,
+    WA_WORKER_TOKEN: resolveToken(entry),
+    WA_WORKER_TRANSPORT: config.whatsapp.workerTransport,
+  };
+}
+
+// Fork proses worker lalu bungkus channel IPC-nya sebagai transport.
+function spawnIpcWorker(entry) {
   const child = fork(WORKER_ENTRY, [], {
     // "advanced" memakai serializer V8: Buffer/Long/objek kompleks lolos tanpa stringify.
     serialization: "advanced",
-    env: {
-      ...process.env,
-      WA_WORKER_KEY: entry.client.key,
-      // Worker tidak perlu membuka server HTTP/socket.io/DB.
-      WA_WORKER: "1",
-    },
+    env: baseWorkerEnv(entry),
     stdio: ["ignore", "inherit", "inherit", "ipc"],
   });
+  const transport = createClientTransport({ kind: "ipc", child, token: entry.token });
+  return { child, transport };
+}
 
-  entry.child = child;
-  entry.client.setChild(child);
+// Jalankan/ sambungkan satu worker. Dipanggil saat entri baru dibuat maupun saat restart.
+function spawnClient(entry) {
+  resolveToken(entry);
+  const { child, transport } = config.whatsapp.workerTransport === "ws"
+    ? require("./workerLauncher").spawn(entry, config, logger)
+    : spawnIpcWorker(entry);
+
+  entry.child = child || null;
+  entry.transport = transport;
+  entry.client.setTransport(transport);
   entry.restarts += 1;
   entry.startedAt = Date.now();
 
-  child.on("message", (message) => entry.client.handleMessage(message));
-  child.on("error", (err) => logger.error({ err, key: entry.client.key }, "Worker error"));
-  child.on("exit", (code, signal) => {
+  transport.on("message", (message) => entry.client.handleMessage(message));
+  transport.on("close", (why) => {
     entry.child = null;
+    entry.transport = null;
     if (shuttingDown || entry.stopping) {
-      logger.info({ key: entry.client.key, code }, "Worker berhenti");
+      logger.info({ key: entry.client.key, why }, "Worker berhenti");
       return;
     }
-    logger.warn({ key: entry.client.key, code, signal }, "Worker keluar tak terduga");
+    logger.warn({ key: entry.client.key, why }, "Worker keluar tak terduga");
     // Pertahankan entry + client agar handler aplikasi tetap terpasang & penghitung
     // restart berlanjut. RPC yang menggantung ditolak sampai worker baru siap.
     entry.client.failPending("Worker keluar tak terduga");
@@ -93,8 +120,8 @@ function scheduleRestart(entry) {
 }
 
 function create(device) {
-  const entry = { client: null, child: null, restarts: 0, stopping: false };
-  const client = new WorkerClient({ device, child: null, key: device.instance_key });
+  const entry = { client: null, child: null, transport: null, token: "", port: null, restarts: 0, stopping: false, startedAt: 0 };
+  const client = new WorkerClient({ device, key: device.instance_key });
   entry.client = client;
   attachHandlers(client);
   entries.set(device.instance_key, entry);
@@ -126,10 +153,9 @@ async function ensure(device, opts = {}) {
 
   entry.client.device = device;
   // Worker hidup kembali (tanpa menghapus entri): tunggu siap lalu start.
-  if (!entry.child || !entry.child.connected) {
-    entry.client.setChild(entry.child);
-    spawnClient(entry);
-  }
+  // Hanya spawn bila belum ada transport (worker mati); transport yang sedang
+  // menyambung (ws) tidak boleh memicu spawn ganda.
+  if (!entry.transport || entry.transport.closed) spawnClient(entry);
   await entry.client.start(opts);
   return entry.client;
 }
@@ -161,17 +187,37 @@ async function remove(device) {
 
 // Matikan proses worker dengan sopan, lalu paksa bila lama.
 function killEntry(entry, key) {
+  entry.client.close();
+  entries.delete(key);
+
+  // Transport jaringan: worker adalah aplikasi PM2 mandiri -> hentikan lewat launcher.
+  if (config.whatsapp.workerTransport === "ws") {
+    return Promise.resolve(require("./workerLauncher").stop(entry)).catch((err) => {
+      logger.warn({ err, key }, "Gagal menghentikan worker PM2");
+    });
+  }
+
   return new Promise((resolve) => {
+    const transport = entry.transport;
     const child = entry.child;
-    entry.client.close();
-    entries.delete(key);
-    if (!child) return resolve();
+    if (!child) {
+      try {
+        transport?.close();
+      } catch {
+        /* sudah tertutup */
+      }
+      return resolve();
+    }
     const done = () => resolve();
     child.once("exit", done);
     try {
-      child.send({ t: "shutdown" });
+      transport?.send({ t: "shutdown" });
     } catch {
-      /* channel sudah tertutup */
+      try {
+        child.kill();
+      } catch {
+        /* sudah mati */
+      }
     }
     const timer = setTimeout(() => {
       try {
@@ -256,8 +302,9 @@ function stats() {
     online: entry.client.online,
     has_qr: !!entry.client.qr,
     registered: entry.client.registered,
-    pid: entry.child?.pid ?? null,
-    connected: !!entry.child?.connected,
+    pid: entry.transport?.pid ?? null,
+    port: entry.port ?? null,
+    connected: !!entry.transport?.connected,
     restarts: entry.restarts,
     uptime_ms: entry.startedAt ? Date.now() - entry.startedAt : null,
     stopping: !!entry.stopping,

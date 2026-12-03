@@ -52,15 +52,23 @@
 
 Arah **main → worker**:
 ```
+{ t: "hello", token }            // handshake (wajib pertama)
 { t: "rpc", id, method, args }   // panggil method, args = array
 { t: "shutdown" }                // minta berhenti
 ```
 Arah **worker → main**:
 ```
+{ t: "hello:ok" }                // handshake diterima (token cocok)
+{ t: "hello:err", error }        // handshake gagal -> worker keluar
 { t: "rpc:ok", id, result }
 { t: "rpc:err", id, error: { name, message, statusCode } }
 { t: "event", name, payload }    // name: status | state | message | message:history | message.update | contacts:set | contacts:upsert | contacts:update
 ```
+
+> Token (`WA_WORKER_TOKEN`) diverifikasi saat handshake oleh transport server. Bila
+> `WA_WORKER_TOKEN` kosong, main membuat token acak per worker; token yang sama
+> dipakai lagi saat worker di-restart. Pada transport jaringan (ws) token inilah yang
+> mencegah proses lain menyambung ke worker.
 
 **Method worker:** `start`, `stop`, `logout`, `redial`, `configure`, `sendText`, `sendMedia`, `sendContact`, `sendPresence`, `isOnWhatsApp`, `downloadMedia`, `groupName`, `readMessages`, `requestPairingCode`, `info`.
 
@@ -72,7 +80,11 @@ Arah **worker → main**:
 |---|---|
 | `ROADMAP-WORKER.md` | ✅ dokumen ini |
 | `src/api/whatsapp/serialize.js` | ＋ sanitasi payload (Long→number, Buffer, plain object) |
-| `src/worker/whatsappWorker.js` | ＋ entry worker (Baileys + IPC) |
+| `src/worker/whatsappWorker.js` | ＋ entry worker (Baileys + transport) |
+| `src/worker/transport/index.js` | ＋ factory transport (ipc/ws) |
+| `src/worker/transport/ipc.js` | ＋ transport IPC (fork + handshake token) |
+| `src/worker/transport/ws.js` | ＋ transport jaringan WebSocket (F6c) |
+| `src/worker/transport/wire.js` | ＋ codec JSON-friendly untuk Buffer (transport jaringan) |
 | `src/api/whatsapp/instanceBridge.js` | ＋ wiring event instance → handler app (dipakai embedded & separated) |
 | `src/api/whatsapp/workerClient.js` | ＋ proxy instance di main (EventEmitter + RPC) |
 | `src/api/whatsapp/workerSupervisor.js` | ＋ manager separated (fork/restart/stop) |
@@ -86,7 +98,7 @@ Arah **worker → main**:
 | `src/server.js`, `ecosystem.config.js`, `README.md`, `CHANGELOG.md` | ✎ dokumentasi & boot |
 | `test/fixtures/fakeWorker.js`, `test/worker.test.js` | ＋ uji flow data + multi-worker |
 
-Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_RESTART_DELAY_MS`, `WA_WORKER_RESTART_MAX` (0 = tanpa batas), `WA_WORKER_ENTRY` (override path worker untuk tes).
+Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_RESTART_DELAY_MS`, `WA_WORKER_RESTART_MAX` (0 = tanpa batas), `WA_WORKER_ENTRY` (override path worker untuk tes), `WA_WORKER_TRANSPORT=ipc|ws` (default `ipc`), `WA_WORKER_TOKEN` (kosong = acak per worker), `WA_WORKER_HOST`, `WA_WORKER_PORT_BASE`, `WA_WORKER_PORT_RANGE`, `WA_WORKER_PM2_PREFIX`.
 
 ---
 
@@ -99,7 +111,7 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
 - ✅ **F4** Boot/shutdown, `ecosystem.config.js`, README, CHANGELOG.
 - ✅ **F5** `test/worker.test.js` (fake worker): flow data + multi-worker + RPC kirim.
 - ✅ **F6a** Health & monitoring worker: `manager.stats()` (kedua mode), `GET /api/workers` (admin), `/api/status` diperluas (arch + jumlah worker). Tanpa mengubah protokol/fitur.
-- ⬜ **F6b** Abstraksi transport: pindahkan transport IPC ke modul swappable (`ipc` sekarang; `http`/`ws` menyusul) + token auth worker antar-proses. **Tanpa** mengubah perilaku publik.
+- ✅ **F6b** Abstraksi transport: transport IPC dipindah ke modul swappable (`src/worker/transport`, pilih via `WA_WORKER_TRANSPORT=ipc|ws`) + **token handshake** worker antar-proses (`WA_WORKER_TOKEN`). Perilaku publik tidak berubah.
 - ⬜ **F6c** Worker mandiri di PM2 (transport jaringan HTTP/WS): worker menjadi aplikasi PM2 sendiri (bukan `fork`), supervisor menjadi client; perlu port + token + CORS/allowlist. **Risiko tinggi** — hanya setelah F6b stabil.
 - ⬜ **F6d** Worker pool: satu proses menangani beberapa device dengan batas konkurensi. ⚠️ **Perlu tinjauan ulang** vs aturan "1 nomor = 1 socket/proses" (Baileys tetap 1 koneksi per nomor; pool hanya menyiasati jumlah proses). Jangan mulai sebelum F6c.
 
@@ -109,9 +121,9 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
 
 ## 6. Definisi selesai (acceptance)
 
-**Status: ✅ terpenuhi (F0–F5) · ➕ F6a terpenuhi.**
+**Status: ✅ terpenuhi (F0–F5) · ➕ F6a · ➕ F6b terpenuhi.**
 
-1. `WA_ARCH=embedded` → seluruh tes lama tetap lolos. `npm test` = **42/43**; satu-satunya gagal adalah **tes lama `markRead` yang sudah gagal sebelum pekerjaan ini** (baseline, tidak terkait).
+1. `WA_ARCH=embedded` → seluruh tes lama tetap lolos. `npm test` = **46/47**; satu-satunya gagal adalah **tes lama `markRead` yang sudah gagal sebelum pekerjaan ini** (baseline, tidak terkait).
 2. `WA_ARCH=separated` + `test/worker.test.js`: 
    - `ensure(device)` men-fork 1 worker & `get()` mengembalikan proxy;
    - event `message` dari worker tersimpan ke DB (flow data);
@@ -120,9 +132,12 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
    - `stats()` melaporkan arch/pid/online per device (F6a);
    - worker yang crash dihidupkan ulang otomatis;
    - `remove(device)` mematikan worker tanpa mengganggu worker lain.
-3. `npm run lint` lolos (0 error; 1 warning lama di `webhook.js`). Tidak mengubah API publik.
+3. `test/transport.test.js` (F6b): codec `wire.js` mempertahankan Buffer; handshake token IPC benar → RPC jalan; token salah → worker keluar.
+4. `npm run lint` lolos (0 error, 0 warning). Tidak mengubah API publik.
 
 **Catatan F6a (monitoring):** bentuk snapshot `manager.stats()` identik di kedua mode, tanpa kredensial (`instance_key` tidak disertakan). `/api/status` sengaja hanya membocorkan jumlah worker (aman tanpa auth); detail penuh ada di `/api/workers` (khusus admin).
+
+**Catatan F6b (transport):** `WorkerClient` kini berbicara lewat transport (`setTransport`) alih-alih `child.send` langsung; supervisor membuat transport via factory. `client.child` tetap dipertahankan (kompatibilitas). Token handshake diverifikasi transport server; pada IPC token diteruskan lewat env, pada WS lewat pesan `hello`.
 
 ---
 

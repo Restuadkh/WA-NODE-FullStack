@@ -5,16 +5,19 @@ const { EventEmitter } = require("events");
  *
  * Meniru API `WhatsAppInstance` yang dipakai aplikasi (online/status/qr/pairingCode,
  * sendText/sendMedia/... , info()) tetapi semua aksi diteruskan ke proses worker
- * lewat IPC. Event dari worker (status/message/...) diteruskan sebagai event EventEmitter
- * sehingga `instanceBridge.attachHandlers` bisa memakai objek ini transparan.
+ * lewat transport (IPC atau WebSocket). Event dari worker (status/message/...)
+ * diteruskan sebagai event EventEmitter sehingga `instanceBridge.attachHandlers`
+ * bisa memakai objek ini transparan.
+ *
+ * Transport dapat diganti (`setTransport`) saat worker di-restart tanpa melepas
+ * listener aplikasi — handler cukup dipasang sekali.
  */
 const RPC_TIMEOUT_MS = Math.max(10_000, Number(process.env.WA_WORKER_RPC_TIMEOUT_MS) || 120_000);
 
 class WorkerClient extends EventEmitter {
-  constructor({ device, child, key }) {
+  constructor({ device, transport = null, child = null, key }) {
     super();
     this.device = device;
-    this.child = child;
     this.key = key || device?.instance_key;
     this.status = device?.status || "disconnected";
     this.phone = device?.phone_number || null;
@@ -26,10 +29,22 @@ class WorkerClient extends EventEmitter {
     this._seq = 0;
     this._pending = new Map();
     this._closed = false;
+    this.transport = null;
+    this.child = null;
+    if (transport) this.setTransport(transport);
+    else if (child) this.child = child; // kompatibilitas: child tanpa transport (jarang)
   }
 
   get online() {
     return this.status === "connected" && this.hasSocket;
+  }
+
+  // Pasang/ganti transport (dipanggil supervisor saat worker di-fork/disambung).
+  setTransport(transport) {
+    this.transport = transport || null;
+    // Simpan ChildProcess bila ada agar kode lama/tes yang membaca `client.child` tetap jalan.
+    this.child = transport?.child || null;
+    return transport;
   }
 
   setChild(child) {
@@ -38,7 +53,8 @@ class WorkerClient extends EventEmitter {
 
   // Kirim RPC ke worker; reject bila channel tertutup / timeout.
   send(method, args = []) {
-    if (this._closed || !this.child || !this.child.connected) {
+    const transport = this.transport;
+    if (this._closed || !transport || transport.closed) {
       return Promise.reject(Object.assign(new Error("Proses worker tidak aktif"), { statusCode: 503 }));
     }
     const id = ++this._seq;
@@ -49,7 +65,8 @@ class WorkerClient extends EventEmitter {
       }, RPC_TIMEOUT_MS);
       this._pending.set(id, { resolve, reject, timer });
       try {
-        this.child.send({ t: "rpc", id, method, args });
+        // Transport jaringan boleh mengantre sampai koneksi siap.
+        transport.send({ t: "rpc", id, method, args });
       } catch (err) {
         clearTimeout(timer);
         this._pending.delete(id);

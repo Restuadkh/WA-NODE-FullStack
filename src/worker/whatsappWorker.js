@@ -9,17 +9,17 @@
 const { WhatsAppInstance } = require("../api/whatsapp/instance");
 const logger = require("../api/services/logger");
 const { sanitize, serializeError } = require("../api/whatsapp/serialize");
+const { createServerTransport } = require("./transport");
 
 let instance = null;
 const deviceInfo = { link_mode: "qr" };
 
+// Transport dipilih lewat WA_WORKER_TRANSPORT ("ipc" default / "ws"). Token diverifikasi
+// saat handshake oleh transport server. Lihat src/worker/transport/index.js.
+const transport = createServerTransport({ token: process.env.WA_WORKER_TOKEN || "" });
+
 function send(message) {
-  if (!process.send) return;
-  try {
-    process.send(message);
-  } catch (err) {
-    logger.error({ err }, "worker: gagal mengirim IPC ke main");
-  }
+  transport.send(message);
 }
 
 const sendEvent = (name, payload) => send({ t: "event", name, payload: sanitize(payload) });
@@ -128,7 +128,7 @@ const methods = {
 
 let shuttingDown = false;
 
-process.on("message", (message) => {
+transport.on("message", (message) => {
   if (!message || typeof message !== "object") return;
 
   if (message.t === "shutdown") {
@@ -154,8 +154,14 @@ process.on("message", (message) => {
     });
 });
 
-// Bila main mati, worker tidak boleh hidup sendiri (input RPC hilang).
-process.on("disconnect", () => {
+// IPC: main mati => worker tidak boleh hidup sendiri (input RPC hilang).
+// WS: worker adalah app PM2 mandiri; tetap hidup menunggu main menyambung ulang
+// (sesi WhatsApp tidak di-restart) — lihat ROADMAP-WORKER.md F6c.
+transport.on("disconnect", () => {
+  if (transport.kind === "ws") {
+    logger.warn("worker: koneksi ke main terputus, worker tetap hidup menunggu sambungan ulang");
+    return;
+  }
   if (!shuttingDown) logger.warn("worker: koneksi ke main terputus, proses keluar");
   process.exit(0);
 });
