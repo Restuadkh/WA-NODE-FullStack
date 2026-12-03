@@ -34,10 +34,18 @@ const entries = new Map();
 let shuttingDown = false;
 
 // Token handshake per worker. Bila `WA_WORKER_TOKEN` diisi, semua worker memakai token
-// yang sama (memudahkan operasi); bila kosong, dibuat acak per worker dan disimpan agar
-// stabil saat worker di-restart.
+// yang sama (memudahkan operasi). Bila kosong, token diturunkan secara DETERMINISTIK
+// dari instance_key + JWT_SECRET: worker mandiri (PM2/ws) tetap hidup saat main
+// di-restart, jadi token harus bisa dihitung ulang (bukan acak).
 function resolveToken(entry) {
-  if (!entry.token) entry.token = config.whatsapp.workerToken || crypto.randomBytes(24).toString("hex");
+  if (!entry.token) {
+    entry.token =
+      config.whatsapp.workerToken ||
+      crypto
+        .createHmac("sha256", config.jwt.secret || "wa-worker-secret")
+        .update(String(entry.client.key))
+        .digest("hex");
+  }
   return entry.token;
 }
 
@@ -64,11 +72,12 @@ function spawnIpcWorker(entry) {
 }
 
 // Jalankan/ sambungkan satu worker. Dipanggil saat entri baru dibuat maupun saat restart.
-function spawnClient(entry) {
+async function spawnClient(entry) {
   resolveToken(entry);
-  const { child, transport } = config.whatsapp.workerTransport === "ws"
-    ? require("./workerLauncher").spawn(entry, config, logger)
-    : spawnIpcWorker(entry);
+  const { child, transport } =
+    config.whatsapp.workerTransport === "ws"
+      ? await require("./workerLauncher").spawn(entry, config, logger)
+      : spawnIpcWorker(entry);
 
   entry.child = child || null;
   entry.transport = transport;
@@ -119,13 +128,13 @@ function scheduleRestart(entry) {
   }, Math.max(0, delay)).unref?.();
 }
 
-function create(device) {
-  const entry = { client: null, child: null, transport: null, token: "", port: null, restarts: 0, stopping: false, startedAt: 0 };
+async function create(device) {
+  const entry = { client: null, child: null, transport: null, token: "", port: null, pm2Name: null, restarts: 0, stopping: false, startedAt: 0 };
   const client = new WorkerClient({ device, key: device.instance_key });
   entry.client = client;
   attachHandlers(client);
   entries.set(device.instance_key, entry);
-  spawnClient(entry);
+  await spawnClient(entry);
   return client;
 }
 
@@ -146,16 +155,16 @@ async function ensure(device, opts = {}) {
 
   let entry = entries.get(device.instance_key);
   if (!entry) {
-    const client = create(device);
+    const client = await create(device);
     await client.start(opts);
     return client;
   }
 
   entry.client.device = device;
   // Worker hidup kembali (tanpa menghapus entri): tunggu siap lalu start.
-  // Hanya spawn bila belum ada transport (worker mati); transport yang sedang
-  // menyambung (ws) tidak boleh memicu spawn ganda.
-  if (!entry.transport || entry.transport.closed) spawnClient(entry);
+  // Hanya spawn bila belum ada transport (worker mati); transport jaringan yang
+  // sedang menyambung ulang tidak boleh memicu spawn ganda.
+  if (!entry.transport || entry.transport.closed) await spawnClient(entry);
   await entry.client.start(opts);
   return entry.client;
 }

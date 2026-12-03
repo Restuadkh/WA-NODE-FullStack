@@ -41,10 +41,11 @@
 ```
 
 **Keputusan**
-- Transport = **Node IPC** (`process.send` / `child.on("message")`) via `child_process.fork` dengan `serialization: "advanced"` (Buffer lolos apa adanya). Alasan: tanpa port/token/CORS, child otomatis anak PM2, Buffer native.
+- Transport default = **Node IPC** (`process.send` / `child.on("message")`) via `child_process.fork` dengan `serialization: "advanced"` (Buffer lolos apa adanya). Alasan: tanpa port/token/CORS, child otomatis anak PM2, Buffer native.
+- Transport alternatif = **WebSocket** (`WA_WORKER_TRANSPORT=ws`, F6c): worker menjadi **aplikasi PM2 mandiri** (`wa-worker-<key>`), main menyambung sebagai client. Dipakai bila ingin worker terlihat & di-restart langsung oleh PM2.
 - Supervisor mem-fork **1 worker per device**. Jumlah worker = jumlah device (otomatis "1 atau lebih").
-- Worker dimatikan bila dihapus; di-restart otomatis (backoff) bila crash selama device masih aktif.
-- **Fase lanjutan (belum dikerjakan):** transport jaringan (HTTP/WS) agar worker bisa jadi app PM2 mandiri; worker pool. Rincian & urutan ada di §5 (F6a–F6d). Jangan melebarkan topik tanpa menyelesaikan sub-fase berurutan.
+- Worker dimatikan bila dihapus; di-restart otomatis (backoff) bila crash selama device masih aktif. Pada transport `ws`, restart ditangani PM2 dan client WS menyambung ulang otomatis.
+- **Fase lanjutan:** worker pool (§5 F6d) — belum dikerjakan. Jangan melebarkan topik tanpa menyelesaikan sub-fase berurutan.
 
 ---
 
@@ -66,9 +67,11 @@ Arah **worker → main**:
 ```
 
 > Token (`WA_WORKER_TOKEN`) diverifikasi saat handshake oleh transport server. Bila
-> `WA_WORKER_TOKEN` kosong, main membuat token acak per worker; token yang sama
-> dipakai lagi saat worker di-restart. Pada transport jaringan (ws) token inilah yang
-> mencegah proses lain menyambung ke worker.
+> `WA_WORKER_TOKEN` kosong, token diturunkan secara **deterministik** dari `instance_key` +
+> `JWT_SECRET` (HMAC-SHA256) — bukan acak — agar worker mandiri (PM2/ws) tetap bisa
+> disambung ulang setelah main di-restart. Pada transport jaringan (ws) token inilah
+> yang mencegah proses lain menyambung ke worker; worker default hanya mendengar di
+> `127.0.0.1` (`WA_WORKER_HOST`).
 
 **Method worker:** `start`, `stop`, `logout`, `redial`, `configure`, `sendText`, `sendMedia`, `sendContact`, `sendPresence`, `isOnWhatsApp`, `downloadMedia`, `groupName`, `readMessages`, `requestPairingCode`, `info`.
 
@@ -88,6 +91,7 @@ Arah **worker → main**:
 | `src/api/whatsapp/instanceBridge.js` | ＋ wiring event instance → handler app (dipakai embedded & separated) |
 | `src/api/whatsapp/workerClient.js` | ＋ proxy instance di main (EventEmitter + RPC) |
 | `src/api/whatsapp/workerSupervisor.js` | ＋ manager separated (fork/restart/stop) |
+| `src/api/whatsapp/workerLauncher.js` | ＋ peluncur worker PM2 mandiri (transport ws, F6c) |
 | `src/api/whatsapp/managerEmbedded.js` | ＋ isi `manager.js` lama (dipindah) |
 | `src/api/whatsapp/manager.js` | ⇄ dispatcher `arch` → embedded/supervisor; `stats()` tersedia di kedua mode |
 | `src/api/whatsapp/instance.js` | ✎ getter `hasSocket`/`registered`, `readMessages`, event `state`, `info()` lengkap |
@@ -97,8 +101,9 @@ Arah **worker → main**:
 | `src/api/controllers/system.controller.js` | ＋ monitoring worker (admin) → `manager.stats()` |
 | `src/server.js`, `ecosystem.config.js`, `README.md`, `CHANGELOG.md` | ✎ dokumentasi & boot |
 | `test/fixtures/fakeWorker.js`, `test/worker.test.js` | ＋ uji flow data + multi-worker |
+| `test/transport.test.js` | ＋ uji transport (codec wire, handshake token ipc/ws, launcher PM2) |
 
-Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_RESTART_DELAY_MS`, `WA_WORKER_RESTART_MAX` (0 = tanpa batas), `WA_WORKER_ENTRY` (override path worker untuk tes), `WA_WORKER_TRANSPORT=ipc|ws` (default `ipc`), `WA_WORKER_TOKEN` (kosong = acak per worker), `WA_WORKER_HOST`, `WA_WORKER_PORT_BASE`, `WA_WORKER_PORT_RANGE`, `WA_WORKER_PM2_PREFIX`.
+Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_RESTART_DELAY_MS`, `WA_WORKER_RESTART_MAX` (0 = tanpa batas), `WA_WORKER_ENTRY` (override path worker untuk tes), `WA_WORKER_TRANSPORT=ipc|ws` (default `ipc`), `WA_WORKER_TOKEN` (kosong = diturunkan deterministik dari key+JWT_SECRET), `WA_WORKER_HOST` (default `127.0.0.1`), `WA_WORKER_PORT_BASE` (default 41000), `WA_WORKER_PORT_RANGE` (default 1000), `WA_WORKER_PM2_PREFIX` (default `wa-worker-`).
 
 ---
 
@@ -112,7 +117,7 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
 - ✅ **F5** `test/worker.test.js` (fake worker): flow data + multi-worker + RPC kirim.
 - ✅ **F6a** Health & monitoring worker: `manager.stats()` (kedua mode), `GET /api/workers` (admin), `/api/status` diperluas (arch + jumlah worker). Tanpa mengubah protokol/fitur.
 - ✅ **F6b** Abstraksi transport: transport IPC dipindah ke modul swappable (`src/worker/transport`, pilih via `WA_WORKER_TRANSPORT=ipc|ws`) + **token handshake** worker antar-proses (`WA_WORKER_TOKEN`). Perilaku publik tidak berubah.
-- ⬜ **F6c** Worker mandiri di PM2 (transport jaringan HTTP/WS): worker menjadi aplikasi PM2 sendiri (bukan `fork`), supervisor menjadi client; perlu port + token + CORS/allowlist. **Risiko tinggi** — hanya setelah F6b stabil.
+- ✅ **F6c** Worker mandiri di PM2 (transport jaringan WebSocket): worker menjadi aplikasi PM2 sendiri (`wa-worker-<key>`, diluncurkan main lewat API programatik `pm2`), main menjadi client WS. Port unik per worker (stabil saat restart), token handshake, reconnect otomatis. Transport `ipc` tetap default.
 - ⬜ **F6d** Worker pool: satu proses menangani beberapa device dengan batas konkurensi. ⚠️ **Perlu tinjauan ulang** vs aturan "1 nomor = 1 socket/proses" (Baileys tetap 1 koneksi per nomor; pool hanya menyiasati jumlah proses). Jangan mulai sebelum F6c.
 
 > **Urutan wajib:** F6a → F6b → F6c → F6d. Jangan lompat ke F6c/F6d; itu mengubah topologi proses dan kontrak transport yang sudah dipilih (§2).
@@ -121,9 +126,9 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
 
 ## 6. Definisi selesai (acceptance)
 
-**Status: ✅ terpenuhi (F0–F5) · ➕ F6a · ➕ F6b terpenuhi.**
+**Status: ✅ terpenuhi (F0–F5) · ➕ F6a · ➕ F6b · ➕ F6c terpenuhi.**
 
-1. `WA_ARCH=embedded` → seluruh tes lama tetap lolos. `npm test` = **46/47**; satu-satunya gagal adalah **tes lama `markRead` yang sudah gagal sebelum pekerjaan ini** (baseline, tidak terkait).
+1. `WA_ARCH=embedded` → seluruh tes lama tetap lolos. `npm test` = **50/51**; satu-satunya gagal adalah **tes lama `markRead` yang sudah gagal sebelum pekerjaan ini** (baseline, tidak terkait).
 2. `WA_ARCH=separated` + `test/worker.test.js`: 
    - `ensure(device)` men-fork 1 worker & `get()` mengembalikan proxy;
    - event `message` dari worker tersimpan ke DB (flow data);
@@ -132,12 +137,15 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
    - `stats()` melaporkan arch/pid/online per device (F6a);
    - worker yang crash dihidupkan ulang otomatis;
    - `remove(device)` mematikan worker tanpa mengganggu worker lain.
-3. `test/transport.test.js` (F6b): codec `wire.js` mempertahankan Buffer; handshake token IPC benar → RPC jalan; token salah → worker keluar.
+3. `test/transport.test.js` (F6b/F6c): codec `wire.js` mempertahankan Buffer; handshake token IPC benar → RPC jalan; token salah → worker keluar; handshake + echo WS (Buffer aman) dan token WS salah → tidak tersambung; worker proses terpisah di atas WS menjawab RPC; helper launcher (nama app PM2 + alokasi port) benar.
 4. `npm run lint` lolos (0 error, 0 warning). Tidak mengubah API publik.
+5. Smoke PM2 (transport `ws`): `workerLauncher.spawn` menjalankan aplikasi PM2 `wa-worker-<key>`, RPC `start` berhasil, `stop` menghapus aplikasi dan melepas port.
 
 **Catatan F6a (monitoring):** bentuk snapshot `manager.stats()` identik di kedua mode, tanpa kredensial (`instance_key` tidak disertakan). `/api/status` sengaja hanya membocorkan jumlah worker (aman tanpa auth); detail penuh ada di `/api/workers` (khusus admin).
 
 **Catatan F6b (transport):** `WorkerClient` kini berbicara lewat transport (`setTransport`) alih-alih `child.send` langsung; supervisor membuat transport via factory. `client.child` tetap dipertahankan (kompatibilitas). Token handshake diverifikasi transport server; pada IPC token diteruskan lewat env, pada WS lewat pesan `hello`.
+
+**Catatan F6c (worker mandiri):** aktif hanya bila `WA_WORKER_TRANSPORT=ws` (bersama `WA_ARCH=separated`). Supervisor memanggil `workerLauncher` yang memakai API programatik `pm2` untuk menjalankan/menggunakan ulang aplikasi `wa-worker-<key>` di port `WA_WORKER_PORT_BASE + n`. Client WS menyambung ulang otomatis (backoff) sehingga restart worker oleh PM2 maupun restart main tidak memutus sesi; token deterministik menjaga worker lama tetap bisa disambung. Transport `ipc` tetap default agar perilaku/tes lama aman.
 
 ---
 
@@ -148,6 +156,7 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
 - Handler status di main menulis DB; jangan pindahkan ke worker.
 - Jangan forking worker untuk device yang sama lebih dari sekali (simpan map `instance_key → entry`).
 - Saat `arch=separated`, `manager.get()` bisa `null` sebelum worker di-`ensure()` (perilaku sama seperti embedded).
+- Transport `ws` (F6c): satu worker = satu aplikasi PM2 + satu port unik. Jangan jalankan dua main berbeda yang menunjuk `WA_WORKER_PORT_BASE` sama (port bentrok), dan jangan menghapus aplikasi PM2 worker secara manual saat main hidup (main akan menyambung ulang ke proses yang hilang). Worker default hanya mendengar di `127.0.0.1`.
 
 ---
 
@@ -161,6 +170,16 @@ npm start          # atau: pm2 start ecosystem.config.js
 ```
 Semua device yang di-restore/dibuat otomatis mendapat satu proses worker (terlihat di `pm2 logs` / stdout main sebagai log worker).
 
+**Worker mandiri di PM2 (transport ws, F6c)**
+```bash
+# .env
+WA_ARCH=separated
+WA_WORKER_TRANSPORT=ws
+# opsional: WA_WORKER_HOST, WA_WORKER_PORT_BASE, WA_WORKER_PM2_PREFIX, WA_WORKER_TOKEN
+npm start
+```
+Main meluncurkan satu aplikasi PM2 per device bernama `wa-worker-<instance_key>` dan menyambung lewat WebSocket. Kelola dengan `pm2 list` / `pm2 logs wa-worker-<key>`. Worker tetap hidup saat main di-restart; main tinggal menyambung ulang.
+
 **Monitoring**
 ```bash
 GET /api/status     # publik: { status, arch, workers_total, workers_online }
@@ -170,16 +189,19 @@ GET /api/workers    # admin (Bearer JWT): PID, status, online, restarts, uptime,
 
 **Uji**
 ```bash
-npm test                      # api.test.js (embedded) + worker.test.js (separated)
+npm test                          # api.test.js (embedded) + worker.test.js (separated) + transport.test.js
 node --test test/worker.test.js   # hanya uji mode terpisah
+node --test test/transport.test.js # codec + handshake token ipc/ws + launcher
 ```
 `test/fixtures/fakeWorker.js` meniru kontrak worker tanpa Baileys; `WA_WORKER_ENTRY` mengarahkan supervisor ke fixture itu.
 
 **File inti**
 | File | Peran |
 |---|---|
-| `src/worker/whatsappWorker.js` | Entry proses worker (Baileys + IPC). |
-| `src/api/whatsapp/workerSupervisor.js` | Manajer separated: fork/restart/stop per device. |
+| `src/worker/whatsappWorker.js` | Entry proses worker (Baileys + transport). |
+| `src/worker/transport/*.js` | Transport worker (ipc default / ws + codec wire). |
+| `src/api/whatsapp/workerSupervisor.js` | Manajer separated: spawn/restart/stop per device. |
+| `src/api/whatsapp/workerLauncher.js` | Peluncur worker PM2 mandiri (transport ws, F6c). |
 | `src/api/whatsapp/workerClient.js` | Proxy instance di main (EventEmitter + RPC). |
 | `src/api/whatsapp/instanceBridge.js` | Pemetaan event instance → DB/socket/webhook (dipakai kedua mode). |
 | `src/api/whatsapp/manager.js` | Dispatcher `arch` → embedded/supervisor. |

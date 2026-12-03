@@ -6,8 +6,11 @@
 // berebut (connectionReplaced) dan job antrean terkirim ganda.
 //
 // Mode TERPISAH (`WA_ARCH=separated`): main tetap SATU proses PM2; proses worker
-// WhatsApp di-fork otomatis oleh main (1 worker per device) dan tidak dikelola PM2
-// langsung. Lihat ROADMAP-WORKER.md. Tetap jangan pakai mode "cluster" untuk main.
+// WhatsApp dijalankan per device (1 worker per device) dan tidak memakai mode "cluster".
+//   - `WA_WORKER_TRANSPORT=ipc` (default): worker di-fork otomatis oleh main.
+//   - `WA_WORKER_TRANSPORT=ws`: worker dijalankan main sebagai aplikasi PM2 mandiri
+//     (`wa-worker-<key>`) dan dihubungi lewat WebSocket.
+// Lihat ROADMAP-WORKER.md. Tetap jangan pakai mode "cluster" untuk main.
 module.exports = {
   apps: [
     {

@@ -24,10 +24,20 @@ function createClientTransport(opts = {}) {
   return require("./ipc").createClient(opts);
 }
 
+// Sisi server (worker): pada transport "ws" alamat dengar diambil dari env karena
+// worker dijalankan PM2 sebagai proses mandiri tanpa argumen. Token selalu dari env.
 function createServerTransport(opts = {}) {
   const kind = normalizeKind(opts.kind);
-  if (kind === "ws") return require("./ws").createServer(opts);
-  return require("./ipc").createServer(opts);
+  const token = opts.token ?? (process.env.WA_WORKER_TOKEN || "");
+  if (kind === "ws") {
+    return require("./ws").createServer({
+      host: process.env.WA_WORKER_HOST || "127.0.0.1",
+      port: Number(process.env.WA_WORKER_PORT) || 0,
+      ...opts,
+      token,
+    });
+  }
+  return require("./ipc").createServer({ ...opts, token });
 }
 
 module.exports = { createClientTransport, createServerTransport, normalizeKind };

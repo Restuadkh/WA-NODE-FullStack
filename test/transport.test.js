@@ -7,6 +7,7 @@
 const os = require("os");
 const fs = require("fs");
 const path = require("path");
+const net = require("net");
 const { fork } = require("child_process");
 
 const authDir = fs.mkdtempSync(path.join(os.tmpdir(), "wa-transport-auth-"));
@@ -24,8 +25,19 @@ const assert = require("node:assert/strict");
 
 const { encode, decode } = require("../src/worker/transport/wire");
 const { createClientTransport } = require("../src/worker/transport");
+const ws = require("../src/worker/transport/ws");
 
 const FAKE_WORKER = path.join(__dirname, "fixtures", "fakeWorker.js");
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function waitFor(predicate, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await delay(20);
+  }
+  return predicate();
+}
 
 function forkFake(token, key = "transport-key") {
   return fork(FAKE_WORKER, [], {
@@ -87,4 +99,98 @@ test("ipc transport: token salah -> worker menolak & keluar", async () => {
   const exit = await new Promise((resolve) => child.once("exit", (code) => resolve(code)));
   transport.close();
   assert.notEqual(exit, 0, "worker keluar karena handshake gagal");
+});
+
+test("ws transport: handshake + echo lewat jaringan (Buffer aman)", async () => {
+  const server = ws.createServer({ token: "rahasia", host: "127.0.0.1", port: 0 });
+  const address = await server.ready();
+  const client = ws.createClient({ url: `ws://127.0.0.1:${address.port}`, token: "rahasia" });
+  try {
+    assert.ok(await waitFor(() => client.connected), "client tersambung setelah handshake");
+
+    // Worker (server) membalas tiap pesan; verifikasi codec `wire.js` untuk Buffer.
+    server.on("message", (message) => server.send({ t: "echo", payload: message.payload }));
+    const echoed = new Promise((resolve) => client.on("message", (m) => m.t === "echo" && resolve(m)));
+
+    client.send({ t: "rpc", id: 1, payload: { buf: Buffer.from([1, 2, 3]), n: 7, s: "halo" } });
+    const result = await echoed;
+    assert.ok(Buffer.isBuffer(result.payload.buf));
+    assert.deepEqual([...result.payload.buf], [1, 2, 3]);
+    assert.equal(result.payload.n, 7);
+    assert.equal(result.payload.s, "halo");
+  } finally {
+    client.close();
+    server.close();
+  }
+});
+
+test("ws transport: token salah -> client tidak tersambung", async () => {
+  const server = ws.createServer({ token: "benar", host: "127.0.0.1", port: 0 });
+  const address = await server.ready();
+  const client = ws.createClient({
+    url: `ws://127.0.0.1:${address.port}`,
+    token: "salah",
+    reconnect: false,
+  });
+  try {
+    await delay(400);
+    assert.equal(client.connected, false, "handshake ditolak");
+  } finally {
+    client.close();
+    server.close();
+  }
+});
+
+test("workerLauncher: nama app PM2 & alokasi port unik", () => {
+  const { appName, _internal } = require("../src/api/whatsapp/workerLauncher");
+  assert.match(appName("62812/../x"), /^wa-worker-62812_\.\._x$/);
+
+  const a = {};
+  const b = {};
+  const pa = _internal.resolvePort(a);
+  const pb = _internal.resolvePort(b);
+  assert.notEqual(pa, pb, "port berbeda untuk worker berbeda");
+  assert.equal(_internal.resolvePort(a), pa, "port stabil untuk worker yang sama");
+
+  // Port yang dilepas boleh dipakai ulang.
+  _internal.releasePort(a);
+  _internal.releasePort(b);
+  const c = {};
+  assert.equal(_internal.resolvePort(c), pa);
+  _internal.releasePort(c);
+});
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+test("ws transport end-to-end: worker proses terpisah (fakeWorker) + RPC", async () => {
+  const port = await freePort();
+  const token = "e2e-token";
+  const child = fork(FAKE_WORKER, [], {
+    env: {
+      ...process.env,
+      WA_WORKER_KEY: "ws-e2e",
+      WA_WORKER_TOKEN: token,
+      WA_WORKER_TRANSPORT: "ws",
+      WA_WORKER_HOST: "127.0.0.1",
+      WA_WORKER_PORT: String(port),
+    },
+    stdio: ["ignore", "ignore", "ignore", "ipc"],
+  });
+  const transport = createClientTransport({ kind: "ws", host: "127.0.0.1", port, token });
+  try {
+    const info = await rpc(transport, "start", [{ key: "ws-e2e" }]);
+    assert.equal(info.status, "connected");
+  } finally {
+    transport.close();
+    child.kill();
+  }
 });
