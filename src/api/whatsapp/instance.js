@@ -650,6 +650,9 @@ class WhatsAppInstance extends EventEmitter {
       key: this.key,
       status: this.status,
       phone: this.phone,
+      // QR (data URL) HARUS ikut: di mode terpisah, proxy di main mengisi `client.qr`
+      // dari snapshot `state` ini. Tanpa ini, QR tidak pernah tampil di dashboard.
+      qr: this.qr,
       has_qr: !!this.qr,
       has_socket: !!this.sock,
       registered: !!this.authState?.creds?.registered,

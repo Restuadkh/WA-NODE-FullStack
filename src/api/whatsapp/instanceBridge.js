@@ -14,6 +14,7 @@ const { syncContacts, upsertContact } = require("../services/numberService");
 // Daftar nama event dari instance yang perlu diteruskan ke handler. Dipakai oleh
 // supervisor untuk tahu event mana yang harus dikirim worker ke main.
 const FORWARDED_EVENTS = [
+  "state",
   "status",
   "message",
   "message:history",

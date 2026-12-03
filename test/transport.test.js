@@ -207,6 +207,17 @@ test("buildSendOpts: toleran undefined/null (ws/JSON mengubah undefined jadi nul
   assert.deepEqual(buildSendOpts({ quoted }), { quoted });
 });
 
+test("info(): menyertakan qr agar proxy worker (separated) bisa menampilkan QR", () => {
+  // Bug produksi: info() hanya punya has_qr, bukan qr. workerClient mengisi client.qr
+  // dari event `state` (payload = info()) sehingga QR selalu null di mode terpisah.
+  const { WhatsAppInstance } = require("../src/api/whatsapp/instance");
+  const inst = new WhatsAppInstance({ key: "qr-key" });
+  assert.equal(inst.info().qr, null);
+  inst.qr = "data:image/png;base64,AAA";
+  assert.equal(inst.info().qr, "data:image/png;base64,AAA", "qr harus ikut di snapshot state");
+  assert.equal(inst.info().has_qr, true);
+});
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
