@@ -62,6 +62,7 @@ Jika muncul `listen EADDRINUSE` pada port dashboard dari proses worker (gejala a
 
 Monitoring proses: `GET /api/status` (publik) mengembalikan `{ status, arch, workers_total, workers_online }`; `GET /api/workers` (admin, Bearer JWT) mengembalikan detail per worker (PID, status, `online`, `restarts`, `uptime_ms`, `memory_rss`). Bentuk respons sama di mode `embedded` maupun `separated`.
 Windows 24/7 (proses tetap hidup setelah terminal ditutup / reboot): lihat **[DEPLOY-WINDOWS.md](DEPLOY-WINDOWS.md)** — PM2 + Task Scheduler, atau NSSM sebagai Windows Service.
+Linux 24/7 + panduan pengujian lengkap (mode terpisah, worker mandiri PM2, self-heal `EADDRINUSE`): lihat **[DEPLOY-LINUX.md](DEPLOY-LINUX.md)**.
 Nginx (WebSocket wajib diteruskan):
 ```nginx
 location / {
