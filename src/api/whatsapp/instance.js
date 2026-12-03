@@ -21,8 +21,11 @@ const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || "silent" })
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
 // Opsi kirim Baileys (arg ke-3 sendMessage). Hanya relevan bila membalas pesan (quote).
-function buildSendOpts(opts = {}) {
-  return opts.quoted ? { quoted: opts.quoted } : {};
+// Toleran `null`: transport jaringan (ws) mengirim lewat JSON, sehingga argumen `undefined`
+// (mis. sendText tanpa opts) tiba sebagai `null` di worker. Default parameter saja tidak cukup
+// karena hanya berlaku untuk `undefined`.
+function buildSendOpts(opts) {
+  return opts && opts.quoted ? { quoted: opts.quoted } : {};
 }
 
 // Versi WhatsApp diambil sekali lalu dipakai bersama SEMUA instance. Sebelumnya setiap sesi
@@ -576,6 +579,7 @@ class WhatsAppInstance extends EventEmitter {
    * Opsi: { ptt (audio voice note), seconds, width, height, gifPlayback }
    */
   async sendMedia(jid, file, type, caption = "", opts = {}) {
+    opts = opts || {}; // ws/JSON mengubah `undefined` menjadi `null` (lihat buildSendOpts)
     // Validasi dini: buffer kosong atau type tidak dikenal jangan sampai sampai ke Baileys
     // (error aneh dari Baileys bisa mematikan proses). Lebih baik 400 ke pemanggil.
     const KNOWN = ["image", "video", "audio", "sticker", "document"];
@@ -658,4 +662,4 @@ class WhatsAppInstance extends EventEmitter {
   }
 }
 
-module.exports = { WhatsAppInstance };
+module.exports = { WhatsAppInstance, buildSendOpts };

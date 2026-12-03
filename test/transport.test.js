@@ -196,6 +196,17 @@ test("worker env: metadata PM2 dibuang agar worker tidak mewarisi script main", 
   assert.equal(env.WA_ARCH, "separated");
 });
 
+test("buildSendOpts: toleran undefined/null (ws/JSON mengubah undefined jadi null)", () => {
+  // Bug produksi: gateway memanggil sendText(jid, text) tanpa opts -> undefined; lewat
+  // transport ws, JSON.stringify mengubahnya jadi null, dan `null.quoted` melempar.
+  const { buildSendOpts } = require("../src/api/whatsapp/instance");
+  assert.deepEqual(buildSendOpts(undefined), {});
+  assert.deepEqual(buildSendOpts(null), {}, "null (dari JSON ws) tidak boleh melempar");
+  assert.deepEqual(buildSendOpts({}), {});
+  const quoted = { key: { id: "x", remoteJid: "628@s.whatsapp.net", fromMe: true } };
+  assert.deepEqual(buildSendOpts({ quoted }), { quoted });
+});
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
