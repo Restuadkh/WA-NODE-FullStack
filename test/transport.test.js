@@ -218,6 +218,88 @@ test("info(): menyertakan qr agar proxy worker (separated) bisa menampilkan QR",
   assert.equal(inst.info().has_qr, true);
 });
 
+test("recovery.shouldReinit: hanya re-init bila benar-benar perlu", () => {
+  // Jaring pengaman: jangan mengganggu sesi yang masih jalan atau dalam batasan QR.
+  const { shouldReinit } = require("../src/api/whatsapp/recovery");
+  assert.equal(shouldReinit(null), true, "instance belum ada -> perlu init");
+
+  const online = { online: true, info: () => ({}) };
+  assert.equal(shouldReinit(online), false);
+
+  const loggedOut = { online: false, status: "logged_out", info: () => ({ status: "logged_out", has_socket: false }) };
+  assert.equal(shouldReinit(loggedOut), false, "logged_out tidak di-init ulang");
+
+  const hasSocket = { online: false, info: () => ({ status: "pending_qr", has_socket: true }) };
+  assert.equal(shouldReinit(hasSocket), false, "socket masih ada (mis. menunggu QR)");
+
+  const bounded = { online: false, info: () => ({ status: "disconnected", has_socket: false, bounded: { attempts_used: 1, attempts_max: 3 } }) };
+  assert.equal(shouldReinit(bounded), false, "jangan ganggu sesi QR terbatas");
+
+  const cooldown = { online: false, info: () => ({ status: "disconnected", has_socket: false, cooldown_ms: 5000 }) };
+  assert.equal(shouldReinit(cooldown), false, "jangan ganggu cooldown QR");
+
+  const dead = { online: false, status: "disconnected", info: () => ({ status: "disconnected", has_socket: false }) };
+  assert.equal(shouldReinit(dead), true, "disconnected tanpa socket -> perlu init");
+});
+
+test("recovery.reconcileOnce: ensure hanya dipanggil untuk instance yang perlu di-init", async () => {
+  const { reconcileOnce } = require("../src/api/whatsapp/recovery");
+  const calls = [];
+  const dead = { online: false, status: "disconnected", info: () => ({ status: "disconnected", has_socket: false }) };
+  const live = { online: true, info: () => ({ status: "connected", has_socket: true }) };
+  const mgr = {
+    get: (key) => ({ dead, live }[key] || null),
+    ensure: async (device) => {
+      calls.push(device.instance_key);
+    },
+  };
+  const devices = [
+    { id: 1, instance_key: "dead" },
+    { id: 2, instance_key: "live" },
+    { id: 3, instance_key: "missing" }, // instance belum ada -> ensure membuat + start
+  ];
+  const reinit = await reconcileOnce(mgr, devices);
+  assert.deepEqual(calls, ["dead", "missing"]);
+  assert.equal(reinit, 2);
+});
+
+test("WorkerClient: ws reconnect mengirim RPC start ke worker yang baru", async () => {
+  // Worker PM2 yang di-restart boots tanpa instance. Main tinggal reconnect WS;
+  // tanpa init ulang, device diam di disconnected walau transport sehat.
+  const { WorkerClient } = require("../src/api/whatsapp/workerClient");
+  const sent = [];
+  const handlers = {};
+  const transport = {
+    closed: false,
+    on: (name, handler) => {
+      handlers[name] = handler;
+    },
+    send: (message) => {
+      sent.push(message);
+      return true;
+    },
+  };
+  const client = new WorkerClient({
+    key: "rec-key",
+    device: { instance_key: "rec-key", link_mode: "qr" },
+    transport,
+  });
+  client.hasSocket = true;
+  client._info = { status: "connected", has_socket: true };
+
+  assert.equal(typeof handlers.reconnect, "function");
+  handlers.reconnect();
+  await delay(10);
+
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].method, "start");
+  assert.equal(sent[0].args[0].key, "rec-key");
+  assert.equal(client.hasSocket, false, "snapshot lama harus dibuang");
+
+  client.handleMessage({ t: "rpc:ok", id: sent[0].id, result: {} });
+  client.close();
+});
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();

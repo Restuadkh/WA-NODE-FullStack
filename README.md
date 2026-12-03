@@ -60,6 +60,8 @@ pm2 start ecosystem.config.js && pm2 save
 Pada kedua mode, tetap jalankan **satu** proses PM2 untuk dashboard (mode `fork`). Token handshake worker diatur `WA_WORKER_TOKEN` (kosong = diturunkan deterministik dari key + `JWT_SECRET`); port worker WS diatur `WA_WORKER_PORT_BASE` (default 41000) dan hanya didengar di `WA_WORKER_HOST` (default `127.0.0.1`).
 Jika muncul `listen EADDRINUSE` pada port dashboard dari proses worker (gejala aplikasi PM2 worker lama masih menunjuk `src/server.js`), main akan otomatis membuat ulang aplikasi yang salah arah. Untuk membersihkan sisa deploy lama sekali saja: `pm2 delete all && pm2 start ecosystem.config.js`.
 
+Pemulihan otomatis device yang terputus berlapis: reconnect/backoff di dalam instance, restart worker oleh supervisor/PM2 (dan `start()` ulang saat koneksi WS tersambung kembali ke worker baru), serta reconciler berkala `WA_RECOVER_INTERVAL_MS` (default 120 detik; `0` = mati). Reconciler hanya meng-init ulang instance tanpa socket aktif dan tidak mengganggu QR yang sedang diproses.
+
 Monitoring proses: `GET /api/status` (publik) mengembalikan `{ status, arch, workers_total, workers_online }`; `GET /api/workers` (admin, Bearer JWT) mengembalikan detail per worker (PID, status, `online`, `restarts`, `uptime_ms`, `memory_rss`). Bentuk respons sama di mode `embedded` maupun `separated`.
 Windows 24/7 (proses tetap hidup setelah terminal ditutup / reboot): lihat **[DEPLOY-WINDOWS.md](DEPLOY-WINDOWS.md)** — PM2 + Task Scheduler, atau NSSM sebagai Windows Service.
 Linux 24/7 + panduan pengujian lengkap (mode terpisah, worker mandiri PM2, self-heal `EADDRINUSE`): lihat **[DEPLOY-LINUX.md](DEPLOY-LINUX.md)**.

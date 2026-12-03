@@ -77,6 +77,10 @@ module.exports = {
     reconnectMaxAttempts: int(process.env.WA_RECONNECT_MAX_ATTEMPTS, 0),
     // Sesi start dari endpoint QR: retry otomatis dibatasi N percobaan (0 = tanpa batas).
     qrStartMaxAttempts: int(process.env.DEVICE_QR_START_ATTEMPTS, 3),
+    // Reconciler berkala di main: init ulang instance yang terputus (0 = mati).
+    // Melengkapi reconnect per-instance & restart worker; Berguna terutama saat worker
+    // PM2 di-restart sehingga proses baru tidak punya instance Baileys aktif.
+    recoverIntervalMs: int(process.env.WA_RECOVER_INTERVAL_MS, 120_000),
   },
 
   gatewayApi: {

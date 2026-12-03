@@ -103,7 +103,7 @@ Arah **worker → main**:
 | `test/fixtures/fakeWorker.js`, `test/worker.test.js` | ＋ uji flow data + multi-worker |
 | `test/transport.test.js` | ＋ uji transport (codec wire, handshake token ipc/ws, launcher PM2) |
 
-Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_RESTART_DELAY_MS`, `WA_WORKER_RESTART_MAX` (0 = tanpa batas), `WA_WORKER_ENTRY` (override path worker untuk tes), `WA_WORKER_TRANSPORT=ipc|ws` (default `ipc`), `WA_WORKER_TOKEN` (kosong = diturunkan deterministik dari key+JWT_SECRET), `WA_WORKER_HOST` (default `127.0.0.1`), `WA_WORKER_PORT_BASE` (default 41000), `WA_WORKER_PORT_RANGE` (default 1000), `WA_WORKER_PM2_PREFIX` (default `wa-worker-`).
+Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_RESTART_DELAY_MS`, `WA_WORKER_RESTART_MAX` (0 = tanpa batas), `WA_WORKER_ENTRY` (override path worker untuk tes), `WA_WORKER_TRANSPORT=ipc|ws` (default `ipc`), `WA_WORKER_TOKEN` (kosong = diturunkan deterministik dari key+JWT_SECRET), `WA_WORKER_HOST` (default `127.0.0.1`), `WA_WORKER_PORT_BASE` (default 41000), `WA_WORKER_PORT_RANGE` (default 1000), `WA_WORKER_PM2_PREFIX` (default `wa-worker-`). Pemulihan: `WA_RECOVER_INTERVAL_MS` (default 120000 ms, `0` = mati, minimum 30000 ms).
 
 ---
 
@@ -152,6 +152,11 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
 2. `workerLauncher.ensureApp` memeriksa `pm_exec_path` aplikasi lama; bila tidak cocok dengan entry worker (mis. sisa deploy lama yang menunjuk `src/server.js`), aplikasi **dihapus lalu dibuat ulang**. Selain itu `src/server.js` punya pengaman: bila `WA_WORKER=1`, ia otomatis menjalankan entry worker alih-alih server HTTP.
 
 Gejala yang ditangani: `listen EADDRINUSE :::PORT` berulang dari proses yang seharusnya worker, disertai log `Mode production`/`Realtime (socket.io) aktif` di app worker. Bila masih terjadi, bersihkan aplikasi usang sekali: `pm2 delete all && pm2 start ecosystem.config.js`.
+
+**Catatan pemulihan instance terputus.** Tiga lapis, tidak saling menduplikasi koneksi (1 nomor = 1 proses tetap berlaku):
+1. Backoff + watchdog di dalam `WhatsAppInstance` (`WA_RECONNECT_*`).
+2. Supervisor IPC / PM2 + WS client: proses worker mati dihidupkan ulang; pada transport `ws`, `WorkerClient` mengirim RPC `start` lagi saat `reconnect` karena proses PM2 baru belum punya instance.
+3. Reconciler main `src/api/whatsapp/recovery.js` tiap `WA_RECOVER_INTERVAL_MS`: `start()` ulang hanya bila instance tidak `online`, tidak punya socket, bukan `logged_out`, dan tidak sedang `bounded`/cooldown QR. `ensure()` bersifat idempoten sehingga aman bila berbarengan dengan lapis 2.
 
 ---
 

@@ -1,4 +1,5 @@
 const { EventEmitter } = require("events");
+const logger = require("../services/logger");
 
 /**
  * Proxy instance WhatsApp di sisi main untuk mode terpisah.
@@ -44,7 +45,24 @@ class WorkerClient extends EventEmitter {
     this.transport = transport || null;
     // Simpan ChildProcess bila ada agar kode lama/tes yang membaca `client.child` tetap jalan.
     this.child = transport?.child || null;
+    // Transport ws menyambung ulang ke worker yang MUNGKIN sudah baru (PM2 restart).
+    // Proses baru belum punya instance Baileys, jadi kirim start() lagi. RPC ini
+    // idempoten: di worker lama `start()` langsung return bila socket masih ada.
+    if (transport && transport !== this._reconnectTransport && typeof transport.on === "function") {
+      this._reconnectTransport = transport;
+      transport.on("reconnect", () => this._onReconnect());
+    }
     return transport;
+  }
+
+  _onReconnect() {
+    if (this._closed) return;
+    // Snapshot lama tidak lagi mewakili proses worker yang baru.
+    this.hasSocket = false;
+    this._info = {};
+    return this.start().catch((err) => {
+      logger.warn({ err, key: this.key }, "Gagal init ulang instance setelah worker reconnect");
+    });
   }
 
   setChild(child) {

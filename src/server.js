@@ -27,6 +27,7 @@ const { initRealtime } = require("./api/services/realtime");
 const { ensureIndexes } = require("./api/services/dbIndexes");
 const { ensureMediaSchema, ensureDeviceWebhookSchema, ensureDeviceLinkSchema } = require("./api/services/dbSchema");
 const manager = require("./api/whatsapp/manager");
+const { startRecovery, stopRecovery } = require("./api/whatsapp/recovery");
 
 async function main() {
   logger.info(`Mode ${config.env} (WA_ARCH=${config.whatsapp.arch})`);
@@ -78,12 +79,16 @@ async function main() {
       .restoreAll()
       .catch((err) => logger.error({ err }, "Gagal memulihkan sesi WhatsApp"));
   }
+  // Jaring pengaman tambahan: init ulang instance yang terputus walau reconnect
+  // per-instance / restart worker tidak cukup (mis. worker PM2 baru tanpa Baileys).
+  startRecovery();
 
   let closing = false;
   const shutdown = async (signal) => {
     if (closing) return;
     closing = true;
     logger.info(`${signal} diterima, menutup server...`);
+    stopRecovery(); // hentikan dulu agar tidak menghidupkan instance saat shutdown
     server.close();
     await manager.stopAll();
     await sequelize.close().catch(() => {});
