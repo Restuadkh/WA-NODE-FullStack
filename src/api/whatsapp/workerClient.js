@@ -81,7 +81,7 @@ class WorkerClient extends EventEmitter {
         this._pending.delete(id);
         reject(Object.assign(new Error(`Worker timeout: ${method}`), { statusCode: 504 }));
       }, RPC_TIMEOUT_MS);
-      this._pending.set(id, { resolve, reject, timer });
+      this._pending.set(id, { resolve, reject, timer, method });
       try {
         // Transport jaringan boleh mengantre sampai koneksi siap.
         transport.send({ t: "rpc", id, method, args });
@@ -103,6 +103,11 @@ class WorkerClient extends EventEmitter {
       clearTimeout(pending.timer);
       this._pending.delete(message.id);
       if (message.t === "rpc:ok") {
+        // Balasan start/redial/info adalah snapshot; simpan agar `info()` tidak
+        // basi ketika tidak ada event state yang menyusul.
+        if (["start", "redial", "info", "configure"].includes(pending.method)) {
+          this._applyInfo(message.result);
+        }
         pending.resolve(message.result);
       } else {
         pending.reject(
@@ -127,19 +132,27 @@ class WorkerClient extends EventEmitter {
     }
 
     if (name === "state") {
-      const info = payload || {};
-      this._info = info;
-      if (info.status) this.status = info.status;
-      if (info.phone !== undefined) this.phone = info.phone;
-      this.qr = info.qr ?? null;
-      this.pairingCode = info.pairing_code ?? null;
-      this.hasSocket = !!info.has_socket;
-      this.registered = !!info.registered;
+      this._applyInfo(payload);
+      this.emit("state", payload || {});
       return;
     }
 
     // message / message:history / message.update / contacts:* -> teruskan ke handler.
     this.emit(name, payload);
+  }
+
+  // Simpan snapshot `info()` (dari event state maupun balasan RPC) agar atribut
+  // proxy selalu mencerminkan kondisi worker. Tanpa ini, RPC start/redial berhasil
+  // tetapi main tetap melihat status lama tanpa socket.
+  _applyInfo(info) {
+    if (!info || typeof info !== "object") return;
+    this._info = info;
+    if (info.status) this.status = info.status;
+    if (info.phone !== undefined) this.phone = info.phone;
+    this.qr = info.qr ?? null;
+    this.pairingCode = info.pairing_code ?? null;
+    this.hasSocket = !!info.has_socket;
+    this.registered = !!info.registered;
   }
 
   // Tolak semua RPC yang menggantung (mis. worker mati) TANPA melepas listener,

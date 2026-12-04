@@ -81,6 +81,9 @@ module.exports = {
     // Melengkapi reconnect per-instance & restart worker; Berguna terutama saat worker
     // PM2 di-restart sehingga proses baru tidak punya instance Baileys aktif.
     recoverIntervalMs: int(process.env.WA_RECOVER_INTERVAL_MS, 120_000),
+    // Healing event-driven di main: jeda awal setelah status `disconnected` sebelum
+    // main memaksa `start()` ulang. Memberi worker kesempatan reconnect sendiri dulu.
+    healGraceMs: int(process.env.WA_HEAL_GRACE_MS, 10_000),
   },
 
   gatewayApi: {

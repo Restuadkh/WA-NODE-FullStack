@@ -158,8 +158,9 @@ Gejala yang ditangani: `listen EADDRINUSE :::PORT` berulang dari proses yang seh
 
 **Catatan pemulihan instance terputus.** Tiga lapis, tidak saling menduplikasi koneksi (1 nomor = 1 proses tetap berlaku):
 1. Backoff + watchdog di dalam `WhatsAppInstance` (`WA_RECONNECT_*`). Setiap transisi status ke `disconnected` juga memicu **healing langsung** (`_healDisconnected` → `_scheduleReconnect(0)` setelah jeda evaluasi 1 detik) agar jalur yang kehilangan timer reconnect tidak menunggu watchdog. Kondisi terminal tetap dihormati: `logged_out`/`stop`, `replaced` (anti-rebutan 440), `bounded`/cooldown QR, dan sesi belum `registered`.
-2. Supervisor IPC / PM2 + WS client: proses worker mati dihidupkan ulang; pada transport `ws`, `WorkerClient` mengirim RPC `start` lagi saat `reconnect` karena proses PM2 baru belum punya instance.
-3. Reconciler main `src/api/whatsapp/recovery.js` tiap `WA_RECOVER_INTERVAL_MS`: `start()` ulang hanya bila instance tidak `online`, tidak punya socket, bukan `logged_out`, dan tidak sedang `bounded`/cooldown QR. `ensure()` bersifat idempoten sehingga aman bila berbarengan dengan lapis 2.
+2. **Healing event-driven di main** (`recovery.scheduleReinit`, dipanggil `instanceBridge` saat ada status/state `disconnected`): re-init dijadwalkan **±10 detik** (`WA_HEAL_GRACE_MS`) alih-alih menunggu polling 120 detik. Bila worker masih healing sendiri (`reconnect_pending`), start tidak dipaksa; dicek ulang dengan jeda menaik (10→20→40→60 detik) lalu diserahkan ke reconciler. Instance yang baru gagal start tetap mengirim snapshot state walau statusnya sudah `disconnected`, sehingga main tidak "buta".
+3. Supervisor IPC / PM2 + WS client: proses worker mati dihidupkan ulang; pada transport `ws`, `WorkerClient` mengirim RPC `start` lagi saat `reconnect` karena proses PM2 baru belum punya instance. Snapshot dari balasan RPC `start`/`redial`/`info` kini juga disimpan agar proxy main tidak memegang state basi.
+4. Reconciler main `src/api/whatsapp/recovery.js` tiap `WA_RECOVER_INTERVAL_MS`: `start()` ulang hanya bila instance tidak `online`, tidak punya socket, bukan `logged_out`, tidak `reconnect_pending`/`replaced`, dan tidak sedang `bounded`/cooldown QR. `ensure()` bersifat idempoten sehingga aman bila berbarengan dengan lapis 2.
 
 ---
 

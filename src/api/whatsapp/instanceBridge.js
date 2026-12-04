@@ -10,6 +10,7 @@ const { emitAll } = require("../services/realtime");
 const { notify } = require("../services/webhook");
 const { handleIncoming, handleStatusUpdates } = require("../services/messageHandler");
 const { syncContacts, upsertContact } = require("../services/numberService");
+const { scheduleReinit, cancelReinit } = require("./recovery");
 
 // Daftar nama event dari instance yang perlu diteruskan ke handler. Dipakai oleh
 // supervisor untuk tahu event mana yang harus dikirim worker ke main.
@@ -27,6 +28,15 @@ const FORWARDED_EVENTS = [
 function attachHandlers(instance) {
   instance.on("status", async ({ status, phone }) => {
     const current = instance.device;
+    // Healing event-driven: begitu device terlihat disconnected, main langsung
+    // menjadwalkan re-init singkat (tidak menunggu reconciler 120 detik). Worker
+    // diberi kesempatan healing sendiri lebih dulu lewat `reconnect_pending`.
+    // Dijadwalkan SEBELUM menulis DB agar tidak tertunda I/O database.
+    if (current) {
+      if (status === "disconnected") scheduleReinit(current);
+      else if (status === "connected") cancelReinit(current.instance_key);
+    }
+
     const patch = { status };
     if (status === "connected") {
       patch.last_connected_at = new Date();
@@ -39,6 +49,24 @@ function attachHandlers(instance) {
     }
     emitAll("device:status", { device_id: current?.id, status });
     notify("connection", current, { status, phone });
+  });
+
+  instance.on("state", (info) => {
+    if (!info || !instance.device) return;
+    // Snapshot bisa datang tanpa transisi `status` (mis. worker baru melapor state
+    // setelah restart). Bila terlihat disconnected dan tidak ada healing internal,
+    // jadwalkan healing yang sama (idempoten per instance_key).
+    if (info.status === "connected") {
+      cancelReinit(instance.device.instance_key);
+    } else if (
+      info.status === "disconnected" &&
+      !info.has_socket &&
+      !info.reconnect_pending &&
+      !info.replaced &&
+      !info.bounded
+    ) {
+      scheduleReinit(instance.device);
+    }
   });
 
   instance.on("message", (msg) => handleIncoming(instance.device, instance, msg));

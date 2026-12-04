@@ -403,6 +403,60 @@ test("recovery.shouldReinit: hanya re-init bila benar-benar perlu", () => {
 
   const dead = { online: false, status: "disconnected", info: () => ({ status: "disconnected", has_socket: false }) };
   assert.equal(shouldReinit(dead), true, "disconnected tanpa socket -> perlu init");
+
+  // Worker masih healing sendiri (backoff/heal timer/starting): jangan dipotong.
+  const pending = {
+    online: false,
+    status: "disconnected",
+    info: () => ({ status: "disconnected", has_socket: false, reconnect_pending: true }),
+  };
+  assert.equal(shouldReinit(pending), false, "hormati healing internal worker");
+
+  // Sesi digantikan koneksi lain: start otomatis memicu rebutan 440.
+  const replaced = {
+    online: false,
+    status: "disconnected",
+    info: () => ({ status: "disconnected", has_socket: false, replaced: true }),
+  };
+  assert.equal(shouldReinit(replaced), false, "replaced butuh aksi pengguna (Tautkan/redial)");
+});
+
+test("recovery event-driven: status disconnected langsung memicu ensure tanpa menunggu polling", async () => {
+  const { _internal } = require("../src/api/whatsapp/recovery");
+  const calls = [];
+  let online = false;
+  const inst = {
+    get online() {
+      return online;
+    },
+    status: "disconnected",
+    info: () => ({ status: online ? "connected" : "disconnected", has_socket: false }),
+  };
+  const mgr = {
+    get: () => inst,
+    ensure: async (device) => {
+      calls.push(device.instance_key);
+      online = true;
+    },
+  };
+  const device = { id: 7, instance_key: "heal-event" };
+
+  await _internal.runHeal(device, 0, mgr);
+  assert.deepEqual(calls, ["heal-event"], "ensure dipanggil segera (event-driven), bukan lewat interval");
+  assert.equal(online, true);
+});
+
+test("recovery event-driven: tidak memanggil ensure saat worker masih healing sendiri", async () => {
+  const { _internal } = require("../src/api/whatsapp/recovery");
+  const calls = [];
+  const inst = {
+    online: false,
+    status: "disconnected",
+    info: () => ({ status: "disconnected", has_socket: false, reconnect_pending: true }),
+  };
+  const mgr = { get: () => inst, ensure: async (device) => calls.push(device.instance_key) };
+  await _internal.runHeal({ id: 8, instance_key: "heal-pending" }, 0, mgr);
+  assert.deepEqual(calls, [], "backoff internal worker tidak boleh dipotong");
 });
 
 test("recovery.reconcileOnce: ensure hanya dipanggil untuk instance yang perlu di-init", async () => {
@@ -424,6 +478,60 @@ test("recovery.reconcileOnce: ensure hanya dipanggil untuk instance yang perlu d
   const reinit = await reconcileOnce(mgr, devices);
   assert.deepEqual(calls, ["dead", "missing"]);
   assert.equal(reinit, 2);
+});
+
+test("WorkerClient: snapshot state/RPC memperbarui info dan diteruskan ke handler", async () => {
+  const { WorkerClient } = require("../src/api/whatsapp/workerClient");
+  const transport = { closed: false, on: () => {}, send: () => true };
+  const client = new WorkerClient({ key: "state-key", device: { instance_key: "state-key" }, transport });
+  const seen = [];
+  client.on("state", (info) => seen.push(info.status));
+
+  client.handleMessage({
+    t: "event",
+    name: "state",
+    payload: { status: "disconnected", has_socket: false, reconnect_pending: true },
+  });
+  assert.equal(client.status, "disconnected");
+  assert.equal(client.hasSocket, false);
+  assert.deepEqual(seen, ["disconnected"], "snapshot state harus diteruskan ke instanceBridge");
+
+  // Balasan RPC start juga snapshot: tanpa ini main tetap melihat state lama.
+  const sent = [];
+  transport.send = (m) => sent.push(m);
+  const pending = client.start();
+  client.handleMessage({
+    t: "rpc:ok",
+    id: sent[0].id,
+    result: { status: "pending_qr", has_socket: true },
+  });
+  await pending;
+  assert.equal(client.status, "pending_qr");
+  assert.equal(client.hasSocket, true, "snapshot dari RPC start harus disimpan");
+  client.close();
+});
+
+test("instance: kegagalan start saat status sudah disconnected tetap mengirim snapshot", async () => {
+  const { WhatsAppInstance } = require("../src/api/whatsapp/instance");
+  const config = require("../src/config/config");
+  const prev = config.whatsapp.enabled;
+  config.whatsapp.enabled = true; // tes mengeset false secara global
+  const inst = new WhatsAppInstance({ key: "silent-fail" });
+  inst.authState = { creds: { registered: true } };
+  inst.status = "disconnected"; // nilai awal instance/DB
+  inst._connect = () => Promise.reject(new Error("gagal konek"));
+  inst._scheduleReconnect = () => {}; // jangan benar-benar menjadwalkan
+
+  const states = [];
+  inst.on("state", (info) => states.push(info.status));
+  try {
+    await inst.start();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(states, ["disconnected"], "state harus tetap dilaporkan agar main memicu healing");
+  } finally {
+    config.whatsapp.enabled = prev;
+    inst.stop();
+  }
 });
 
 test("WorkerClient: ws reconnect mengirim RPC start ke worker yang baru", async () => {

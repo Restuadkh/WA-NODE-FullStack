@@ -178,6 +178,11 @@ class WhatsAppInstance extends EventEmitter {
         this._setStatus("disconnected");
         // Kegagalan saat membuka socket (bukan logout) tetap dijadwalkan ulang.
         this._scheduleReconnect(undefined, generation);
+        // Status mungkin SUDAH "disconnected" (nilai awal instance/DB), sehingga
+        // _setStatus di atas tidak memancarkan event apa pun. Kirim snapshot state
+        // secara eksplisit agar main tahu ada yang perlu di-heal — tanpa memicu
+        // webhook `connection` berulang seperti bila event status dipancarkan ulang.
+        this._emitState();
       })
       .finally(() => {
         if (generation === this.generation) this.starting = null;
@@ -521,15 +526,17 @@ class WhatsAppInstance extends EventEmitter {
     if (this.status === status) return;
     const previous = this.status;
     this.status = status;
-    this.emit("status", { status, phone: this.phone });
-    this._emitState();
-    // Healing langsung: setiap transisi ke "disconnected" harus segera punya upaya
-    // reconnect, bukan menunggu watchdog (menit) atau reconciler main (2 menit).
-    // Dijadwalkan sebagai macrotask singkat agar _onClose sempat menandai kondisi
-    // terminal (replaced/bounded) dan memasang timer backoff normal lebih dulu.
+    // Healing langsung: setiap transisi ke "disconnected" harus punya upaya
+    // reconnect di proses ini, bukan menunggu watchdog (menit) atau reconciler
+    // main. Dijadwalkan sebagai timer singkat agar _onClose sempat menandai
+    // kondisi terminal (replaced/bounded) dan memasang timer backoff normal.
+    // Dipanggil SEBELUM emit state supaya snapshot `reconnect_pending` yang
+    // dikirim ke main sudah mencerminkan healing yang baru dijadwalkan.
     if (status === "disconnected" && previous !== "disconnected") {
       this._healDisconnected(HEAL_DELAY_MS);
     }
+    this.emit("status", { status, phone: this.phone });
+    this._emitState();
   }
 
   /**
@@ -723,6 +730,14 @@ class WhatsAppInstance extends EventEmitter {
       qr: this.qr,
       has_qr: !!this.qr,
       has_socket: !!this.sock,
+      // Ada upaya koneksi yang sedang berjalan/terjadwal di dalam proses ini.
+      // Dipakai main agar TIDAK memaksa start ulang saat worker masih healing sendiri
+      // (backoff/heal langsung/watchdog), sehingga recovery event-driven tidak
+      // memotong backoff dan tidak membanjiri jaringan.
+      reconnect_pending: !!(this.reconnectTimer || this.healTimer || this.starting),
+      // Sesi digantikan koneksi WhatsApp lain: healing otomatis harus berhenti
+      // (anti ping-pong 440) sampai pengguna menekan Tautkan/redial.
+      replaced: !!this.replaced,
       registered: !!this.authState?.creds?.registered,
       pairing_code: this.pairingCode,
       // Sesi start terbatas aktif: { attempts_used, attempts_max } — null bila tidak ada.
