@@ -292,8 +292,22 @@ async function storeMessage({
 async function sendAndStore({ device, instance, to, send, preview, attachment, userId, isAutoReply, replyTo, chat: existingChat }) {
   const jid = toJid(to);
 
-  if (isPhoneNumber(to) && !(await instance.isOnWhatsApp(jid))) {
-    throw httpError("Nomor tidak terdaftar di WhatsApp", 422);
+  // Precheck nomor hanya MEMBLOKIR bila WhatsApp memastikan nomor tidak terdaftar.
+  // `isOnWhatsApp` bisa mengembalikan undefined saat lookup USync gagal sementara;
+  // memperlakukannya sebagai "tidak terdaftar" membuat pengiriman ke nomor valid
+  // gagal acak (422) padahal jalur masuk tetap normal. Bila tidak pasti, teruskan:
+  // sendMessage WhatsApp sendiri yang akan memutuskan berhasil/gagal.
+  if (isPhoneNumber(to)) {
+    let exists;
+    try {
+      exists = await instance.isOnWhatsApp(jid);
+    } catch (err) {
+      logger.warn({ err: err.message, device: device.id, jid }, "Cek nomor WhatsApp gagal, pengiriman dilanjutkan");
+      exists = undefined;
+    }
+    if (exists === false) {
+      throw httpError("Nomor tidak terdaftar di WhatsApp", 422);
+    }
   }
 
   const result = await send(instance, jid);

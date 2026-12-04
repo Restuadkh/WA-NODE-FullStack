@@ -238,7 +238,11 @@ test("device: hak akses, pembuatan, dan penyembunyian instance_key", async () =>
       sent.push({ jid, content, opts });
       return { key: { id: `OUT${sent.length}`, remoteJid: jid, fromMe: true } };
     },
-    onWhatsApp: async (jid) => [{ jid, exists: !jid.startsWith("628000") }],
+    onWhatsApp: async (jid) => {
+      // Simulasi lookup USync gagal sementara: kembalikan undefined (bukan "tidak ada").
+      if (jid.startsWith("628999")) return undefined;
+      return [{ jid, exists: !jid.startsWith("628000") }];
+    },
     groupMetadata: async () => ({ subject: "Grup Teknisi" }),
     logout: async () => {},
     end() {},
@@ -969,6 +973,8 @@ test("gateway API: key, normalisasi nomor, nomor tidak terdaftar, device offline
   assert.ok(await Chat.findOne({ where: { wa_jid: "6281234567890@s.whatsapp.net" } }), "pesan API muncul di inbox");
 
   assert.equal((await post("text", { id: "628000000000", message: "x" })).status, 422);
+  // Lookup nomor gagal sementara (undefined) BUKAN alasan menolak: kirim tetap dilanjutkan.
+  assert.equal((await post("text", { id: "628999000111", message: "x" })).status, 201);
 
   instance.status = "disconnected";
   assert.equal((await post("text", { id: "0811222333", message: "x" })).status, 409);

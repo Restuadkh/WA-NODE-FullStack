@@ -252,10 +252,12 @@ async function sendMessage(req, res) {
       if (!digits || digits.length < 8) throw httpError(`Nomor kontak tidak valid: ${name || "(tanpa nama)"}`, 400);
 
       // Periksa apakah nomor terdaftar di WhatsApp sebelum membuat vCard.
-      // `instance.isOnWhatsApp` netral terhadap mode (embedded/terpisah).
+      // `instance.isOnWhatsApp` netral terhadap mode (embedded/terpisah) dan tri-state:
+      // hanya `false` (dipastikan tidak terdaftar) yang memblokir; `undefined`
+      // (lookup gagal sementara) tidak boleh menolak nomor yang valid.
       try {
         const exists = await instance.isOnWhatsApp(digits);
-        if (!exists) throw httpError(`Nomor ${digits} tidak terdaftar di WhatsApp`, 400);
+        if (exists === false) throw httpError(`Nomor ${digits} tidak terdaftar di WhatsApp`, 400);
       } catch (err) {
         if (err?.status || err?.statusCode) throw err;
         throw httpError(`Gagal memeriksa nomor ${digits} di WhatsApp`, 502);

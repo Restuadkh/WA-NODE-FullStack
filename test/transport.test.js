@@ -360,6 +360,27 @@ test("info(): menyertakan qr agar proxy worker (separated) bisa menampilkan QR",
   assert.equal(inst.info().has_qr, true);
 });
 
+test("isOnWhatsApp: tri-state (true / false / undefined) agar gangguan lookup tidak menolak nomor valid", async () => {
+  // Bug produksi: Baileys onWhatsApp() mengembalikan undefined saat respons USync
+  // bukan bertipe result. Instance dulu mengubahnya jadi false -> gateway membalas
+  // 422 "Nomor tidak terdaftar" secara acak padahal nomor valid (pesan bot gagal kirim).
+  const { WhatsAppInstance } = require("../src/api/whatsapp/instance");
+  const inst = new WhatsAppInstance({ key: "precheck-key" });
+  inst.status = "connected";
+
+  inst.sock = { onWhatsApp: async () => [{ exists: true, jid: "628111@s.whatsapp.net" }] };
+  assert.equal(await inst.isOnWhatsApp("628111@s.whatsapp.net"), true, "terdaftar");
+
+  inst.sock = { onWhatsApp: async () => [] };
+  assert.equal(await inst.isOnWhatsApp("628222@s.whatsapp.net"), false, "daftar kosong = tidak terdaftar");
+
+  inst.sock = { onWhatsApp: async () => undefined };
+  assert.equal(await inst.isOnWhatsApp("628333@s.whatsapp.net"), undefined, "lookup gagal = tidak pasti");
+
+  inst.sock = { onWhatsApp: async () => [{ exists: false, jid: "628444@s.whatsapp.net" }] };
+  assert.equal(await inst.isOnWhatsApp("628444@s.whatsapp.net"), false, "exists=false eksplisit");
+});
+
 test("recovery.shouldReinit: hanya re-init bila benar-benar perlu", () => {
   // Jaring pengaman: jangan mengganggu sesi yang masih jalan atau dalam batasan QR.
   const { shouldReinit } = require("../src/api/whatsapp/recovery");

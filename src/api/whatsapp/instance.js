@@ -540,9 +540,21 @@ class WhatsAppInstance extends EventEmitter {
     return this.sock;
   }
 
+  // Cek nomor terdaftar. Mengembalikan TRI-STATE:
+  //   true      -> dipastikan terdaftar
+  //   false     -> dipastikan tidak terdaftar (query sukses, daftar kosong)
+  //   undefined -> tidak dapat dipastikan (query USync gagal / respons tak terduga)
+  //
+  // Baileys mengembalikan `undefined` bila respons USync bukan bertipe `result`
+  // (mis. gangguan sementara). Dulu nilai itu diperlakukan sebagai `false` sehingga
+  // nomor yang VALID ditolak "tidak terdaftar" secara acak. Pemanggil harus membedakan
+  // `false` (blokir) dari `undefined` (jangan blokir, biarkan pengiriman yang memutuskan).
   async isOnWhatsApp(jid) {
-    const [result] = (await this._ensureOnline().onWhatsApp(jid)) || [];
-    return !!result?.exists;
+    const results = await this._ensureOnline().onWhatsApp(jid);
+    if (!Array.isArray(results)) return undefined;
+    const [result] = results;
+    if (!result) return false; // hasil valid tetapi daftar kosong = tidak terdaftar
+    return !!result.exists;
   }
 
   /**
