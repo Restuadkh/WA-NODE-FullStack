@@ -17,6 +17,9 @@ Object.assign(process.env, {
   JWT_SECRET: "test-secret-test-secret-test-secret",
   WHATSAPP_ENABLED: "false",
   WA_WORKER_TRANSPORT: "ipc", // tes default ipc; tes ws menyetel kind secara eksplisit
+  // Rentang port khusus tes agar tidak bentrok dengan worker/dev di mesin ini.
+  WA_WORKER_PORT_BASE: "56000",
+  WA_WORKER_PORT_RANGE: "50",
   AUTH_DIR: authDir,
   LOG_LEVEL: "silent",
 });
@@ -143,23 +146,50 @@ test("ws transport: token salah -> client tidak tersambung", async () => {
   }
 });
 
-test("workerLauncher: nama app PM2 & alokasi port unik", () => {
+test("ws transport: bind gagal (EADDRINUSE) ditolak lewat ready()", async () => {
+  // Worker tidak boleh "hidup" tanpa listening: ready() harus reject agar worker
+  // bisa fail-fast dan di-restart PM2.
+  const first = ws.createServer({ token: "x", host: "127.0.0.1", port: 0 });
+  const address = await first.ready();
+  const second = ws.createServer({ token: "x", host: "127.0.0.1", port: address.port });
+  try {
+    await assert.rejects(second.ready(), /EADDRINUSE/);
+  } finally {
+    second.close();
+    first.close();
+  }
+});
+
+test("workerLauncher: nama app PM2 & alokasi port unik", async () => {
   const { appName, _internal } = require("../src/api/whatsapp/workerLauncher");
   assert.match(appName("62812/../x"), /^wa-worker-62812_\.\._x$/);
 
   const a = {};
   const b = {};
-  const pa = _internal.resolvePort(a);
-  const pb = _internal.resolvePort(b);
+  const pa = await _internal.resolvePort(a);
+  const pb = await _internal.resolvePort(b);
   assert.notEqual(pa, pb, "port berbeda untuk worker berbeda");
-  assert.equal(_internal.resolvePort(a), pa, "port stabil untuk worker yang sama");
+  assert.equal(await _internal.resolvePort(a), pa, "port stabil untuk worker yang sama");
 
   // Port yang dilepas boleh dipakai ulang.
   _internal.releasePort(a);
   _internal.releasePort(b);
   const c = {};
-  assert.equal(_internal.resolvePort(c), pa);
+  assert.equal(await _internal.resolvePort(c), pa);
   _internal.releasePort(c);
+});
+
+test("workerLauncher: port yang dipegang proses lain dilewati (probe OS)", async () => {
+  const { _internal } = require("../src/api/whatsapp/workerLauncher");
+  const srv = net.createServer();
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const busy = srv.address().port;
+  try {
+    assert.equal(await _internal.isPortFree(busy, "127.0.0.1"), false, "port sibuk terdeteksi");
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+  }
+  assert.equal(await _internal.isPortFree(busy, "127.0.0.1"), true, "port bebas setelah ditutup");
 });
 
 test("workerLauncher: deteksi aplikasi PM2 salah arah (script berbeda)", () => {
@@ -168,11 +198,30 @@ test("workerLauncher: deteksi aplikasi PM2 salah arah (script berbeda)", () => {
   const ok = { pm2_env: { pm_exec_path: "D:/repo/src/worker/whatsappWorker.js", WA_WORKER_PORT: "41000" } };
   const wrongScript = { pm2_env: { pm_exec_path: "D:/repo/src/server.js", WA_WORKER_PORT: "41000" } };
   const wrongPort = { pm2_env: { pm_exec_path: "D:/repo/src/worker/whatsappWorker.js", WA_WORKER_PORT: "41001" } };
+  const watchOn = { pm2_env: { pm_exec_path: "D:/repo/src/worker/whatsappWorker.js", WA_WORKER_PORT: "41000", watch: true } };
 
   assert.equal(_internal.appMatches(ok, script, 41000), true);
   assert.equal(_internal.appMatches(wrongScript, script, 41000), false, "script beda -> dibuat ulang");
   assert.equal(_internal.appMatches(wrongPort, script, 41000), false, "port beda -> dibuat ulang");
+  assert.equal(_internal.appMatches(watchOn, script, 41000), false, "watch aktif -> dibuat ulang");
   assert.equal(_internal.appMatches(null, script, 41000), false);
+});
+
+test("workerLauncher: aplikasi watch / baru restart tidak dipakai ulang", async () => {
+  const { _internal } = require("../src/api/whatsapp/workerLauncher");
+  const script = "D:/repo/src/worker/whatsappWorker.js";
+  const base = { pm_exec_path: script, WA_WORKER_PORT: "56000", pm_uptime: Date.now() - 60_000 };
+
+  const watchOn = { pm2_env: { ...base, status: "online", watch: true } };
+  assert.equal(await _internal.canReuse(watchOn, script, 56000, "127.0.0.1"), false, "watch aktif");
+
+  // Baru saja restart: uptime < MIN_REUSE_UPTIME_MS -> jangan dipakai ulang.
+  const fresh = { pm2_env: { ...base, status: "online", pm_uptime: Date.now() } };
+  assert.equal(await _internal.canReuse(fresh, script, 56000, "127.0.0.1"), false, "uptime pendek");
+
+  // Bukan online -> jangan dipakai ulang.
+  const stopped = { pm2_env: { ...base, status: "stopped" } };
+  assert.equal(await _internal.canReuse(stopped, script, 56000, "127.0.0.1"), false, "tidak online");
 });
 
 test("worker env: metadata PM2 dibuang agar worker tidak mewarisi script main", () => {

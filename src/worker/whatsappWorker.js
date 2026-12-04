@@ -18,6 +18,16 @@ const deviceInfo = { link_mode: "qr" };
 // saat handshake oleh transport server. Lihat src/worker/transport/index.js.
 const transport = createServerTransport({ token: process.env.WA_WORKER_TOKEN || "" });
 
+// Transport WS membuka server TCP. Bila bind gagal (mis. EADDRINUSE karena port
+// masih dipegang proses lama), JANGAN biarkan proses tampak online padahal tidak
+// mendengarkan (zombie). Keluar agar PM2 me-restart worker di port yang bersih.
+if (typeof transport.ready === "function") {
+  transport.ready().catch((err) => {
+    logger.fatal({ err }, "worker: gagal membuka server transport, proses keluar agar di-restart");
+    process.exit(1);
+  });
+}
+
 function send(message) {
   transport.send(message);
 }

@@ -137,7 +137,7 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
    - `stats()` melaporkan arch/pid/online per device (F6a);
    - worker yang crash dihidupkan ulang otomatis;
    - `remove(device)` mematikan worker tanpa mengganggu worker lain.
-3. `test/transport.test.js` (F6b/F6c): codec `wire.js` mempertahankan Buffer; handshake token IPC benar → RPC jalan; token salah → worker keluar; handshake + echo WS (Buffer aman) dan token WS salah → tidak tersambung; worker proses terpisah di atas WS menjawab RPC; helper launcher (nama app PM2 + alokasi port) benar.
+3. `test/transport.test.js` (F6b/F6c): codec `wire.js` mempertahankan Buffer; handshake token IPC benar → RPC jalan; token salah → worker keluar; handshake + echo WS (Buffer aman) dan token WS salah → tidak tersambung; bind WS ganda ditolak `ready()` (`EADDRINUSE`); worker proses terpisah di atas WS menjawab RPC; helper launcher (nama app PM2, alokasi port unik, probe port OS, deteksi app salah arah/watch, reuse hanya untuk app sehat) benar.
 4. `npm run lint` lolos (0 error, 0 warning). Tidak mengubah API publik.
 5. Smoke PM2 (transport `ws`): `workerLauncher.spawn` menjalankan aplikasi PM2 `wa-worker-<key>`, RPC `start` berhasil, `stop` menghapus aplikasi dan melepas port.
 
@@ -145,11 +145,13 @@ Konfigurasi baru: `WA_ARCH=embedded|separated` (default `embedded`), `WA_WORKER_
 
 **Catatan F6b (transport):** `WorkerClient` kini berbicara lewat transport (`setTransport`) alih-alih `child.send` langsung; supervisor membuat transport via factory. `client.child` tetap dipertahankan (kompatibilitas). Token handshake diverifikasi transport server; pada IPC token diteruskan lewat env, pada WS lewat pesan `hello`.
 
-**Catatan F6c (worker mandiri):** aktif hanya bila `WA_WORKER_TRANSPORT=ws` (bersama `WA_ARCH=separated`). Supervisor memanggil `workerLauncher` yang memakai API programatik `pm2` untuk menjalankan/menggunakan ulang aplikasi `wa-worker-<key>` di port `WA_WORKER_PORT_BASE + n`. Client WS menyambung ulang otomatis (backoff) sehingga restart worker oleh PM2 maupun restart main tidak memutus sesi; token deterministik menjaga worker lama tetap bisa disambung. Transport `ipc` tetap default agar perilaku/tes lama aman.
+**Catatan F6c (worker mandiri):** aktif hanya bila `WA_WORKER_TRANSPORT=ws` (bersama `WA_ARCH=separated`). Supervisor memanggil `workerLauncher` yang memakai API programatik `pm2` untuk menjalankan/menggunakan ulang aplikasi `wa-worker-<key>`. Port dipilih dengan **mem-probe OS** (bind percobaan) mulai `WA_WORKER_PORT_BASE`, sehingga port yang dipegang proses lain (mis. worker yatim) tidak pernah diberikan. Client WS menyambung ulang otomatis (backoff) sehingga restart worker oleh PM2 maupun restart main tidak memutus sesi; token deterministik menjaga worker lama tetap bisa disambung. Transport `ipc` tetap default agar perilaku/tes lama aman.
 
-**Pengaman anti-bentrok port (EADDRINUSE).** Dua lapis:
+**Pengaman anti-bentrok port (EADDRINUSE).** Empat lapis:
 1. `workerEnv` **membuang metadata PM2** yang diwarisi main (`pm_exec_path`, `pm_id`, `name`, `exec_interpreter`, `NODE_APP_INSTANCE`, `PM2_USAGE`) sebelum diteruskan ke worker. Tanpa ini, saat main dikelola PM2, PM2 bisa keliru memakai metadata main (`src/server.js`) untuk membuat aplikasi worker.
-2. `workerLauncher.ensureApp` memeriksa `pm_exec_path` aplikasi lama; bila tidak cocok dengan entry worker (mis. sisa deploy lama yang menunjuk `src/server.js`), aplikasi **dihapus lalu dibuat ulang**. Selain itu `src/server.js` punya pengaman: bila `WA_WORKER=1`, ia otomatis menjalankan entry worker alih-alih server HTTP.
+2. **Probe port ke OS**: `resolvePort` mencoba bind tiap kandidat port (`WA_WORKER_PORT_BASE + n`) dan melewati port yang benar-benar sedang dipakai (termasuk proses yatim yang tidak lagi dikelola PM2), bukan hanya mengandalkan catatan di memori. Bila seluruh rentang terpakai, dipakai port ephemeral dari OS.
+3. **Reuse aplikasi hanya bila sehat**: aplikasi PM2 lama dipakai ulang hanya jika `status=online`, `pm_exec_path` + `WA_WORKER_PORT` cocok, **tidak** memakai `watch`, uptime cukup lama, dan port benar-benar listening. Selain itu aplikasi dihapus lalu dibuat ulang di port bebas. Aplikasi worker selalu dibuat dengan `watch:false` agar perubahan file (termasuk state auth WhatsApp) tidak memicu restart-loop.
+4. **Fail-fast bind**: bila server WS worker gagal `listen` (mis. `EADDRINUSE`), worker **keluar** agar PM2 me-restart di port bersih — tidak lagi "hidup" tanpa listening (zombie). Selain itu `src/server.js` punya pengaman: bila `WA_WORKER=1`, ia otomatis menjalankan entry worker alih-alih server HTTP.
 
 Gejala yang ditangani: `listen EADDRINUSE :::PORT` berulang dari proses yang seharusnya worker, disertai log `Mode production`/`Realtime (socket.io) aktif` di app worker. Bila masih terjadi, bersihkan aplikasi usang sekali: `pm2 delete all && pm2 start ecosystem.config.js`.
 

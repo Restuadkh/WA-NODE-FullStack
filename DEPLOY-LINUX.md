@@ -189,6 +189,7 @@ Bentuk respons sama di mode `embedded` maupun `separated`.
 | Gejala | Tindakan |
 |---|---|
 | `EADDRINUSE :::3000/3100` di app worker | `pm2 describe wa-worker-<key>` → cek `script path`. Bila masih `src/server.js`, bersihkan sekali: `pm2 delete all && pm2 start ecosystem.config.js` |
+| `EADDRINUSE 127.0.0.1:41xxx` berulang | Versi main terbaru mem-probe OS dan tidak memakai ulang port yang sibuk. Cek proses yatim di luar PM2: `ps -eo pid,cmd | grep whatsappWorker`; matikan yang tidak ada di `pm2 list` (`kill <pid>`), lalu `pm2 delete all && pm2 start ecosystem.config.js`. Pastikan app worker **tidak** `watching: enabled` (`pm2 list`) |
 | Worker tidak muncul | Pastikan `WA_ARCH=separated` **dan** `WA_WORKER_TRANSPORT=ws` terbaca: `pm2 env 0 \| grep WA_` |
 | Worker keluar terus | `pm2 logs wa-worker-<key> --err`; cek `WA_WORKER_TOKEN`/`JWT_SECRET` cocok dan `WA_WORKER_PORT_BASE` tidak bentrok |
 | Sesi WA hilang saat restart main | Normalnya **tidak** hilang; pastikan reconnect client WS berjalan (log main: worker tersambung kembali) |
