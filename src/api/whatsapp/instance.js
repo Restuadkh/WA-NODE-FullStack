@@ -20,6 +20,10 @@ const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || "silent" })
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
+// Jeda singkat sebelum healing langsung dievaluasi: memberi kesempatan _onClose
+// menandai kondisi terminal (replaced/bounded) dan memasang timer backoff normal.
+const HEAL_DELAY_MS = 1000;
+
 // Opsi kirim Baileys (arg ke-3 sendMessage). Hanya relevan bila membalas pesan (quote).
 // Toleran `null`: transport jaringan (ws) mengirim lewat JSON, sehingga argumen `undefined`
 // (mis. sendText tanpa opts) tiba sebagai `null` di worker. Default parameter saja tidak cukup
@@ -106,6 +110,7 @@ class WhatsAppInstance extends EventEmitter {
     this.reconnectTimer = null;
     this.reconnectAttempts = 0;
     this.watchdog = null; // interval "healing" escrow: menghidupkan ulang reconnect yang mati
+    this.healTimer = null; // transisi ke "disconnected" -> healing langsung (lihat _setStatus)
     this.replaced = false; // sesi digantikan koneksi lain (connectionReplaced) -> tidak di-heal otomatis
     // Sesi start TERBATAS (mis. dari tombol Tautkan / endpoint QR): retry otomatis
     // dibatasi N percobaan, setelah itu berhenti total sampai pengguna mencoba lagi.
@@ -189,6 +194,8 @@ class WhatsAppInstance extends EventEmitter {
     this.bounded = null;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+    clearTimeout(this.healTimer);
+    this.healTimer = null;
     clearInterval(this.watchdog);
     this.watchdog = null;
     this._closeSocket();
@@ -202,6 +209,8 @@ class WhatsAppInstance extends EventEmitter {
     this.bounded = null;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+    clearTimeout(this.healTimer);
+    this.healTimer = null;
     clearInterval(this.watchdog);
     this.watchdog = null;
     const sock = this.sock;
@@ -220,6 +229,8 @@ class WhatsAppInstance extends EventEmitter {
   async _connect(generation) {
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+    clearTimeout(this.healTimer);
+    this.healTimer = null;
 
     const { state, saveCreds } = await loadAuthState(this.key);
     this.authState = state;
@@ -457,6 +468,8 @@ class WhatsAppInstance extends EventEmitter {
     this.reconnectAttempts = 0;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+    clearTimeout(this.healTimer);
+    this.healTimer = null;
     clearInterval(this.watchdog);
     this.watchdog = null;
     if (this.sock) {
@@ -506,9 +519,52 @@ class WhatsAppInstance extends EventEmitter {
 
   _setStatus(status) {
     if (this.status === status) return;
+    const previous = this.status;
     this.status = status;
     this.emit("status", { status, phone: this.phone });
     this._emitState();
+    // Healing langsung: setiap transisi ke "disconnected" harus segera punya upaya
+    // reconnect, bukan menunggu watchdog (menit) atau reconciler main (2 menit).
+    // Dijadwalkan sebagai macrotask singkat agar _onClose sempat menandai kondisi
+    // terminal (replaced/bounded) dan memasang timer backoff normal lebih dulu.
+    if (status === "disconnected" && previous !== "disconnected") {
+      this._healDisconnected(HEAL_DELAY_MS);
+    }
+  }
+
+  /**
+   * Pastikan device yang berstatus "disconnected" segera di-heal di dalam worker.
+   *
+   * Semua jalur normal (socket close, gagal connect) sudah memasang `reconnectTimer`;
+   * metode ini menutup jalur yang kehilangan timer/terlewat (mis. status diset ulang
+   * setelah restore, exception di luar jalur reconnect, atau timer yang terhapus).
+   * Tidak menyentuh kondisi yang memang butuh aksi pengguna:
+   *   - stopped / logout,
+   *   - sesi digantikan koneksi lain (replaced) -> memicu rebutan 440,
+   *   - sesi start terbatas (bounded) atau masih cooldown,
+   *   - belum pernah ter-scan QR (belum registered).
+   * Bila batas percobaan cepat sudah habis, `_scheduleReconnect` tetap menyerahkan
+   * ritme lambat ke watchdog, jadi tidak ada loop restart agresif.
+   */
+  _healDisconnected(delayMs = 0) {
+    clearTimeout(this.healTimer);
+    this.healTimer = null;
+    if (this.stopped || this.starting || this.sock || this.reconnectTimer) return;
+    if (this.status !== "disconnected") return;
+    if (this.replaced || this.bounded) return;
+    if (Date.now() < this.boundedCooldownUntil) return;
+    if (!this.authState?.creds?.registered) return;
+
+    const generation = this.generation;
+    this.healTimer = setTimeout(() => {
+      this.healTimer = null;
+      if (this.stopped || generation !== this.generation) return;
+      if (this.starting || this.sock || this.reconnectTimer) return;
+      if (this.status !== "disconnected" || this.replaced || this.bounded) return;
+      logger.info({ key: this.key }, "Healing langsung: device disconnected tanpa timer reconnect");
+      this._scheduleReconnect(0, generation);
+    }, Math.max(0, delayMs));
+    this.healTimer.unref?.();
   }
 
   _markRead(messages) {

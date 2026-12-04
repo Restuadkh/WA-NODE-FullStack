@@ -1080,6 +1080,62 @@ test("start terbatas: retry otomatis maksimal 3x lalu berhenti + cooldown", asyn
   a.stop(); // bersihkan timer & status
 });
 
+test("healing langsung: transisi disconnected langsung menjadwalkan reconnect di worker", async () => {
+  const { WhatsAppInstance } = require("../src/api/whatsapp/instance");
+  const a = new WhatsAppInstance({ key: "heal-now" });
+  a.authState = { creds: { registered: true } };
+  let scheduled = 0;
+  a._scheduleReconnect = (delay) => {
+    scheduled += 1;
+    assert.equal(delay, 0, "healing langsung memakai delay 0, bukan backoff lambat");
+  };
+
+  a._setStatus("disconnected");
+  // _setStatus menjadwalkan evaluasi singkat; jalankan varian tanpa jeda agar tes cepat.
+  a._healDisconnected(0);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(scheduled, 1, "device disconnected langsung di-heal tanpa menunggu watchdog");
+
+  a.stop();
+});
+
+test("healing langsung: tidak menyentuh replaced/bounded/belum terdaftar/cooldown/stopped", async () => {
+  const { WhatsAppInstance } = require("../src/api/whatsapp/instance");
+  const make = (key, patch = {}) => {
+    const inst = new WhatsAppInstance({ key });
+    inst.authState = { creds: { registered: true } };
+    inst.status = "disconnected";
+    Object.assign(inst, patch);
+    let count = 0;
+    inst._scheduleReconnect = () => {
+      count += 1;
+    };
+    return { inst, get count() { return count; } };
+  };
+
+  const replaced = make("heal-replaced", { replaced: true });
+  replaced.inst._healDisconnected(0);
+
+  const bounded = make("heal-bounded", { bounded: { max: 3, count: 3 } });
+  bounded.inst._healDisconnected(0);
+
+  const unregistered = make("heal-new");
+  unregistered.inst.authState = { creds: { registered: false } };
+  unregistered.inst._healDisconnected(0);
+
+  const cooldown = make("heal-cooldown", { boundedCooldownUntil: Date.now() + 60_000 });
+  cooldown.inst._healDisconnected(0);
+
+  const stopped = make("heal-stopped", { stopped: true });
+  stopped.inst._healDisconnected(0);
+
+  await new Promise((r) => setTimeout(r, 20));
+  for (const c of [replaced, bounded, unregistered, cooldown, stopped]) {
+    assert.equal(c.count, 0, "kondisi terminal tidak boleh di-heal otomatis");
+    c.inst.stop();
+  }
+});
+
 test("hapus device: hanya admin, membersihkan chat/pesan", async () => {
   assert.equal((await call("DELETE", `/api/devices/${device.id}`, { token: agentToken })).status, 403);
   assert.equal((await call("DELETE", `/api/devices/${device.id}`, { token: adminToken })).status, 200);
