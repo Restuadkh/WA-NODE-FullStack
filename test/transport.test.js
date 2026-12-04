@@ -224,6 +224,29 @@ test("workerLauncher: aplikasi watch / baru restart tidak dipakai ulang", async 
   assert.equal(await _internal.canReuse(stopped, script, 56000, "127.0.0.1"), false, "tidak online");
 });
 
+test("orphans: hanya proses worker dengan key sama yang direklamasi", () => {
+  const { matchOrphanWorkers, _internal } = require("../src/api/whatsapp/orphans");
+  const procs = [
+    { pid: 10, key: "key-a" },
+    { pid: 11, key: "key-a" },
+    { pid: 12, key: "key-b" },
+    { pid: 13, key: null },
+  ];
+  assert.deepEqual(matchOrphanWorkers(procs, "key-a").map((p) => p.pid), [10, 11]);
+  assert.deepEqual(
+    matchOrphanWorkers(procs, "key-a", 11).map((p) => p.pid),
+    [10],
+    "proses PM2 yang dipakai ulang tidak boleh dimatikan",
+  );
+  assert.deepEqual(matchOrphanWorkers(procs, "key-c"), []);
+
+  assert.equal(_internal.isWorkerCommandLine("node /www/app/src/worker/whatsappWorker.js"), true);
+  assert.equal(_internal.isWorkerCommandLine("node C:\\app\\src\\worker\\whatsappWorker.js"), true);
+  assert.equal(_internal.isWorkerCommandLine("node /www/app/src/server.js"), false);
+  assert.equal(_internal.envValue("A=1\0WA_WORKER_KEY=abc\0", "WA_WORKER_KEY"), "abc");
+  assert.equal(_internal.envValue("A=1", "WA_WORKER_KEY"), null);
+});
+
 test("worker env: metadata PM2 dibuang agar worker tidak mewarisi script main", () => {
   const base = {
     PATH: "/usr/bin",

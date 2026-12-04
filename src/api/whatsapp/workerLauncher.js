@@ -6,6 +6,7 @@ const config = require("../../config/config");
 const logger = require("../services/logger");
 const { createClientTransport } = require("../../worker/transport");
 const { sanitizeWorkerEnv } = require("../../worker/env");
+const { killOrphanWorkers } = require("./orphans");
 
 /**
  * Peluncur worker mandiri (F6c) untuk transport jaringan (`WA_WORKER_TRANSPORT=ws`).
@@ -239,6 +240,13 @@ async function spawn(entry, cfg = config, log = logger) {
 
     for (const candidate of candidates) {
       if (await canReuse(app, script, candidate, host)) {
+        // Buang duplikat proses yatim untuk device yang sama (mis. worker lama yang
+        // tidak lagi dikelola PM2) tanpa menyentuh proses PM2 yang sedang dipakai.
+        const managedPid = Number(app?.pid ?? app?.pm2_env?.pid) || null;
+        if (managedPid) {
+          const duplicates = await killOrphanWorkers(key, { keepPid: managedPid }).catch(() => []);
+          if (duplicates.length) log.warn({ key, pids: duplicates }, "Proses worker duplikat dimatikan");
+        }
         usedPorts.add(candidate);
         entry.port = candidate;
         return { port: candidate, action: "reuse" };
@@ -260,6 +268,13 @@ async function spawn(entry, cfg = config, log = logger) {
       );
       await call(api, "delete", name).catch(() => null);
     }
+
+    // Setelah aplikasi dihapus, proses lama bisa tetap hidup di latar belakang
+    // (orphan) dan memegang port + sesi WhatsApp. Matikan berdasarkan instance_key
+    // agar port lamanya benar-benar bebas dan bisa dipakai ulang (tanpa port creep).
+    const reclaimed = await killOrphanWorkers(key).catch(() => []);
+    if (reclaimed.length) log.warn({ key, pids: reclaimed }, "Proses worker yatim dimatikan, port dibebaskan");
+
     releasePort(entry);
     const freshPort = await resolvePort(entry, host);
     await startApp(api, { name, script, key, token: entry.token, host, port: freshPort });
@@ -280,21 +295,26 @@ async function spawn(entry, cfg = config, log = logger) {
   return { child: null, transport };
 }
 
-// Hentikan worker: tutup koneksi lalu hapus aplikasi PM2.
+// Hentikan worker: tutup koneksi lalu hapus aplikasi PM2 (+ reklamasi proses yatim).
 async function stop(entry) {
   const name = entry?.pm2Name;
+  const key = entry?.client?.key;
   try {
     entry?.transport?.close();
   } catch {
     /* abaikan */
   }
   if (!name) {
+    if (key) await killOrphanWorkers(key).catch(() => []);
     releasePort(entry);
     return;
   }
   await withPm2((api) => call(api, "delete", name).catch(() => null))
     .catch((err) => logger.warn({ err, name }, "Gagal menghapus aplikasi PM2 worker"))
-    .finally(() => releasePort(entry));
+    .finally(async () => {
+      if (key) await killOrphanWorkers(key).catch(() => []);
+      releasePort(entry);
+    });
 }
 
 module.exports = {
