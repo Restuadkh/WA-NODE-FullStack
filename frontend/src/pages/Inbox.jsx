@@ -52,6 +52,19 @@ function mediaTypeForFile(file) {
   return "document";
 }
 
+// Gabungkan dua daftar pesan berdasarkan id, urut createdAt/id.
+function mergeMessages(a, b) {
+  const byId = new Map();
+  for (const m of a || []) if (m?.id) byId.set(m.id, m);
+  for (const m of b || []) if (m?.id) byId.set(m.id, m);
+  return [...byId.values()].sort((x, y) => {
+    const tx = new Date(x.createdAt).getTime() || 0;
+    const ty = new Date(y.createdAt).getTime() || 0;
+    if (tx !== ty) return tx - ty;
+    return String(x.id).localeCompare(String(y.id));
+  });
+}
+
 const bodyText = (m) => {
   if (m.media_caption) return m.media_caption;
   if (!m.body) return "";
@@ -138,6 +151,10 @@ export default function Inbox() {
   const textareaRef = useRef(null);
   const chatsCacheRef = useRef(new Map()); // deviceId -> { data, at }
   const messagesCacheRef = useRef(new Map()); // chatId -> { data, at }
+  // Permintaan riwayat bisa tumpang tindih (polling 8s + buka chat). Hanya respons
+  // terbaru per chat yang boleh diterapkan, agar respons lama tidak menghapus pesan
+  // yang baru masuk/dikirim dari tampilan.
+  const messagesReqRef = useRef(new Map()); // chatId -> nomor permintaan terakhir
   attachmentRef.current = attachment;
   activeIdRef.current = activeId;
 
@@ -217,10 +234,30 @@ export default function Inbox() {
       setMessages(cached.data);
       if (background) return;
     }
+    // Catat versi sebelum request: bila ada pesan baru masuk selama request berjalan,
+    // respons server (snapshot lama) tidak boleh menghapusnya dari tampilan.
+    const seq = (messagesReqRef.current.get(chatId)?.seq || 0) + 1;
+    const version = messagesReqRef.current.get(chatId)?.version || 0;
+    messagesReqRef.current.set(chatId, { seq, version });
     try {
       const list = await api.listMessages(chatId);
+      const latest = messagesReqRef.current.get(chatId);
+      if (latest?.seq !== seq) return; // respons lebih baru sudah diterapkan
+      if (activeIdRef.current !== chatId) {
+        messagesCacheRef.current.set(chatId, { data: list, at: Date.now() });
+        return;
+      }
+      if (latest.version !== version) {
+        // Ada pesan baru selama fetch: gabungkan, jangan timpa.
+        setMessages((current) => {
+          const merged = mergeMessages(list, current);
+          messagesCacheRef.current.set(chatId, { data: merged, at: Date.now() });
+          return merged;
+        });
+        return;
+      }
       messagesCacheRef.current.set(chatId, { data: list, at: Date.now() });
-      if (activeIdRef.current === chatId) setMessages(list);
+      setMessages(list);
     } catch (e) {
       setError(e.message);
     }
@@ -302,6 +339,9 @@ export default function Inbox() {
 
     const onNew = async ({ chat_id, message }) => {
       const isActive = chat_id === activeIdRef.current;
+      // Tandai versi baru: respons polling yang sedang berjalan tidak boleh menimpanya.
+      const req = messagesReqRef.current.get(chat_id);
+      messagesReqRef.current.set(chat_id, { seq: req?.seq || 0, version: (req?.version || 0) + 1 });
       if (isActive) {
         setMessages((list) => {
           const next = list.some((m) => m.id === message.id) ? list : [...list, message];
@@ -384,16 +424,27 @@ export default function Inbox() {
       try {
         const msg = await api.sendContact(activeChat.id, contacts);
         setContactForm(null);
-        if (msg)
+        if (msg) {
+          const req = messagesReqRef.current.get(activeChat.id);
+          messagesReqRef.current.set(activeChat.id, { seq: req?.seq || 0, version: (req?.version || 0) + 1 });
           setMessages((list) => {
             const next = list.some((m) => m.id === msg.id) ? list : [...list, msg];
             messagesCacheRef.current.set(activeChat.id, { data: next, at: Date.now() });
             return next;
           });
+        }
         chatsCacheRef.current.delete(deviceId);
         loadChats(false);
       } catch (err) {
-        setError(err.message);
+        if (err?.sentToWhatsApp) {
+          setContactForm(null);
+          setError(err.message);
+          loadMessages(activeChat.id, { background: false });
+          chatsCacheRef.current.delete(deviceId);
+          loadChats(false);
+        } else {
+          setError(err.message);
+        }
       } finally {
         setSending(false);
       }
@@ -419,16 +470,31 @@ export default function Inbox() {
       setText("");
       clearAttachment();
       setReplyTo(null);
-      if (msg)
+      if (msg) {
+        const req = messagesReqRef.current.get(activeChat.id);
+        messagesReqRef.current.set(activeChat.id, { seq: req?.seq || 0, version: (req?.version || 0) + 1 });
         setMessages((list) => {
           const next = list.some((m) => m.id === msg.id) ? list : [...list, msg];
           messagesCacheRef.current.set(activeChat.id, { data: next, at: Date.now() });
           return next;
         });
+      }
       chatsCacheRef.current.delete(deviceId);
       loadChats(false);
     } catch (err) {
-      setError(err.message);
+      // 202: sudah terkirim ke WhatsApp tetapi gagal disimpan. Jangan minta kirim ulang
+      // (pesan ganda); muat ulang riwayat supaya pesan tetap tampil bila tersimpan.
+      if (err?.sentToWhatsApp) {
+        setText("");
+        clearAttachment();
+        setReplyTo(null);
+        setError(err.message);
+        loadMessages(activeChat.id, { background: false });
+        chatsCacheRef.current.delete(deviceId);
+        loadChats(false);
+      } else {
+        setError(err.message);
+      }
     } finally {
       setSending(false);
     }

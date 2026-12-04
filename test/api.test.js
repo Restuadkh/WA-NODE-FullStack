@@ -591,7 +591,15 @@ test("kirim media dari dashboard: multipart, stiker, dan voice note", async () =
 
 test("daftar chat, riwayat pesan (terbaru, urut naik), tandai dibaca", async () => {
   const list = await call("GET", `/api/devices/${device.id}/chats`, { token: agentToken });
-  assert.equal(list.body.data.length, 3);
+  // Empat chat terbentuk dari tes sebelumnya: 628111111111 (privat), grup,
+  // 628333333333 (pesan history), dan 628777777777 (media).
+  const jids = list.body.data.map((c) => c.wa_jid).sort();
+  assert.deepEqual(jids, [
+    "12036300@g.us",
+    "628111111111@s.whatsapp.net",
+    "628333333333@s.whatsapp.net",
+    "628777777777@s.whatsapp.net",
+  ]);
   const chat = list.body.data.find((c) => c.wa_jid.startsWith("628111111111"));
 
   for (let i = 0; i < 5; i++) await handleIncoming(device, instance, incoming(`pesan ${i}`));

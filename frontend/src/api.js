@@ -69,6 +69,13 @@ async function request(path, { method = "GET", body, form, timeoutMs } = {}) {
 
   // 401 pada request ber-token = token kedaluwarsa. 401 saat login (tanpa token) = password salah.
   if (res.status === 401 && token) onUnauthorized();
+  // 202 = pesan SUDAH terkirim ke WhatsApp tetapi gagal disimpan ke riwayat.
+  // Jangan diamkan: beri tahu agent, tetapi jangan menyuruh kirim ulang (pesan ganda).
+  if (res.status === 202 && json.data == null) {
+    const err = new Error(json.message || "Pesan terkirim, tetapi gagal disimpan ke riwayat");
+    err.sentToWhatsApp = true;
+    throw err;
+  }
   if (!res.ok || json.error) {
     const detail = json.message
       || (raw ? raw.slice(0, 160) : "")

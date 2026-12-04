@@ -160,6 +160,76 @@ test("ws transport: bind gagal (EADDRINUSE) ditolak lewat ready()", async () => 
   }
 });
 
+test("ws transport: event tidak hilang saat main putus & berhenti diulang setelah di-ack", async () => {
+  const server = ws.createServer({ token: "t", host: "127.0.0.1", port: 0 });
+  const address = await server.ready();
+  const url = `ws://127.0.0.1:${address.port}`;
+  const clients = [];
+
+  const connect = () => {
+    const events = [];
+    const client = ws.createClient({ url, token: "t", reconnect: false });
+    client.on("message", (message) => {
+      if (message?.t === "event") events.push(message);
+    });
+    clients.push(client);
+    return { client, events };
+  };
+
+  try {
+    // Event terjadi saat belum ada main yang tersambung (mis. main sedang restart).
+    server.send({ t: "event", name: "message", payload: { id: "EV1" } });
+
+    const first = connect();
+    assert.ok(await waitFor(() => first.events.length === 1), "event terkirim setelah client tersambung");
+    assert.equal(first.events[0].seq, 1);
+    assert.equal(first.events[0].payload.id, "EV1");
+
+    // Tanpa ack, event harus dikirim ulang ke koneksi berikutnya.
+    first.client.close();
+    await delay(150);
+
+    const second = connect();
+    assert.ok(await waitFor(() => second.events.length === 1), "event tanpa ack dikirim ulang");
+    assert.equal(second.events[0].payload.id, "EV1");
+    second.client.send({ t: "event:ack", seq: second.events[0].seq });
+    await delay(150);
+    second.client.close();
+    await delay(150);
+
+    // Sudah di-ack: koneksi baru tidak boleh menerima event lama lagi.
+    const third = connect();
+    await delay(300);
+    assert.equal(third.events.length, 0, "event yang sudah di-ack tidak dikirim ulang");
+  } finally {
+    for (const client of clients) client.close();
+    server.close();
+  }
+});
+
+test("ws transport: balasan RPC saat koneksi putus dikirim setelah tersambung", async () => {
+  // Kasus nyata: worker selesai memproses sendText, tetapi koneksi WS putus sebelum
+  // rpc:ok terkirim. Tanpa buffer, main timeout dan pesan yang sudah terkirim ke
+  // WhatsApp tidak pernah tersimpan ke inbox.
+  const server = ws.createServer({ token: "t", host: "127.0.0.1", port: 0 });
+  const address = await server.ready();
+  server.send({ t: "rpc:ok", id: 77, result: { key: { id: "OUT-RPC" } } });
+
+  const client = ws.createClient({ url: `ws://127.0.0.1:${address.port}`, token: "t", reconnect: false });
+  let received = null;
+  client.on("message", (message) => {
+    if (message?.id === 77) received = message;
+  });
+  try {
+    assert.ok(await waitFor(() => !!received), "balasan RPC tertunda akhirnya diterima");
+    assert.equal(received.t, "rpc:ok");
+    assert.equal(received.result.key.id, "OUT-RPC");
+  } finally {
+    client.close();
+    server.close();
+  }
+});
+
 test("workerLauncher: nama app PM2 & alokasi port unik", async () => {
   const { appName, _internal } = require("../src/api/whatsapp/workerLauncher");
   assert.match(appName("62812/../x"), /^wa-worker-62812_\.\._x$/);

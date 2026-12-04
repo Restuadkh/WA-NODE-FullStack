@@ -86,7 +86,22 @@ async function spawnClient(entry) {
   entry.restarts += 1;
   entry.startedAt = Date.now();
 
-  transport.on("message", (message) => entry.client.handleMessage(message));
+  transport.on("message", (message) => {
+    try {
+      entry.client.handleMessage(message);
+    } finally {
+      // WS: konfirmasi event agar worker berhenti mengirim ulang. Tanpa ini, event
+      // yang sudah tersimpan akan terus dikirim ulang setiap reconnect (dan event
+      // yang belum sempat terkirim akan hilang saat main putus).
+      if (config.whatsapp.workerTransport === "ws" && message?.t === "event" && message.seq != null) {
+        try {
+          transport.send({ t: "event:ack", seq: message.seq });
+        } catch {
+          /* worker sudah putus; akan dikirim ulang saat reconnect */
+        }
+      }
+    }
+  });
   transport.on("close", (why) => {
     entry.child = null;
     entry.transport = null;

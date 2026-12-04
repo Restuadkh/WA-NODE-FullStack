@@ -17,6 +17,14 @@ const logger = require("../../api/services/logger");
 
 const HANDSHAKE_TIMEOUT_MS = Math.max(3_000, Number(process.env.WA_WORKER_WS_TIMEOUT_MS) || 15_000);
 
+// Event worker (mis. `message`) tidak boleh hilang saat main sedang restart/reconnect.
+// Worker menyimpannya sampai main meng-ack; kirim ulang saat koneksi pulih. Dedupe di
+// main (wa_message_id / rank status) membuat pengiriman ulang aman.
+const MAX_PENDING_EVENTS = Math.max(50, Number(process.env.WA_WORKER_EVENT_BUFFER) || 1000);
+// Balasan RPC yang gagal terkirim (koneksi putus tepat setelah worker selesai memproses).
+// Disimpan terbatas agar permintaan main yang masih menunggu bisa diselesaikan.
+const MAX_DEFERRED_MESSAGES = Math.max(10, Number(process.env.WA_WORKER_DEFERRED_BUFFER) || 200);
+
 function createRegistry() {
   const listeners = { message: [], close: [], disconnect: [] };
   return {
@@ -202,6 +210,13 @@ function createServer({ token, host = "127.0.0.1", port = 0 } = {}) {
   const reg = createRegistry();
   let socket = null;
   let closed = false;
+  let nextSeq = 0;
+
+  // Event yang belum di-ack main. Disimpan agar bisa dikirim ulang saat main
+  // menyambung kembali (mis. main restart) tanpa kehilangan pesan.
+  const pendingEvents = new Map(); // seq -> frame JSON
+  // Balasan RPC (rpc:ok/rpc:err) yang gagal terkirim saat koneksi putus.
+  const deferred = []; // frame JSON, terbatas
 
   const wss = new WebSocketServer({ host, port });
 
@@ -213,6 +228,31 @@ function createServer({ token, host = "127.0.0.1", port = 0 } = {}) {
     });
     wss.on("error", reject);
   });
+
+  const write = (frame) => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    try {
+      socket.send(frame);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // Kirim ulang semua yang tertunda setelah handshake berhasil.
+  const flush = () => {
+    for (const frame of deferred.splice(0)) write(frame);
+    for (const frame of pendingEvents.values()) write(frame);
+  };
+
+  // Ack bersifat kumulatif (urutan TCP): semua seq <= ack dianggap sudah diterima.
+  const ack = (seq) => {
+    const upto = Number(seq);
+    if (!Number.isFinite(upto)) return;
+    for (const key of pendingEvents.keys()) {
+      if (key <= upto) pendingEvents.delete(key);
+    }
+  };
 
   wss.on("connection", (ws) => {
     if (socket) {
@@ -242,6 +282,8 @@ function createServer({ token, host = "127.0.0.1", port = 0 } = {}) {
           } catch {
             /* abaikan */
           }
+          // Kirim event/balasan yang tertunda selama main tidak tersambung.
+          flush();
         } else {
           try {
             ws.send(encodeFrame({ t: "hello:err", error: { message: "Handshake worker gagal" } }));
@@ -250,6 +292,10 @@ function createServer({ token, host = "127.0.0.1", port = 0 } = {}) {
             /* abaikan */
           }
         }
+        return;
+      }
+      if (message?.t === "event:ack") {
+        ack(message.seq);
         return;
       }
       reg.emit("message", message);
@@ -276,12 +322,28 @@ function createServer({ token, host = "127.0.0.1", port = 0 } = {}) {
     },
     on: reg.on,
     send(message) {
-      if (!socket || socket.readyState !== WebSocket.OPEN) return;
-      try {
-        socket.send(encodeFrame(message));
-      } catch {
-        /* abaikan */
+      if (closed || !message || typeof message !== "object") return;
+
+      // Event diberi sequence + disimpan sampai di-ack main.
+      if (message.t === "event") {
+        const seq = ++nextSeq;
+        const frame = encodeFrame({ ...message, seq });
+        pendingEvents.set(seq, frame);
+        while (pendingEvents.size > MAX_PENDING_EVENTS) {
+          const oldest = pendingEvents.keys().next().value;
+          pendingEvents.delete(oldest);
+          logger.warn({ seq: oldest }, "worker: buffer event penuh, event tertua dibuang");
+        }
+        write(frame); // bila gagal, tetap dikirim saat reconnect
+        return;
       }
+
+      // Balasan RPC: bila koneksi sedang putus, tahan sampai tersambung lagi agar
+      // permintaan main yang masih menunggu tidak berakhir timeout tanpa hasil.
+      const frame = encodeFrame(message);
+      if (write(frame)) return;
+      deferred.push(frame);
+      if (deferred.length > MAX_DEFERRED_MESSAGES) deferred.shift();
     },
     close() {
       closed = true;
