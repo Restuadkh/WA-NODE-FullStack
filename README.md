@@ -14,6 +14,7 @@ Gateway WhatsApp (Baileys) dengan dashboard web: kelola nomor, balas chat bersam
 - Inbox: chat pribadi & grup, teks, **gambar, video, stiker, audio/voice note, dan dokumen** (terima & kirim), reply/quote, edit pesan, centang terkirim/diterima/dibaca, badge belum dibaca bersama
 - API kirim pesan untuk aplikasi lain: teks, gambar, video, audio, voice note, stiker, dokumen
 - Reconnect otomatis **per sesi** dengan backoff + jitter; satu sesi yang terputus tidak memutus sesi lain
+- **Healing otomatis 3 lapis**: reconnect langsung saat status `disconnected`, watchdog per instance, dan reconciler berkala (`WA_RECOVER_INTERVAL_MS`) yang memulihkan device pernah-tertaut tanpa perlu Redial manual
 - Webhook keluar (opsional, HMAC-SHA256) untuk pesan masuk, update status pesan, dan status koneksi — **per device** dengan fallback `WEBHOOK_URL` global
 - **Halaman Dok API** di dashboard: ringkasan `/api/message/*` beserta contoh request/response (detail di **[RES-API.md](RES-API.md)**)
 

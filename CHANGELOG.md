@@ -4,6 +4,12 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/); ve
 
 ## [Belum dirilis]
 
+### Ditambah — Healing koneksi otomatis
+- **Healing langsung saat status `disconnected`**: transisi ke `disconnected` kini memasang timer 1 detik yang memulai ulang reconnect bila belum ada socket/timer (mis. exception di jalur luar `_onClose`). Sesi yang sengaja dihentikan, digantikan koneksi lain (`connectionReplaced`), atau sesi QR terbatas tetap dilewati.
+- **Watchdog selalu terpasang**: interval jaring pengaman (`_ensureWatchdog`) kini dipasang sejak `start()`, tidak hanya saat `_scheduleReconnect`, sehingga instance yang tidak pernah masuk jalur reconnect tetap punya pemulihan lambat.
+- **Reconciler healing berkala (`src/api/whatsapp/recovery.js`)**: memindai device yang **pernah tertaut** (`last_connected_at` terisi) dan berstatus `connected`/`disconnected`, lalu memastikan instance-nya kembali mencoba koneksi. Menutup celah device yang macet setelah `restoreAll()` hanya berjalan sekali saat startup. Aktif lewat `WA_RECOVER_INTERVAL_MS` (default 120000, minimal 30000, `0` = nonaktif).
+- **Field baru `info()` instance**: `has_socket`, `registered`, `reconnect_pending`, `replaced`, `stopped` — dipakai reconciler tanpa mengubah perilaku lama.
+
 ### Diubah — Webhook
 - **Identitas pakai nomor WhatsApp, bukan `@lid`**: event `messages` dan `message.update` kini mengirim `data.jid` sebagai **nomor** (`...@s.whatsapp.net`) bila nomor diketahui. `@lid` hanya dikirim bila nomornya benar-benar tidak ada (fallback). Untuk chat grup, `data.jid` tetap jid grup.
 - **Field baru `phone_number` dan `lid`**: nomor WhatsApp (digit) dilampirkan di `data.phone_number`, dan jid `@lid` terkait (bila ada) di `data.lid` — sehingga aplikasi penerima tetap bisa mengorelasikan nomor dengan LID.

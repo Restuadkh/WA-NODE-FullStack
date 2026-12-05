@@ -54,6 +54,9 @@ module.exports = {
     reconnectMaxAttempts: int(process.env.WA_RECONNECT_MAX_ATTEMPTS, 0),
     // Sesi start dari endpoint QR: retry otomatis dibatasi N percobaan (0 = tanpa batas).
     qrStartMaxAttempts: int(process.env.DEVICE_QR_START_ATTEMPTS, 3),
+    // Reconciler healing: tiap N ms periksa device pernah-tertaut yang nyangkut
+    // "disconnected" lalu coba hidupkan lagi. 0 = nonaktif. Minimal efektif 30 detik.
+    recoverIntervalMs: int(process.env.WA_RECOVER_INTERVAL_MS, 120_000),
   },
 
   gatewayApi: {

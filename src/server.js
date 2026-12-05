@@ -18,6 +18,7 @@ const { initRealtime } = require("./api/services/realtime");
 const { ensureIndexes } = require("./api/services/dbIndexes");
 const { ensureMediaSchema, ensureDeviceWebhookSchema, ensureDeviceLinkSchema } = require("./api/services/dbSchema");
 const manager = require("./api/whatsapp/manager");
+const recovery = require("./api/whatsapp/recovery");
 
 async function main() {
   logger.info(`Mode ${config.env}`);
@@ -61,6 +62,9 @@ async function main() {
       .restoreAll()
       .catch((err) => logger.error({ err }, "Gagal memulihkan sesi WhatsApp"));
   }
+  // Reconciler healing: restoreAll hanya sekali saat start, jadi device yang macet
+  // "disconnected" setelah itu dipulihkan oleh pemindaian berkala ini.
+  recovery.start();
 
   let closing = false;
   const shutdown = async (signal) => {
@@ -68,6 +72,7 @@ async function main() {
     closing = true;
     logger.info(`${signal} diterima, menutup server...`);
     server.close();
+    recovery.stop();
     await manager.stopAll();
     await sequelize.close().catch(() => {});
     process.exit(0);

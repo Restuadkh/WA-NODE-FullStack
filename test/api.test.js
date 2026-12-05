@@ -963,6 +963,72 @@ test("start terbatas: retry otomatis maksimal 3x lalu berhenti + cooldown", asyn
   a.stop(); // bersihkan timer & status
 });
 
+test("healing: transisi disconnected memasang timer healing (registered) dan melewatkan sesi terminal", async () => {
+  const { WhatsAppInstance } = require("../src/api/whatsapp/instance");
+  const ok = new WhatsAppInstance({ key: "heal-ok" });
+  ok.authState = { creds: { registered: true } };
+  ok._setStatus("disconnected");
+  assert.ok(ok.healTimer, "timer healing terpasang untuk sesi registered");
+  ok.stop();
+  assert.equal(ok.healTimer, null, "stop() membersihkan timer healing");
+
+  const replaced = new WhatsAppInstance({ key: "heal-replaced" });
+  replaced.authState = { creds: { registered: true } };
+  replaced.replaced = true;
+  replaced._setStatus("disconnected");
+  let called = 0;
+  replaced.start = () => {
+    called += 1;
+  };
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal(called, 0, "sesi digantikan tidak di-heal otomatis");
+  replaced.stop();
+
+  const unregistered = new WhatsAppInstance({ key: "heal-unregistered" });
+  unregistered.authState = { creds: { registered: false } };
+  unregistered._setStatus("disconnected");
+  unregistered.start = () => {
+    called += 1;
+  };
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal(called, 0, "sesi belum tertaut tidak membuka QR sendiri");
+  unregistered.stop();
+});
+
+test("recovery: shouldRecover hanya untuk device pernah tertaut tanpa upaya reconnect", () => {
+  const config = require("../src/config/config");
+  const { shouldRecover } = require("../src/api/whatsapp/recovery");
+  const prev = config.whatsapp.enabled;
+  config.whatsapp.enabled = true;
+  const now = new Date();
+  const dev = (patch = {}) => ({ status: "disconnected", last_connected_at: now, ...patch });
+  const info = (patch = {}) => ({
+    status: "disconnected",
+    has_socket: false,
+    registered: true,
+    reconnect_pending: false,
+    replaced: false,
+    bounded: null,
+    stopped: false,
+    ...patch,
+  });
+
+  assert.equal(shouldRecover(dev(), info()), true, "device macet tanpa timer -> heal");
+  assert.equal(shouldRecover(dev(), null), true, "belum ada instance -> ensure");
+  assert.equal(shouldRecover(dev({ last_connected_at: null }), null), false, "belum pernah tertaut");
+  assert.equal(shouldRecover(dev({ status: "pending_qr" }), null), false, "menunggu QR");
+  assert.equal(shouldRecover(dev({ status: "logged_out" }), null), false, "sudah logout");
+  assert.equal(shouldRecover(dev(), info({ status: "connected" })), false, "sudah online");
+  assert.equal(shouldRecover(dev(), info({ has_socket: true })), false, "socket masih ada");
+  assert.equal(shouldRecover(dev(), info({ reconnect_pending: true })), false, "backoff sudah jalan");
+  assert.equal(shouldRecover(dev(), info({ replaced: true })), false, "digantikan koneksi lain");
+  assert.equal(shouldRecover(dev(), info({ bounded: { max: 3, count: 1 } })), false, "sesi terbatas");
+  assert.equal(shouldRecover(dev(), info({ registered: false })), false, "belum terdaftar");
+  assert.equal(shouldRecover(dev(), info({ stopped: true })), false, "sengaja dihentikan");
+
+  config.whatsapp.enabled = prev;
+});
+
 test("hapus device: hanya admin, membersihkan chat/pesan", async () => {
   assert.equal((await call("DELETE", `/api/devices/${device.id}`, { token: agentToken })).status, 403);
   assert.equal((await call("DELETE", `/api/devices/${device.id}`, { token: adminToken })).status, 200);
