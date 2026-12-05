@@ -4,6 +4,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/); ve
 
 ## [Belum dirilis]
 
+### Diperbaiki — device tidak pernah `connected` akibat debug `LOG_CONSOLE`
+- **`ReferenceError: update is not defined` di `_onConnection`**: debug `LOG_CONSOLE` (commit `d196734`) mencetak variabel `update` yang tidak ada di scope handler, membuat `_onConnection` melempar **sebelum** menandai status `connected`. Akibatnya device punya socket tetapi `online=false`, sehingga `downloadMedia`/kirim gagal 409. Kini log memakai `clog()` yang aman (variabel benar + `try/catch` serialisasi) dan hanya aktif bila `LOG_CONSOLE=true`/`1`.
+- **`downloadMedia` tanpa socket mengembalikan `null`** alih-alih 409: saat reconnect/media masuk, kegagalan unduh media tidak lagi menggagalkan penyimpanan seluruh pesan — isi teks tetap tersimpan.
+
 ### Ditambah — Debug pesan masuk (A–E)
 - **Instrumentasi pelacakan pesan masuk**: set `WA_DEBUG_INCOMING=true` untuk mencatat satu pesan yang sama (`msg_id`) di setiap tahap: `A:upsert` (Baileys menyerahkan pesan) → `B:worker-emit` (worker memancarkan event) → `C:ws-send` (buffer transport `ws`) → `D:main-recv` (proxy main menerima) → `E:bridge`/`E:handle-start` (handler aplikasi) → `E:stored` atau `E:skip`/`E:dedupe`/`E:handle-error`. Pesan yang muncul di A/D tetapi tidak pernah `E:stored` menandakan kegagalan di hilir (dekripsi, transport, atau DB). Default **mati** (biaya nol). Modul: `src/api/services/incomingDebug.js`.
 - **`E:handle-error` kini menyertakan `msg_id`**: kegagalan pemrosesan event (mis. pool MySQL habis saat burst) dicatat dengan id pesan agar bisa dilacak, tanpa mengubah perilaku (tetap tanpa retry otomatis).

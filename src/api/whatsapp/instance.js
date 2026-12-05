@@ -18,7 +18,21 @@ const incomingDebug = require("../services/incomingDebug");
 
 // Log internal Baileys sangat berisik; tampilkan warn ke atas saja.
 const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || "silent" });
-const consolelog = process.env.LOG_CONSOLE;
+const consolelog =
+  process.env.LOG_CONSOLE === "1" || String(process.env.LOG_CONSOLE || "").toLowerCase() === "true";
+
+// Debug mentah event Baileys. WAJIB try/catch: payload event bisa memuat Buffer/
+// struktur melingkar sehingga JSON.stringify melempar — dan dulu error itu menjalar
+// ke handler `connection.update`, membuat `_onConnection` gagal SEBELUM menandai
+// device "connected" (device tampak punya socket tetapi tidak pernah online).
+function clog(key, label, value) {
+  if (!consolelog) return;
+  try {
+    console.log(`[${key}] ${label}: ${JSON.stringify(value)}`);
+  } catch (err) {
+    console.log(`[${key}] ${label}: <tidak bisa diserialisasi: ${err.message}>`);
+  }
+}
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
@@ -268,7 +282,9 @@ class WhatsAppInstance extends EventEmitter {
 
     sock.ev.on("creds.update", saveCreds);
     sock.ev.on("connection.update", (update) => {
-      console.log(`[${this.key}] connection.update: ${JSON.stringify(update)}`);
+      if (consolelog) {
+        clog(this.key, "connection.update", update);
+      }
       this._onConnection(sock, update).catch((err) =>
         logger.error({ err, key: this.key }, "Error saat memproses connection.update"),
       );
@@ -277,7 +293,7 @@ class WhatsAppInstance extends EventEmitter {
       // Debug A: apakah Baileys benar-benar menyerahkan pesan masuk? `has_body:false`
       // menandakan pesan tiba tetapi gagal didekripsi/isi kosong -> tidak akan tersimpan.
       if (consolelog) {
-        console.log(`[${this.key}] upsert ${type} ${messages.length} pesan masuk (has_body: ${messages.map((m) => !!(m && m.message))})`);
+        clog(this.key, "messages.upsert", { type, count: messages.length, has_body: messages.map((m) => !!(m && m.message)) });
       }
       incomingDebug.traceBatch("A:upsert", messages, {
         type,
@@ -296,26 +312,26 @@ class WhatsAppInstance extends EventEmitter {
     });
     sock.ev.on("messages.update", (updates) => {
       if (consolelog) {
-        console.log(`[${this.key}] messages.update: ${JSON.stringify(updates)}`);
+        clog(this.key, "messages.update", updates);
       }
       this.emit("message.update", updates);
     });
     // Sync kontak dari WhatsApp (yang tersedia ke linked device). Bisa datang saat connect/sync.
     sock.ev.on("messaging-history.set", ({ contacts }) => {
       if (consolelog) {
-        console.log(`[${this.key}] messaging-history.set: ${JSON.stringify(contacts)}`);
+        clog(this.key, "messaging-history.set", contacts);
       }
       this.emit("contacts:set", contacts || []);
     });
     sock.ev.on("contacts.upsert", (contacts) => {
       if (consolelog) {
-        console.log(`[${this.key}] contacts.upsert: ${JSON.stringify(contacts)}`);
+        clog(this.key, "contacts.upsert", contacts);
       }
       this.emit("contacts:upsert", contacts || []);
     });
     sock.ev.on("contacts.update", (updates) => {
       if (consolelog) {
-        console.log(`[${this.key}] contacts.update: ${JSON.stringify(updates)}`);
+        clog(this.key, "contacts.update", updates);
       }
       this.emit("contacts:update", updates || []);
     });
@@ -327,7 +343,7 @@ class WhatsAppInstance extends EventEmitter {
     if (sock !== this.sock) return; // event dari socket lama
 
     if (consolelog) {
-      console.log(`[${this.key}] connection.update: ${JSON.stringify(update)}`);
+      clog(this.key, "connection.update(handler)", { connection, has_lastDisconnect: !!lastDisconnect, has_qr: !!qr });
     }
     if (qr && !this.authState.creds.registered) await this._onQr(sock, qr);
 
@@ -625,7 +641,14 @@ class WhatsAppInstance extends EventEmitter {
 
   // Unduh media dari pesan masuk (gambar, video, stiker, audio, dokumen).
   async downloadMedia(msg) {
-    const sock = this._ensureOnline();
+    // Media masuk diproses di main (handler aplikasi), sedangkan socket Baileys hidup
+    // di worker. Saat reconnect berlangsung (status belum "connected") atau socket sudah
+    // dilepas `_onClose`, panggilan ini bisa tiba ketika belum ada socket -> dulu melempar
+    // 409 dan SELURUH pesan (bukan hanya medianya) ikut gagal tersimpan karena error
+    // menjalar ke handler. Sekarang tanpa socket, kembalikan null: media dilewati,
+    // pesan teksnya tetap tersimpan.
+    if (!this.sock) return null;
+    const sock = this.sock;
     return downloadMediaMessage(msg, "buffer", {}, {
       logger: baileysLogger,
       reuploadRequest: sock.updateMediaMessage.bind(sock),
