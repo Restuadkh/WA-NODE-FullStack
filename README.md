@@ -44,13 +44,28 @@ Pengembangan: `npm run dev` (backend) dan `cd frontend && npm run dev` (Vite di 
 **Server menolak start** bila `JWT_SECRET` kosong/kurang dari 16 karakter, atau `PROTECT_ROUTES=true` tanpa `TOKEN`. Di `NODE_ENV=production`, konfigurasi rawan (mis. CORS `*`, webhook tanpa secret) dicatat sebagai peringatan saat start.
 
 ## Produksi
-Aplikasi ini **harus berjalan sebagai satu proses**: koneksi WhatsApp hidup di memori proses, jadi **jangan** pakai PM2 *cluster mode* atau menjalankan beberapa replika.
+Satu nomor WhatsApp hanya boleh dibuka oleh satu proses. Terdapat dua mode proses, diatur lewat env `WA_ARCH`:
 
-PM2 (mode `fork`, bawaan):
+- **`embedded`** (default) — instance WhatsApp hidup di proses dashboard. **Jangan** pakai PM2 *cluster mode* atau menjalankan beberapa replika pada mode ini.
+- **`separated`** — dashboard (main) tetap **satu** proses PM2, dan setiap device WhatsApp dijalankan di **proses worker sendiri** (1 worker per device). Ini memisahkan beban Baileys/kripto/media dari event loop dashboard. Main otomatis menjalankan worker untuk setiap device dan me-restart-nya bila crash selama device masih terdaftar. Dua pilihan transport worker:
+
+  - **`WA_WORKER_TRANSPORT=ipc`** (default) — worker adalah proses anak main (`child_process.fork`). Tidak perlu didaftarkan ke PM2 satu per satu.
+  - **`WA_WORKER_TRANSPORT=ws`** — worker menjadi **aplikasi PM2 mandiri** (`wa-worker-<instance_key>`, dijalankan main lewat API programatik `pm2`) dan dihubungi lewat WebSocket. Kelola lewat `pm2 list` / `pm2 logs wa-worker-<key>`. PM2 yang me-restart worker; main menyambung ulang otomatis.
+
+  Rincian: **[ROADMAP-WORKER.md](ROADMAP-WORKER.md)**.
+
 ```bash
+# mode terpisah: set WA_ARCH=separated di .env (atau env PM2), lalu
 pm2 start ecosystem.config.js && pm2 save
 ```
+Pada kedua mode, tetap jalankan **satu** proses PM2 untuk dashboard (mode `fork`). Token handshake worker diatur `WA_WORKER_TOKEN` (kosong = diturunkan deterministik dari key + `JWT_SECRET`); port worker WS diatur `WA_WORKER_PORT_BASE` (default 41000) dan hanya didengar di `WA_WORKER_HOST` (default `127.0.0.1`).
+Jika muncul `listen EADDRINUSE` pada port dashboard dari proses worker (gejala aplikasi PM2 worker lama masih menunjuk `src/server.js`), main akan otomatis membuat ulang aplikasi yang salah arah. Untuk membersihkan sisa deploy lama sekali saja: `pm2 delete all && pm2 start ecosystem.config.js`.
+
+Pemulihan otomatis device yang terputus berlapis: reconnect/backoff + healing langsung di dalam instance, **healing event-driven di main** (begitu status `disconnected` terlihat, re-init dijadwalkan setelah ±10 detik — env `WA_HEAL_GRACE_MS`), restart worker oleh supervisor/PM2 (dan `start()` ulang saat koneksi WS tersambung kembali ke worker baru), serta reconciler berkala `WA_RECOVER_INTERVAL_MS` (default 120 detik; `0` = mati) sebagai jaring terakhir. Healing hanya meng-init ulang instance tanpa socket aktif dan tidak mengganggu QR yang sedang diproses maupun sesi yang digantikan koneksi lain.
+
+Monitoring proses: `GET /api/status` (publik) mengembalikan `{ status, arch, workers_total, workers_online }`; `GET /api/workers` (admin, Bearer JWT) mengembalikan detail per worker (PID, status, `online`, `restarts`, `uptime_ms`, `memory_rss`). Bentuk respons sama di mode `embedded` maupun `separated`.
 Windows 24/7 (proses tetap hidup setelah terminal ditutup / reboot): lihat **[DEPLOY-WINDOWS.md](DEPLOY-WINDOWS.md)** — PM2 + Task Scheduler, atau NSSM sebagai Windows Service.
+Linux 24/7 + panduan pengujian lengkap (mode terpisah, worker mandiri PM2, self-heal `EADDRINUSE`): lihat **[DEPLOY-LINUX.md](DEPLOY-LINUX.md)**.
 Nginx (WebSocket wajib diteruskan):
 ```nginx
 location / {

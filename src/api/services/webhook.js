@@ -13,6 +13,11 @@ function getWebhookLogModel() {
 const MAX_LOG_TEXT = 4000;
 const LOG_CACHE_TTL_MS = Math.max(5_000, Number(process.env.WEBHOOK_LOG_CACHE_MS) || 15_000);
 
+// Peringatkan sekali per device bila ada event yang mestinya dikirim webhook
+// tetapi URL-nya kosong (device tanpa webhook_url dan WEBHOOK_URL global kosong).
+// Tanpa ini, webhook yang "senyap" sulit dilacak karena notify() hanya return diam-diam.
+const warnedNoUrl = new Set();
+
 function clip(text, max = MAX_LOG_TEXT) {
   const s = String(text ?? "");
   return s.length > max ? `${s.slice(0, max)}…` : s;
@@ -64,14 +69,24 @@ const sign = (secret, body) => `sha256=${crypto.createHmac("sha256", secret).upd
 function notify(event, device, data) {
   const deviceUrl = String(device?.webhook_url || "").trim();
   const url = deviceUrl || config.webhook.url;
-  if (!url) return;
+  if (!url) {
+    const key = device?.id || device?.name || "unknown";
+    if (!warnedNoUrl.has(key)) {
+      warnedNoUrl.add(key);
+      logger.warn(
+        { event, device_id: device?.id, device_name: device?.name },
+        "Webhook dilewati: device tidak punya webhook_url dan WEBHOOK_URL global kosong",
+      );
+    }
+    return;
+  }
 
   // WEBHOOK_ALLOWED_EVENTS hanya membatasi webhook global (fallback), bukan webhook per device.
   if (!deviceUrl && !config.webhook.events.includes("all") && !config.webhook.events.includes(event)) {
     return;
   }
 
-  const { id, body, headers } = buildRequest(event, device, data, url);
+  const { id, body, headers } = buildRequest(event, device, data);
   logger.debug({ url, event, device_id: device.id, body, headers }, "Mengirim webhook");
 
   deliver(url, body, headers)
@@ -84,7 +99,7 @@ function notify(event, device, data) {
 }
 
 // Susun payload + header sesuai format standar (dipakai notify & sendTest).
-function buildRequest(event, device, data, url) {
+function buildRequest(event, device, data) {
   const secret = device?.webhook_secret || config.webhook.secret;
   const id = crypto.randomUUID();
   const payload = {
@@ -194,7 +209,7 @@ async function sendTest(event, device) {
   const url = deviceUrl || config.webhook.url;
   if (!url) return null;
 
-  const { id, body, headers } = buildRequest(event, device, testData(event, device), url);
+  const { id, body, headers } = buildRequest(event, device, testData(event, device));
   const { entry } = await deliver(url, body, headers);
   await persistLog({ ...entry, device_id: device.id, event, url, request_id: id });
   return { event, url, request_id: id, ...entry };

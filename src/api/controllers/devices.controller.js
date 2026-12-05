@@ -171,10 +171,10 @@ async function getDeviceLinkInfo(req, res) {
       throw httpError("Nomor WhatsApp wajib diisi untuk pairing code", 400);
     }
     // requestPairingCode butuh socket sudah ada. Saat instance baru start, tunggu sebentar.
-    for (let i = 0; i < 20 && instance && !instance.sock && !instance.online; i += 1) {
+    for (let i = 0; i < 20 && instance && !instance.hasSocket && !instance.online; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    if (instance?.sock && !instance.online && !instance.authState?.creds?.registered) {
+    if (instance?.hasSocket && !instance.online && !instance.registered) {
       try {
         pairingCode = await instance.requestPairingCode(phone);
       } catch (err) {

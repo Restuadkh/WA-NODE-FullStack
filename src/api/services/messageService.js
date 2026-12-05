@@ -1,5 +1,5 @@
 const { Op } = require("sequelize");
-const { Chat, Message } = require("../models");
+const { Chat, Message, User } = require("../models");
 const { emitToDevice } = require("./realtime");
 const logger = require("./logger");
 const mediaStore = require("./mediaStore");
@@ -217,6 +217,18 @@ async function storeMessage({
       }
     : {};
 
+  // Pertahanan terakhir: userId bisa berasal dari JWT lama/akun terhapus. FK
+  // `messages.sent_by_user_id -> users.id` akan menolak INSERT dan pesan yang sudah
+  // terkirim ke WhatsApp gagal masuk riwayat. Simpan sebagai anonim (null) bila tidak ada.
+  let safeUserId = userId || null;
+  if (safeUserId) {
+    const sender = await User.findByPk(safeUserId, { attributes: ["id"] }).catch(() => null);
+    if (!sender) {
+      logger.warn({ userId: safeUserId, chat_id: chat.id }, "Pengirim tidak ditemukan, pesan disimpan anonim");
+      safeUserId = null;
+    }
+  }
+
   let message;
   try {
     message = await Message.create({
@@ -230,7 +242,7 @@ async function storeMessage({
       ...mediaPatch,
       ...replyPatch,
       status,
-      sent_by_user_id: userId || null,
+      sent_by_user_id: safeUserId,
       is_auto_reply: !!isAutoReply,
       ...(at ? { createdAt: at } : {}),
     });
@@ -251,7 +263,13 @@ async function storeMessage({
       chat.last_message_at && new Date(chat.last_message_at) > atDate ? chat.last_message_at : atDate,
   };
   if (direction === "incoming") patch.unread_count = (chat.unread_count || 0) + 1;
-  await chat.update(patch);
+  // Metadata chat gagal diperbarui (mis. lock timeout sesaat) TIDAK boleh membuat pesan
+  // yang sudah tersimpan dianggap gagal. Pesan tetap disiarkan ke dashboard.
+  try {
+    await chat.update(patch);
+  } catch (err) {
+    logger.warn({ err, chat_id: chat.id }, "Gagal memperbarui metadata chat setelah pesan tersimpan");
+  }
 
   cache.invalidate(`chats:${device.id}`);
   cache.invalidateMatching((k) => k.startsWith("messages:") && k.includes(chat.id));
@@ -274,8 +292,22 @@ async function storeMessage({
 async function sendAndStore({ device, instance, to, send, preview, attachment, userId, isAutoReply, replyTo, chat: existingChat }) {
   const jid = toJid(to);
 
-  if (isPhoneNumber(to) && !(await instance.isOnWhatsApp(jid))) {
-    throw httpError("Nomor tidak terdaftar di WhatsApp", 422);
+  // Precheck nomor hanya MEMBLOKIR bila WhatsApp memastikan nomor tidak terdaftar.
+  // `isOnWhatsApp` bisa mengembalikan undefined saat lookup USync gagal sementara;
+  // memperlakukannya sebagai "tidak terdaftar" membuat pengiriman ke nomor valid
+  // gagal acak (422) padahal jalur masuk tetap normal. Bila tidak pasti, teruskan:
+  // sendMessage WhatsApp sendiri yang akan memutuskan berhasil/gagal.
+  if (isPhoneNumber(to)) {
+    let exists;
+    try {
+      exists = await instance.isOnWhatsApp(jid);
+    } catch (err) {
+      logger.warn({ err: err.message, device: device.id, jid }, "Cek nomor WhatsApp gagal, pengiriman dilanjutkan");
+      exists = undefined;
+    }
+    if (exists === false) {
+      throw httpError("Nomor tidak terdaftar di WhatsApp", 422);
+    }
   }
 
   const result = await send(instance, jid);
@@ -304,29 +336,45 @@ async function sendAndStore({ device, instance, to, send, preview, attachment, u
     }
   }
 
-  try {
-    const chat = existingChat || (await findOrCreateChat(device, jid));
-    const { message } = await storeMessage({
-      device,
-      chat,
-      direction: "outgoing",
-      type: preview.type,
-      body: preview.body,
-      media,
-      waMessageId: result?.key?.id,
-      status: "sent",
-      userId,
-      isAutoReply,
-      replyTo,
-    });
-    return { result, chat, message, storageFailed: false };
-  } catch (err) {
-    logger.error(
-      { err, device: device.id, jid, wa_message_id: result?.key?.id },
-      "Pesan terkirim ke WhatsApp tetapi gagal disimpan ke riwayat",
-    );
-    return { result, chat: null, message: null, storageFailed: true };
+  // Penyimpanan bisa gagal sesaat (lock timeout MySQL, koneksi DB putus singkat).
+  // Pesan SUDAH terkirim ke WhatsApp; coba lagi beberapa kali sebelum menyerah agar
+  // pesan tidak hilang dari riwayat hanya karena gangguan sesaat.
+  const attempts = Math.max(1, Number(process.env.WA_STORE_RETRIES) || 3);
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const chat = existingChat || (await findOrCreateChat(device, jid));
+      const { message } = await storeMessage({
+        device,
+        chat,
+        direction: "outgoing",
+        type: preview.type,
+        body: preview.body,
+        media,
+        waMessageId: result?.key?.id,
+        status: "sent",
+        userId,
+        isAutoReply,
+        replyTo,
+      });
+      return { result, chat, message, storageFailed: false };
+    } catch (err) {
+      lastError = err;
+      if (attempt < attempts) {
+        logger.warn(
+          { err, device: device.id, jid, wa_message_id: result?.key?.id, attempt },
+          "Gagal menyimpan pesan keluar, mencoba lagi",
+        );
+        await new Promise((r) => setTimeout(r, 200 * attempt));
+      }
+    }
   }
+
+  logger.error(
+    { err: lastError, device: device.id, jid, wa_message_id: result?.key?.id },
+    "Pesan terkirim ke WhatsApp tetapi gagal disimpan ke riwayat",
+  );
+  return { result, chat: null, message: null, storageFailed: true };
 }
 
 module.exports = { parseContent, parseMedia, waTimestamp, findOrCreateChat, storeMessage, sendAndStore, PREVIEW };

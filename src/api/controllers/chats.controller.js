@@ -252,12 +252,14 @@ async function sendMessage(req, res) {
       if (!digits || digits.length < 8) throw httpError(`Nomor kontak tidak valid: ${name || "(tanpa nama)"}`, 400);
 
       // Periksa apakah nomor terdaftar di WhatsApp sebelum membuat vCard.
+      // `instance.isOnWhatsApp` netral terhadap mode (embedded/terpisah) dan tri-state:
+      // hanya `false` (dipastikan tidak terdaftar) yang memblokir; `undefined`
+      // (lookup gagal sementara) tidak boleh menolak nomor yang valid.
       try {
-        const sock = typeof instance._ensureOnline === "function" ? instance._ensureOnline() : instance.sock || instance;
-        const [result] = (await sock.onWhatsApp(digits)) || [];
-        if (!result?.exists) throw httpError(`Nomor ${digits} tidak terdaftar di WhatsApp`, 400);
+        const exists = await instance.isOnWhatsApp(digits);
+        if (exists === false) throw httpError(`Nomor ${digits} tidak terdaftar di WhatsApp`, 400);
       } catch (err) {
-        if (err?.status) throw err;
+        if (err?.status || err?.statusCode) throw err;
         throw httpError(`Gagal memeriksa nomor ${digits} di WhatsApp`, 502);
       }
 
@@ -290,6 +292,10 @@ async function sendMessage(req, res) {
     const { message, storageFailed } = await sendAndStore({
       device: chat.Device,
       instance,
+      // Pakai chat yang sedang dibuka. Tanpa ini findOrCreateChat(jid) bisa memilih
+      // baris chat lain (LID vs nomor), sehingga pesan tersimpan di chat yang tidak
+      // sedang dilihat agent dan tidak muncul di inbox.
+      chat,
       to: chat.wa_jid,
       send: (inst, jid) => inst.sendContact(jid, { displayName, vcards: entries.map((e) => e.vcard) }, { quoted }),
       preview: { type: "other", body: previewBody },
@@ -317,6 +323,7 @@ async function sendMessage(req, res) {
     const { message, storageFailed } = await sendAndStore({
       device: chat.Device,
       instance,
+      chat,
       to: chat.wa_jid,
       send: (inst, jid) => inst.sendMedia(jid, file, type, caption, { ptt, quoted }),
       preview: { type, body: caption ? `${label} ${caption}` : label },
@@ -341,6 +348,7 @@ async function sendMessage(req, res) {
   const { message, storageFailed } = await sendAndStore({
     device: chat.Device,
     instance,
+    chat,
     to: chat.wa_jid,
     send: (inst, jid) => inst.sendText(jid, text, { quoted }),
     preview: { type: "text", body: text },
@@ -388,7 +396,7 @@ async function markRead(req, res) {
         fromMe: false,
         messageTimestamp: Math.floor(new Date(m.createdAt).getTime() / 1000),
       }));
-      if (keys.length) await instance.sock?.readMessages?.(keys);
+      if (keys.length) await instance.readMessages(keys);
       if (unread.length) {
         await Message.update(
           { status: "read" },
@@ -400,7 +408,9 @@ async function markRead(req, res) {
     // Gagal sinkron ke WhatsApp tidak boleh menggagalkan penandaan di dashboard.
   }
 
-  res.json({ error: false, data: chat });
+  // Kembalikan nilai terbaru: `chat` di memori masih memegang unread_count lama
+  // sebelum update, sehingga respons bisa menyesatkan klien.
+  res.json({ error: false, data: { ...chat.toJSON(), unread_count: 0 } });
 }
 
 module.exports = { listChats, listMessages, sendMessage, markRead, detectMediaType };

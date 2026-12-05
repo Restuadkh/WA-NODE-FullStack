@@ -46,7 +46,7 @@ Status: ⬜ belum mulai · 🟨 sedang/berjalan · ✅ selesai
 
 ## 🚀 Jangka panjang (3–6+ bulan) — skalabilitas & fitur gateway
 
-- ⬜ **Arsitektur multi-proses/worker** — saat ini instance Baileys hidup di memori sehingga **wajib satu proses** (PM2 fork mode). Untuk banyak device, pisahkan proses gateway per kelompok device dari proses API (komunikasi via DB/antrean). Ini prasyarat semua item skala di bawah.
+- 🟨 **Arsitektur multi-proses/worker** — memisahkan **1 control/main** + **N worker (1 per device)**. Rencana & acuan eksekusi rinci: **[ROADMAP-WORKER.md](ROADMAP-WORKER.md)**. Mode `embedded` tetap default; mode `separated` lewat `WA_ARCH=separated`. Ini prasyarat semua item skala di bawah.
 - ⬜ **Statistik dashboard**: volume pesan harian, chat belum dibalas, waktu respon pertama, health per device.
 - ⬜ **Broadcast yang aman** (opsional): personalisasi template + throttle per menit + jeda antar device — fitur ini dihapus di v3.0.0; hidupkan kembali hanya dengan mekanisme anti-ban yang benar.
 - ⬜ **Auto-reply / chatbot** (opsional): aturan balas otomatis, atau biarkan aplikasi eksternal membalas via REST API + webhook (pola yang sudah didukung sekarang).

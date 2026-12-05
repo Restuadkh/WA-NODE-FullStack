@@ -122,6 +122,7 @@ WEBHOOK_URL=https://aplikasi-anda.com/webhook/whatsapp
 WEBHOOK_SECRET=secret-global
 WEBHOOK_ALLOWED_EVENTS=all
 WEBHOOK_TIMEOUT_MS=5000
+WEBHOOK_FORWARD_HISTORY=true
 ```
 
 Urutan yang dipakai:
@@ -131,6 +132,8 @@ Urutan yang dipakai:
 | URL | `device.webhook_url` → `WEBHOOK_URL` |
 | Secret | `device.webhook_secret` → `WEBHOOK_SECRET` |
 | Filter event | Hanya untuk webhook global (`WEBHOOK_ALLOWED_EVENTS`) |
+
+> `WEBHOOK_FORWARD_HISTORY` (default `true`) menentukan apakah pesan yang datang saat device sempat offline — yang di Baileys bertipe `append` dan disini ditandai `data.is_history=true` — juga diteruskan ke webhook. Nilai `false` mengembalikan perilaku lama (hanya disimpan ke Inbox tanpa webhook).
 
 ---
 
@@ -191,6 +194,7 @@ Dikirim untuk setiap pesan WhatsApp yang masuk/disinkronkan (termasuk pesan dari
     "phone_number": "628123456789",
     "lid": null,
     "from_me": false,
+    "is_history": false,
     "push_name": "Budi",
     "type": "image",
     "body": "[Gambar] Bukti transfer",
@@ -210,6 +214,7 @@ Dikirim untuk setiap pesan WhatsApp yang masuk/disinkronkan (termasuk pesan dari
 | `phone_number` | string/null | Nomor WhatsApp (digit, mis. `628123456789`) bila diketahui — `null` bila hanya tersedia `@lid` |
 | `lid` | string/null | JID `@lid` terkait (mis. `123456789012345@lid`), `null` bila tidak ada |
 | `from_me` | boolean | `true` = dikirim dari nomor Anda (termasuk dari ponsel) |
+| `is_history` | boolean | `true` = pesan yang masuk saat device sempat offline (dikirim Baileys bertipe `append`). Tetap diteruskan ke webhook secara default — lihat `WEBHOOK_FORWARD_HISTORY` |
 | `push_name` | string/null | Nama tampilan pengirim dari WhatsApp |
 | `type` | string | `text`, `image`, `video`, `audio`, `sticker`, `document`, `other` |
 | `body` | string | Teks pesan, atau label media + caption (mis. `[Gambar] Bukti transfer`) |
@@ -240,6 +245,7 @@ Dikirim untuk setiap pesan WhatsApp yang masuk/disinkronkan (termasuk pesan dari
 - Pesan dari `status@broadcast`, `@broadcast`, dan `@newsletter`.
 - Pesan keluar yang dikirim lewat **dashboard** atau **API** `/api/message/*` (tidak di-echo).
 - Event duplikat dari WhatsApp (sudah pernah diproses) tidak dikirim ulang.
+- Pesan offline/history (`data.is_history=true`) **hanya** dilewati bila `WEBHOOK_FORWARD_HISTORY=false`. Secara default pesan ini tetap dikirim.
 
 ---
 
@@ -599,7 +605,8 @@ Salin URL HTTPS hasil tunnel ke kolom Webhook URL.
 
 | Gejala | Kemungkinan penyebab | Solusi |
 |---|---|---|
-| Tidak ada request sama sekali | `webhook_url` kosong dan `WEBHOOK_URL` global kosong | Isi Webhook URL device lewat Edit |
+| Tidak ada request sama sekali | `webhook_url` kosong dan `WEBHOOK_URL` global kosong | Isi Webhook URL device lewat Edit. Server juga menulis **satu** peringatan `Webhook dilewati: device tidak punya webhook_url ...` per device di log |
+| Pesan muncul di Inbox tapi webhook kosong | Pesan offline/history dulu dilewati, atau `WEBHOOK_FORWARD_HISTORY=false` | Pastikan `WEBHOOK_FORWARD_HISTORY` tidak di-`false`; pesan `is_history=true` kini diteruskan secara default |
 | Tidak ada request | Device belum `connected` | Tautkan device lewat QR |
 | Tidak ada request | URL mengarah ke `localhost` dari mesin yang salah | Pakai IP LAN / tunnel |
 | Request masuk tapi `401` | Signature tidak cocok | Hitung dari **raw body**, pastikan secret sama persis |

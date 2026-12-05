@@ -14,9 +14,25 @@ const logger = require("../services/logger");
 const { prepareOutgoingImage } = require("../services/outgoingImage");
 const { loadAuthState, removeAuthState } = require("./authStore");
 const { phoneFromJid } = require("./jid");
+const incomingDebug = require("../services/incomingDebug");
 
 // Log internal Baileys sangat berisik; tampilkan warn ke atas saja.
 const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || "silent" });
+const consolelog =
+  process.env.LOG_CONSOLE === "1" || String(process.env.LOG_CONSOLE || "").toLowerCase() === "true";
+
+// Debug mentah event Baileys. WAJIB try/catch: payload event bisa memuat Buffer/
+// struktur melingkar sehingga JSON.stringify melempar — dan dulu error itu menjalar
+// ke handler `connection.update`, membuat `_onConnection` gagal SEBELUM menandai
+// device "connected" (device tampak punya socket tetapi tidak pernah online).
+function clog(key, label, value) {
+  if (!consolelog) return;
+  try {
+    console.log(`[${key}] ${label}: ${JSON.stringify(value)}`);
+  } catch (err) {
+    console.log(`[${key}] ${label}: <tidak bisa diserialisasi: ${err.message}>`);
+  }
+}
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
@@ -25,8 +41,11 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 const HEAL_DELAY_MS = 1000;
 
 // Opsi kirim Baileys (arg ke-3 sendMessage). Hanya relevan bila membalas pesan (quote).
-function buildSendOpts(opts = {}) {
-  return opts.quoted ? { quoted: opts.quoted } : {};
+// Toleran `null`: transport jaringan (ws) mengirim lewat JSON, sehingga argumen `undefined`
+// (mis. sendText tanpa opts) tiba sebagai `null` di worker. Default parameter saja tidak cukup
+// karena hanya berlaku untuk `undefined`.
+function buildSendOpts(opts) {
+  return opts && opts.quoted ? { quoted: opts.quoted } : {};
 }
 
 // Versi WhatsApp diambil sekali lalu dipakai bersama SEMUA instance. Sebelumnya setiap sesi
@@ -121,6 +140,22 @@ class WhatsAppInstance extends EventEmitter {
     return this.status === "connected" && !!this.sock;
   }
 
+  // Dipakai controller agar tidak perlu mengintip `sock`/`authState` langsung —
+  // penting di mode terpisah (worker), di mana keduanya hidup di proses lain.
+  get hasSocket() {
+    return !!this.sock;
+  }
+
+  get registered() {
+    return !!this.authState?.creds?.registered;
+  }
+
+  // Kirim snapshot ringkas state (status/qr/pairing/info) agar proxy di main bisa
+  // menyegarkan atributnya tanpa memanggil info() secara sinkron.
+  _emitState() {
+    this.emit("state", this.info());
+  }
+
   // ---------------------------------------------------------------- lifecycle
 
   /**
@@ -150,10 +185,11 @@ class WhatsAppInstance extends EventEmitter {
     if (this.starting) return this.starting;
     if (this.sock) return Promise.resolve(this);
 
-    // Watchdog dipasang di sini (bukan hanya di _scheduleReconnect): instance yang
-    // berjalan tetapi tidak pernah masuk jalur reconnect tetap punya jaring pengaman
-    // lambat bila nanti nyangkut di "disconnected".
-    this._ensureWatchdog();
+    // Watchdog dipasang sejak start() (bukan hanya di _scheduleReconnect): instance
+    // yang berjalan tetapi tidak pernah masuk jalur reconnect tetap punya jaring
+    // pengaman lambat bila nanti nyangkut "disconnected". Sesi start TERBATAS tetap
+    // dikecualikan agar batas percobaan + cooldown benar-benar dihormati.
+    if (!this.bounded) this._ensureWatchdog();
 
     const generation = ++this.generation;
     this.starting = this._connect(generation)
@@ -164,6 +200,11 @@ class WhatsAppInstance extends EventEmitter {
         this._setStatus("disconnected");
         // Kegagalan saat membuka socket (bukan logout) tetap dijadwalkan ulang.
         this._scheduleReconnect(undefined, generation);
+        // Status mungkin SUDAH "disconnected" (nilai awal instance/DB), sehingga
+        // _setStatus di atas tidak memancarkan event apa pun. Kirim snapshot state
+        // secara eksplisit agar main tahu ada yang perlu di-heal — tanpa memicu
+        // webhook `connection` berulang seperti bila event status dipancarkan ulang.
+        this._emitState();
       })
       .finally(() => {
         if (generation === this.generation) this.starting = null;
@@ -180,7 +221,8 @@ class WhatsAppInstance extends EventEmitter {
     this.bounded = null;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
-    this._clearHealTimer();
+    clearTimeout(this.healTimer);
+    this.healTimer = null;
     clearInterval(this.watchdog);
     this.watchdog = null;
     this._closeSocket();
@@ -194,7 +236,8 @@ class WhatsAppInstance extends EventEmitter {
     this.bounded = null;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
-    this._clearHealTimer();
+    clearTimeout(this.healTimer);
+    this.healTimer = null;
     clearInterval(this.watchdog);
     this.watchdog = null;
     const sock = this.sock;
@@ -213,6 +256,8 @@ class WhatsAppInstance extends EventEmitter {
   async _connect(generation) {
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+    clearTimeout(this.healTimer);
+    this.healTimer = null;
 
     const { state, saveCreds } = await loadAuthState(this.key);
     this.authState = state;
@@ -243,11 +288,24 @@ class WhatsAppInstance extends EventEmitter {
 
     sock.ev.on("creds.update", saveCreds);
     sock.ev.on("connection.update", (update) => {
+      if (consolelog) {
+        clog(this.key, "connection.update", update);
+      }
       this._onConnection(sock, update).catch((err) =>
         logger.error({ err, key: this.key }, "Error saat memproses connection.update"),
       );
     });
     sock.ev.on("messages.upsert", ({ type, messages }) => {
+      // Debug A: apakah Baileys benar-benar menyerahkan pesan masuk? `has_body:false`
+      // menandakan pesan tiba tetapi gagal didekripsi/isi kosong -> tidak akan tersimpan.
+      if (consolelog) {
+        clog(this.key, "messages.upsert", { type, count: messages.length, has_body: messages.map((m) => !!(m && m.message)) });
+      }
+      incomingDebug.traceBatch("A:upsert", messages, {
+        type,
+        key: this.key,
+        has_body: (Array.isArray(messages) ? messages : []).map((m) => !!(m && m.message)),
+      });
       if (type === "notify") {
         // _markRead hanya bila keduanya aktif: flag auto-ack DAN receipt tidak disenyapkan.
         if (config.whatsapp.markMessagesRead && config.whatsapp.sendReadReceipts) this._markRead(messages);
@@ -258,11 +316,31 @@ class WhatsAppInstance extends EventEmitter {
         this.emit("message:history", messages);
       }
     });
-    sock.ev.on("messages.update", (updates) => this.emit("message.update", updates));
+    sock.ev.on("messages.update", (updates) => {
+      if (consolelog) {
+        clog(this.key, "messages.update", updates);
+      }
+      this.emit("message.update", updates);
+    });
     // Sync kontak dari WhatsApp (yang tersedia ke linked device). Bisa datang saat connect/sync.
-    sock.ev.on("messaging-history.set", ({ contacts }) => this.emit("contacts:set", contacts || []));
-    sock.ev.on("contacts.upsert", (contacts) => this.emit("contacts:upsert", contacts || []));
-    sock.ev.on("contacts.update", (updates) => this.emit("contacts:update", updates || []));
+    sock.ev.on("messaging-history.set", ({ contacts }) => {
+      if (consolelog) {
+        clog(this.key, "messaging-history.set", contacts);
+      }
+      this.emit("contacts:set", contacts || []);
+    });
+    sock.ev.on("contacts.upsert", (contacts) => {
+      if (consolelog) {
+        clog(this.key, "contacts.upsert", contacts);
+      }
+      this.emit("contacts:upsert", contacts || []);
+    });
+    sock.ev.on("contacts.update", (updates) => {
+      if (consolelog) {
+        clog(this.key, "contacts.update", updates);
+      }
+      this.emit("contacts:update", updates || []);
+    });
 
     if (!state.creds.registered) this._setStatus("pending_qr");
   }
@@ -270,6 +348,9 @@ class WhatsAppInstance extends EventEmitter {
   async _onConnection(sock, { connection, lastDisconnect, qr }) {
     if (sock !== this.sock) return; // event dari socket lama
 
+    if (consolelog) {
+      clog(this.key, "connection.update(handler)", { connection, has_lastDisconnect: !!lastDisconnect, has_qr: !!qr });
+    }
     if (qr && !this.authState.creds.registered) await this._onQr(sock, qr);
 
     if (connection === "open") {
@@ -291,6 +372,8 @@ class WhatsAppInstance extends EventEmitter {
     // sebelum user sempat memasukkannya di WhatsApp.
     if (this.device?.link_mode !== "code") this.pairingCode = null;
     this._setStatus("pending_qr");
+    // QR bisa berganti tanpa perubahan status → pastikan snapshot tetap dikirim.
+    this._emitState();
   }
 
   async requestPairingCode(phoneNumber) {
@@ -306,6 +389,7 @@ class WhatsAppInstance extends EventEmitter {
     this.pairingCode = code;
     this.qr = null;
     this._setStatus("pending_qr");
+    this._emitState();
     return code;
   }
 
@@ -447,7 +531,8 @@ class WhatsAppInstance extends EventEmitter {
     this.reconnectAttempts = 0;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
-    this._clearHealTimer();
+    clearTimeout(this.healTimer);
+    this.healTimer = null;
     clearInterval(this.watchdog);
     this.watchdog = null;
     if (this.sock) {
@@ -495,43 +580,56 @@ class WhatsAppInstance extends EventEmitter {
     }
   }
 
-  /**
-   * Healing langsung: transisi ke "disconnected" yang TIDAK diikuti timer reconnect
-   * (mis. exception di jalur luar _onClose) akan dipulihkan oleh timer 1 detik ini.
-   * Guard di dalam timer memastikan healing tidak menyalakan ulang sesi yang sengaja
-   * dihentikan, sedang backoff, menunggu QR, digantikan, atau kena cooldown.
-   */
-  _scheduleHeal() {
-    if (this.healTimer) return;
-    this.healTimer = setTimeout(() => {
-      this.healTimer = null;
-      if (this.stopped || this.sock || this.reconnectTimer || this.starting) return;
-      if (this.status !== "disconnected") return;
-      if (this.replaced || this.bounded) return;
-      if (Date.now() < this.boundedCooldownUntil) return;
-      if (!this.authState?.creds?.registered) return;
-      logger.warn({ key: this.key }, "Healing langsung: device disconnected tanpa upaya reconnect, memulai ulang");
-      this._scheduleReconnect(0);
-    }, HEAL_DELAY_MS);
-    this.healTimer.unref?.();
+  _setStatus(status) {
+    if (this.status === status) return;
+    const previous = this.status;
+    this.status = status;
+    // Healing langsung: setiap transisi ke "disconnected" harus punya upaya
+    // reconnect di proses ini, bukan menunggu watchdog (menit) atau reconciler
+    // main. Dijadwalkan sebagai timer singkat agar _onClose sempat menandai
+    // kondisi terminal (replaced/bounded) dan memasang timer backoff normal.
+    // Dipanggil SEBELUM emit state supaya snapshot `reconnect_pending` yang
+    // dikirim ke main sudah mencerminkan healing yang baru dijadwalkan.
+    if (status === "disconnected" && previous !== "disconnected") {
+      this._healDisconnected(HEAL_DELAY_MS);
+    }
+    this.emit("status", { status, phone: this.phone });
+    this._emitState();
   }
 
-  _clearHealTimer() {
-    if (!this.healTimer) return;
+  /**
+   * Pastikan device yang berstatus "disconnected" segera di-heal di dalam worker.
+   *
+   * Semua jalur normal (socket close, gagal connect) sudah memasang `reconnectTimer`;
+   * metode ini menutup jalur yang kehilangan timer/terlewat (mis. status diset ulang
+   * setelah restore, exception di luar jalur reconnect, atau timer yang terhapus).
+   * Tidak menyentuh kondisi yang memang butuh aksi pengguna:
+   *   - stopped / logout,
+   *   - sesi digantikan koneksi lain (replaced) -> memicu rebutan 440,
+   *   - sesi start terbatas (bounded) atau masih cooldown,
+   *   - belum pernah ter-scan QR (belum registered).
+   * Bila batas percobaan cepat sudah habis, `_scheduleReconnect` tetap menyerahkan
+   * ritme lambat ke watchdog, jadi tidak ada loop restart agresif.
+   */
+  _healDisconnected(delayMs = 0) {
     clearTimeout(this.healTimer);
     this.healTimer = null;
-  }
+    if (this.stopped || this.starting || this.sock || this.reconnectTimer) return;
+    if (this.status !== "disconnected") return;
+    if (this.replaced || this.bounded) return;
+    if (Date.now() < this.boundedCooldownUntil) return;
+    if (!this.authState?.creds?.registered) return;
 
-  _setStatus(status) {
-    if (this.status === status) {
-      // Status tidak berubah tetapi kita tetap ingin jaring healing untuk "disconnected"
-      // (mis. exception berulang di jalur luar _onClose yang tidak memasang timer).
-      if (status === "disconnected") this._scheduleHeal();
-      return;
-    }
-    this.status = status;
-    this.emit("status", { status, phone: this.phone });
-    if (status === "disconnected") this._scheduleHeal();
+    const generation = this.generation;
+    this.healTimer = setTimeout(() => {
+      this.healTimer = null;
+      if (this.stopped || generation !== this.generation) return;
+      if (this.starting || this.sock || this.reconnectTimer) return;
+      if (this.status !== "disconnected" || this.replaced || this.bounded) return;
+      logger.info({ key: this.key }, "Healing langsung: device disconnected tanpa timer reconnect");
+      this._scheduleReconnect(0, generation);
+    }, Math.max(0, delayMs));
+    this.healTimer.unref?.();
   }
 
   _markRead(messages) {
@@ -539,11 +637,24 @@ class WhatsAppInstance extends EventEmitter {
     if (keys.length) this.sock?.readMessages(keys).catch(() => {});
   }
 
+  // Tandai pesan dibaca di WhatsApp (dipakai dashboard). Dipusatkan di sini agar
+  // mode terpisah bisa meneruskan lewat RPC tanpa mengakses `sock` langsung.
+  readMessages(keys) {
+    return this._ensureOnline().readMessages(keys);
+  }
+
   // ---------------------------------------------------------------- media
 
   // Unduh media dari pesan masuk (gambar, video, stiker, audio, dokumen).
   async downloadMedia(msg) {
-    const sock = this._ensureOnline();
+    // Media masuk diproses di main (handler aplikasi), sedangkan socket Baileys hidup
+    // di worker. Saat reconnect berlangsung (status belum "connected") atau socket sudah
+    // dilepas `_onClose`, panggilan ini bisa tiba ketika belum ada socket -> dulu melempar
+    // 409 dan SELURUH pesan (bukan hanya medianya) ikut gagal tersimpan karena error
+    // menjalar ke handler. Sekarang tanpa socket, kembalikan null: media dilewati,
+    // pesan teksnya tetap tersimpan.
+    if (!this.sock) return null;
+    const sock = this.sock;
     return downloadMediaMessage(msg, "buffer", {}, {
       logger: baileysLogger,
       reuploadRequest: sock.updateMediaMessage.bind(sock),
@@ -557,9 +668,21 @@ class WhatsAppInstance extends EventEmitter {
     return this.sock;
   }
 
+  // Cek nomor terdaftar. Mengembalikan TRI-STATE:
+  //   true      -> dipastikan terdaftar
+  //   false     -> dipastikan tidak terdaftar (query sukses, daftar kosong)
+  //   undefined -> tidak dapat dipastikan (query USync gagal / respons tak terduga)
+  //
+  // Baileys mengembalikan `undefined` bila respons USync bukan bertipe `result`
+  // (mis. gangguan sementara). Dulu nilai itu diperlakukan sebagai `false` sehingga
+  // nomor yang VALID ditolak "tidak terdaftar" secara acak. Pemanggil harus membedakan
+  // `false` (blokir) dari `undefined` (jangan blokir, biarkan pengiriman yang memutuskan).
   async isOnWhatsApp(jid) {
-    const [result] = (await this._ensureOnline().onWhatsApp(jid)) || [];
-    return !!result?.exists;
+    const results = await this._ensureOnline().onWhatsApp(jid);
+    if (!Array.isArray(results)) return undefined;
+    const [result] = results;
+    if (!result) return false; // hasil valid tetapi daftar kosong = tidak terdaftar
+    return !!result.exists;
   }
 
   /**
@@ -596,6 +719,7 @@ class WhatsAppInstance extends EventEmitter {
    * Opsi: { ptt (audio voice note), seconds, width, height, gifPlayback }
    */
   async sendMedia(jid, file, type, caption = "", opts = {}) {
+    opts = opts || {}; // ws/JSON mengubah `undefined` menjadi `null` (lihat buildSendOpts)
     // Validasi dini: buffer kosong atau type tidak dikenal jangan sampai sampai ke Baileys
     // (error aneh dari Baileys bisa mematikan proses). Lebih baik 400 ke pemanggil.
     const KNOWN = ["image", "video", "audio", "sticker", "document"];
@@ -666,14 +790,21 @@ class WhatsAppInstance extends EventEmitter {
       key: this.key,
       status: this.status,
       phone: this.phone,
+      // QR (data URL) HARUS ikut: di mode terpisah, proxy di main mengisi `client.qr`
+      // dari snapshot `state` ini. Tanpa ini, QR tidak pernah tampil di dashboard.
+      qr: this.qr,
       has_qr: !!this.qr,
-      pairing_code: this.pairingCode,
-      // Status internal untuk reconciler healing (dipakai recovery.js).
       has_socket: !!this.sock,
+      // Ada upaya koneksi yang sedang berjalan/terjadwal di dalam proses ini.
+      // Dipakai main agar TIDAK memaksa start ulang saat worker masih healing sendiri
+      // (backoff/heal langsung/watchdog), sehingga recovery event-driven tidak
+      // memotong backoff dan tidak membanjiri jaringan.
+      reconnect_pending: !!(this.reconnectTimer || this.healTimer || this.starting),
+      // Sesi digantikan koneksi WhatsApp lain: healing otomatis harus berhenti
+      // (anti ping-pong 440) sampai pengguna menekan Tautkan/redial.
+      replaced: !!this.replaced,
       registered: !!this.authState?.creds?.registered,
-      reconnect_pending: !!this.reconnectTimer || !!this.starting,
-      replaced: this.replaced,
-      stopped: this.stopped,
+      pairing_code: this.pairingCode,
       // Sesi start terbatas aktif: { attempts_used, attempts_max } — null bila tidak ada.
       bounded: this.bounded ? { attempts_used: this.bounded.count, attempts_max: this.bounded.max } : null,
       // Bila sesi terbatas baru gagal: berapa lama lagi endpoint QR boleh mulai sesi baru.
@@ -682,4 +813,4 @@ class WhatsAppInstance extends EventEmitter {
   }
 }
 
-module.exports = { WhatsAppInstance };
+module.exports = { WhatsAppInstance, buildSendOpts };

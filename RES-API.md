@@ -7,6 +7,27 @@ Dokumen ini menjelaskan API yang tersedia pada **v3.0.0** (versi ramping). Untuk
 
 ---
 
+## 0. Arsitektur — mode `embedded` vs `separated`
+
+Sejak v3.x gateway bisa dijalankan dalam dua mode (env `WA_ARCH`):
+
+- `embedded` (default) — Baileys hidup di proses yang sama dengan dashboard (perilaku lama).
+- `separated` — dashboard (control/main) berjalan sebagai satu proses PM2, sedangkan **tiap device WhatsApp dijalankan di proses worker sendiri** (1 nomor = 1 proses, lewat `child_process.fork`).
+
+> **Penting untuk integrasi:** semua endpoint HTTP di dokumen ini selalu dilayani oleh proses **main (dashboard)**, apa pun mode-nya. Klien **tidak pernah** menghubungi worker secara langsung.
+
+```
+Aplikasi lain ──HTTP──> MAIN (dashboard, PORT) ──IPC/WS (localhost)──> WORKER (1 per device)
+```
+
+Di mode `separated`, main memproksi pemanggilan Baileys ke worker secara transparan, sehingga:
+
+- Base URL, port, header, dan bentuk respons **identik** di kedua mode — aplikasi klien tidak perlu berubah.
+- Webhook per-device tetap dikirim dari proses **main**.
+- Worker hanya membuka transport internal di `127.0.0.1` (`WA_WORKER_PORT`) dan **tidak punya HTTP publik**. Jangan mengarahkan request ke port worker.
+
+---
+
 ## 1. Autentikasi
 
 ### 1.1 Login dashboard (JWT)
@@ -205,6 +226,33 @@ Aturan:
 - admin terakhir tidak bisa diturunkan menjadi agent atau dihapus.
 - tidak bisa menghapus akun sendiri.
 
+### 3.4 Monitoring worker (admin)
+
+| Method | Path | Akses | Fungsi |
+|---|---|---|---|
+| GET | `/api/workers` | admin | Snapshot proses per worker WhatsApp |
+
+Respons (bentuk sama di mode `embedded` & `separated`):
+
+```json
+{
+  "arch": "separated",
+  "enabled": true,
+  "pid": 1234,
+  "uptime_ms": 52000,
+  "memory_rss": 98765432,
+  "workers_total": 2,
+  "workers_online": 2,
+  "workers": [
+    { "device_id": 1, "name": "Utama", "status": "connected", "online": true,
+      "has_qr": false, "registered": true, "pid": 1240, "connected": true,
+      "restarts": 0, "uptime_ms": 51000, "stopping": false }
+  ]
+}
+```
+
+Field `pid` pada tiap worker hanya berbeda dari `pid` induk di mode `separated` (worker = proses `child_process.fork` terpisah).
+
 ---
 
 ## 4. Status & error
@@ -260,7 +308,19 @@ Bila secret diisi, header `X-Signature: sha256=<hex>` berisi HMAC-SHA256 dari bo
 
 ## 7. Endpoint publik (tanpa login)
 
-### 7.1 Formulir kontak
+### 7.1 Health check
+
+| Method | Path | Akses | Fungsi |
+|---|---|---|---|
+| GET | `/api/status` | publik | Health probe + ringkasan mode & jumlah worker |
+
+```json
+{ "status": "ok", "arch": "embedded", "workers_total": 0, "workers_online": 0 }
+```
+
+Hanya jumlah worker yang dibocorkan (tanpa nama/PID device). Detail lengkap per worker ada di `/api/workers` (butuh admin).
+
+### 7.2 Formulir kontak
 
 | Method | Path | Akses | Fungsi |
 |---|---|---|---|

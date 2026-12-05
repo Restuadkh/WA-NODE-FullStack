@@ -1,4 +1,6 @@
-require("dotenv").config({ quiet: true });
+// `DOTENV_CONFIG_PATH` dihormati agar tes dapat menunjuk file env yang tidak ada
+// (isolasi dari `.env` repo). Produksi tidak menyetelnya -> tetap memakai `.env`.
+require("dotenv").config({ path: process.env.DOTENV_CONFIG_PATH || undefined, quiet: true });
 const path = require("path");
 
 const bool = (value, fallback = false) =>
@@ -42,6 +44,27 @@ module.exports = {
   whatsapp: {
     // false = jalankan API/dashboard tanpa membuka koneksi WhatsApp (development / test)
     enabled: bool(process.env.WHATSAPP_ENABLED, true),
+    // Arsitektur proses:
+    //   "embedded"  = instance Baileys di proses yang sama dengan dashboard (perilaku lama).
+    //   "separated" = main (dashboard) mem-fork 1 proses worker per device. Lihat ROADMAP-WORKER.md.
+    arch: String(process.env.WA_ARCH || "embedded").toLowerCase() === "separated" ? "separated" : "embedded",
+    // Transport worker <-> main:
+    //   "ipc" (default) = child_process.fork + advanced serialization (worker anak main).
+    //   "ws"            = worker jadi aplikasi PM2 mandiri, dihubungi main via WebSocket.
+    workerTransport: String(process.env.WA_WORKER_TRANSPORT || "ipc").toLowerCase() === "ws" ? "ws" : "ipc",
+    // Override path entry worker (dipakai tes). Kosong = src/worker/whatsappWorker.js.
+    workerEntry: process.env.WA_WORKER_ENTRY || "",
+    // Token handshake worker <-> main. Kosong = dibuat otomatis per worker oleh main.
+    workerToken: process.env.WA_WORKER_TOKEN || "",
+    // Host/port dasar untuk transport jaringan. Port worker = base + indeks (lihat supervisor).
+    workerHost: process.env.WA_WORKER_HOST || "127.0.0.1",
+    workerPortBase: int(process.env.WA_WORKER_PORT_BASE, 41000),
+    workerPortRange: int(process.env.WA_WORKER_PORT_RANGE, 1000),
+    // Prefix nama aplikasi PM2 untuk worker mandiri (transport "ws").
+    workerPm2Prefix: process.env.WA_WORKER_PM2_PREFIX || "wa-worker-",
+    workerRestartDelayMs: int(process.env.WA_WORKER_RESTART_DELAY_MS, 3000),
+    // Batas restart otomatis worker yang crash (0 = tanpa batas).
+    workerRestartMax: int(process.env.WA_WORKER_RESTART_MAX, 0),
     authDir: process.env.AUTH_DIR || path.join(__dirname, "../auth"),
     restoreOnStartup: bool(process.env.RESTORE_SESSIONS_ON_START_UP, true),
     markMessagesRead: bool(process.env.MARK_MESSAGES_READ),
@@ -54,9 +77,13 @@ module.exports = {
     reconnectMaxAttempts: int(process.env.WA_RECONNECT_MAX_ATTEMPTS, 0),
     // Sesi start dari endpoint QR: retry otomatis dibatasi N percobaan (0 = tanpa batas).
     qrStartMaxAttempts: int(process.env.DEVICE_QR_START_ATTEMPTS, 3),
-    // Reconciler healing: tiap N ms periksa device pernah-tertaut yang nyangkut
-    // "disconnected" lalu coba hidupkan lagi. 0 = nonaktif. Minimal efektif 30 detik.
+    // Reconciler berkala di main: init ulang instance yang terputus (0 = mati).
+    // Melengkapi reconnect per-instance & restart worker; Berguna terutama saat worker
+    // PM2 di-restart sehingga proses baru tidak punya instance Baileys aktif.
     recoverIntervalMs: int(process.env.WA_RECOVER_INTERVAL_MS, 120_000),
+    // Healing event-driven di main: jeda awal setelah status `disconnected` sebelum
+    // main memaksa `start()` ulang. Memberi worker kesempatan reconnect sendiri dulu.
+    healGraceMs: int(process.env.WA_HEAL_GRACE_MS, 10_000),
   },
 
   gatewayApi: {
@@ -95,5 +122,10 @@ module.exports = {
     includeKey: bool(process.env.WEBHOOK_INCLUDE_KEY),
     // Batas waktu request webhook (ms). Integrasi harus membalas 2xx secepat mungkin.
     timeoutMs: int(process.env.WEBHOOK_TIMEOUT_MS, 5000),
+    // true = pesan yang datang saat device sempat offline (Baileys "append") juga
+    // diteruskan ke webhook dengan penanda data.is_history=true. Ini penting untuk
+    // gateway: tanpa ini pesan offline hanya muncul di Inbox tetapi webhook tidak
+    // pernah dikirim. Set false untuk kembali ke perilaku lama (lewati pesan offline).
+    forwardHistory: bool(process.env.WEBHOOK_FORWARD_HISTORY, true),
   },
 };
