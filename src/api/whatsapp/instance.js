@@ -18,6 +18,7 @@ const incomingDebug = require("../services/incomingDebug");
 
 // Log internal Baileys sangat berisik; tampilkan warn ke atas saja.
 const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || "silent" });
+const consolelog = process.env.LOG_CONSOLE;
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
@@ -267,6 +268,7 @@ class WhatsAppInstance extends EventEmitter {
 
     sock.ev.on("creds.update", saveCreds);
     sock.ev.on("connection.update", (update) => {
+      console.log(`[${this.key}] connection.update: ${JSON.stringify(update)}`);
       this._onConnection(sock, update).catch((err) =>
         logger.error({ err, key: this.key }, "Error saat memproses connection.update"),
       );
@@ -274,6 +276,9 @@ class WhatsAppInstance extends EventEmitter {
     sock.ev.on("messages.upsert", ({ type, messages }) => {
       // Debug A: apakah Baileys benar-benar menyerahkan pesan masuk? `has_body:false`
       // menandakan pesan tiba tetapi gagal didekripsi/isi kosong -> tidak akan tersimpan.
+      if (consolelog) {
+        console.log(`[${this.key}] upsert ${type} ${messages.length} pesan masuk (has_body: ${messages.map((m) => !!(m && m.message))})`);
+      }
       incomingDebug.traceBatch("A:upsert", messages, {
         type,
         key: this.key,
@@ -289,11 +294,31 @@ class WhatsAppInstance extends EventEmitter {
         this.emit("message:history", messages);
       }
     });
-    sock.ev.on("messages.update", (updates) => this.emit("message.update", updates));
+    sock.ev.on("messages.update", (updates) => {
+      if (consolelog) {
+        console.log(`[${this.key}] messages.update: ${JSON.stringify(updates)}`);
+      }
+      this.emit("message.update", updates);
+    });
     // Sync kontak dari WhatsApp (yang tersedia ke linked device). Bisa datang saat connect/sync.
-    sock.ev.on("messaging-history.set", ({ contacts }) => this.emit("contacts:set", contacts || []));
-    sock.ev.on("contacts.upsert", (contacts) => this.emit("contacts:upsert", contacts || []));
-    sock.ev.on("contacts.update", (updates) => this.emit("contacts:update", updates || []));
+    sock.ev.on("messaging-history.set", ({ contacts }) => {
+      if (consolelog) {
+        console.log(`[${this.key}] messaging-history.set: ${JSON.stringify(contacts)}`);
+      }
+      this.emit("contacts:set", contacts || []);
+    });
+    sock.ev.on("contacts.upsert", (contacts) => {
+      if (consolelog) {
+        console.log(`[${this.key}] contacts.upsert: ${JSON.stringify(contacts)}`);
+      }
+      this.emit("contacts:upsert", contacts || []);
+    });
+    sock.ev.on("contacts.update", (updates) => {
+      if (consolelog) {
+        console.log(`[${this.key}] contacts.update: ${JSON.stringify(updates)}`);
+      }
+      this.emit("contacts:update", updates || []);
+    });
 
     if (!state.creds.registered) this._setStatus("pending_qr");
   }
@@ -301,6 +326,9 @@ class WhatsAppInstance extends EventEmitter {
   async _onConnection(sock, { connection, lastDisconnect, qr }) {
     if (sock !== this.sock) return; // event dari socket lama
 
+    if (consolelog) {
+      console.log(`[${this.key}] connection.update: ${JSON.stringify(update)}`);
+    }
     if (qr && !this.authState.creds.registered) await this._onQr(sock, qr);
 
     if (connection === "open") {
