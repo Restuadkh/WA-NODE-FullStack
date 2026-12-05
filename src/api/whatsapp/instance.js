@@ -185,6 +185,12 @@ class WhatsAppInstance extends EventEmitter {
     if (this.starting) return this.starting;
     if (this.sock) return Promise.resolve(this);
 
+    // Watchdog dipasang sejak start() (bukan hanya di _scheduleReconnect): instance
+    // yang berjalan tetapi tidak pernah masuk jalur reconnect tetap punya jaring
+    // pengaman lambat bila nanti nyangkut "disconnected". Sesi start TERBATAS tetap
+    // dikecualikan agar batas percobaan + cooldown benar-benar dihormati.
+    if (!this.bounded) this._ensureWatchdog();
+
     const generation = ++this.generation;
     this.starting = this._connect(generation)
       .catch((err) => {

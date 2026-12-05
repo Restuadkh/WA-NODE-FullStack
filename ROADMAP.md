@@ -20,6 +20,9 @@ Status: ⬜ belum mulai · 🟨 sedang/berjalan · ✅ selesai
 
 **Definisi selesai:** gateway berjalan di domain produksi dengan HTTPS, perubahan terdeteksi CI, dan pesan kontak tidak lagi terlewat.
 
+### ✅ Selesai — Healing koneksi otomatis
+- ✅ **Healing 3 lapis** (rilis *Belum dirilis*): (1) timer healing langsung saat status `disconnected`, (2) watchdog dipasang sejak `start()` di semua instance, (3) reconciler berkala `recovery.js` yang memindai device pernah-tertaut. Tujuan: device yang putus (linked device logout/koneksi hilang) kembali `connected` tanpa menekan Redial. Env: `WA_RECOVER_INTERVAL_MS`. Lihat [CHANGELOG.md](CHANGELOG.md).
+
 ---
 
 ## 🔧 Jangka menengah (1–3 bulan) — keandalan API & keamanan
