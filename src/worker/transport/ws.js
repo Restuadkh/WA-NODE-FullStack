@@ -3,6 +3,7 @@
 const { WebSocket, WebSocketServer } = require("ws");
 const { encode, decode } = require("./wire");
 const logger = require("../../api/services/logger");
+const incomingDebug = require("../../api/services/incomingDebug");
 
 /**
  * Transport jaringan WebSocket (mode `WA_WORKER_TRANSPORT=ws`, F6c).
@@ -326,6 +327,20 @@ function createServer({ token, host = "127.0.0.1", port = 0 } = {}) {
 
       // Event diberi sequence + disimpan sampai di-ack main.
       if (message.t === "event") {
+        // Debug C (khusus transport ws): event benar-benar masuk buffer kirim ke main.
+        // Bila D tidak muncul di main padahal C ada, masalahnya di koneksi/ack, bukan Baileys.
+        if (incomingDebug.enabled() && (message.name === "message" || message.name === "message:history")) {
+          const payload = message.payload;
+          const ids = Array.isArray(payload)
+            ? payload.map((m) => m?.key?.id)
+            : payload?.key?.id;
+          incomingDebug.trace("C:ws-send", Array.isArray(ids) ? ids[0] : ids, {
+            event: message.name,
+            ids: Array.isArray(ids) ? ids.slice(0, incomingDebug.MAX_IDS) : undefined,
+            count: Array.isArray(payload) ? payload.length : undefined,
+            pending: pendingEvents.size,
+          });
+        }
         const seq = ++nextSeq;
         const frame = encodeFrame({ ...message, seq });
         pendingEvents.set(seq, frame);

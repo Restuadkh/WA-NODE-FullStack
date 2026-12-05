@@ -8,6 +8,7 @@
  */
 const { WhatsAppInstance } = require("../api/whatsapp/instance");
 const logger = require("../api/services/logger");
+const incomingDebug = require("../api/services/incomingDebug");
 const { sanitize, serializeError } = require("../api/whatsapp/serialize");
 const { createServerTransport } = require("./transport");
 
@@ -40,7 +41,15 @@ function createInstance(key) {
   inst.device = { link_mode: deviceInfo.link_mode };
   inst.on("status", (payload) => sendEvent("status", payload));
   inst.on("state", (payload) => sendEvent("state", payload));
-  inst.on("message", (msg) => sendEvent("message", msg));
+  inst.on("message", (msg) => {
+    // Debug B: instance memancarkan pesan (lolos dari instance.js) sebelum transport.
+    incomingDebug.trace("B:worker-emit", msg?.key?.id, {
+      jid: msg?.key?.remoteJid,
+      from_me: !!msg?.key?.fromMe,
+      has_body: !!msg?.message,
+    });
+    sendEvent("message", msg);
+  });
   inst.on("message:history", (messages) => sendEvent("message:history", messages));
   inst.on("message.update", (updates) => sendEvent("message.update", updates));
   inst.on("contacts:set", (contacts) => sendEvent("contacts:set", contacts));

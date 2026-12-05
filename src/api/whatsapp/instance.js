@@ -14,6 +14,7 @@ const logger = require("../services/logger");
 const { prepareOutgoingImage } = require("../services/outgoingImage");
 const { loadAuthState, removeAuthState } = require("./authStore");
 const { phoneFromJid } = require("./jid");
+const incomingDebug = require("../services/incomingDebug");
 
 // Log internal Baileys sangat berisik; tampilkan warn ke atas saja.
 const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || "silent" });
@@ -271,6 +272,13 @@ class WhatsAppInstance extends EventEmitter {
       );
     });
     sock.ev.on("messages.upsert", ({ type, messages }) => {
+      // Debug A: apakah Baileys benar-benar menyerahkan pesan masuk? `has_body:false`
+      // menandakan pesan tiba tetapi gagal didekripsi/isi kosong -> tidak akan tersimpan.
+      incomingDebug.traceBatch("A:upsert", messages, {
+        type,
+        key: this.key,
+        has_body: (Array.isArray(messages) ? messages : []).map((m) => !!(m && m.message)),
+      });
       if (type === "notify") {
         // _markRead hanya bila keduanya aktif: flag auto-ack DAN receipt tidak disenyapkan.
         if (config.whatsapp.markMessagesRead && config.whatsapp.sendReadReceipts) this._markRead(messages);

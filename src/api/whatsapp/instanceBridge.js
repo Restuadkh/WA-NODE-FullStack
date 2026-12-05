@@ -11,6 +11,7 @@ const { notify } = require("../services/webhook");
 const { handleIncoming, handleStatusUpdates } = require("../services/messageHandler");
 const { syncContacts, upsertContact } = require("../services/numberService");
 const { scheduleReinit, cancelReinit } = require("./recovery");
+const incomingDebug = require("../services/incomingDebug");
 
 // Daftar nama event dari instance yang perlu diteruskan ke handler. Dipakai oleh
 // supervisor untuk tahu event mana yang harus dikirim worker ke main.
@@ -69,9 +70,14 @@ function attachHandlers(instance) {
     }
   });
 
-  instance.on("message", (msg) => handleIncoming(instance.device, instance, msg));
+  instance.on("message", (msg) => {
+    // Debug E: bridge memanggil handler aplikasi (DB/socket/webhook).
+    incomingDebug.trace("E:bridge", msg?.key?.id, { device: instance.device?.id });
+    handleIncoming(instance.device, instance, msg);
+  });
   // History sync (reconnect): simpan pesan lama/missed tanpa memicu auto-reply & webhook.
   instance.on("message:history", (messages) => {
+    incomingDebug.traceBatch("E:bridge-history", messages, { device: instance.device?.id });
     for (const msg of messages) handleIncoming(instance.device, instance, msg, { fromHistory: true });
   });
   instance.on("message.update", (updates) => handleStatusUpdates(instance.device, updates));

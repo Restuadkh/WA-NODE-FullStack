@@ -4,6 +4,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/); ve
 
 ## [Belum dirilis]
 
+### Ditambah — Debug pesan masuk (A–E)
+- **Instrumentasi pelacakan pesan masuk**: set `WA_DEBUG_INCOMING=true` untuk mencatat satu pesan yang sama (`msg_id`) di setiap tahap: `A:upsert` (Baileys menyerahkan pesan) → `B:worker-emit` (worker memancarkan event) → `C:ws-send` (buffer transport `ws`) → `D:main-recv` (proxy main menerima) → `E:bridge`/`E:handle-start` (handler aplikasi) → `E:stored` atau `E:skip`/`E:dedupe`/`E:handle-error`. Pesan yang muncul di A/D tetapi tidak pernah `E:stored` menandakan kegagalan di hilir (dekripsi, transport, atau DB). Default **mati** (biaya nol). Modul: `src/api/services/incomingDebug.js`.
+- **`E:handle-error` kini menyertakan `msg_id`**: kegagalan pemrosesan event (mis. pool MySQL habis saat burst) dicatat dengan id pesan agar bisa dilacak, tanpa mengubah perilaku (tetap tanpa retry otomatis).
+- **`BAILEYS_LOG_LEVEL` didokumentasikan** di `.env.example` (set `warn` untuk melihat `Bad MAC`/gagal dekripsi yang membuat pesan tidak pernah muncul di tahap A).
+
 ### Ditambah — Arsitektur control + worker (opsional)
 - **Mode `WA_ARCH=separated`**: dashboard (control/main) tetap satu proses PM2, sedangkan setiap device WhatsApp dijalankan di **proses worker sendiri** (`child_process.fork`, 1 worker per device) dengan komunikasi IPC. Beban Baileys/kripto/media tidak lagi memblokir event loop dashboard. Main mengelola siklus hidup worker (fork/restart saat crash/berhenti saat device dihapus).
 - **Mode `embedded` tetap default** — perilaku lama tidak berubah; tidak ada perubahan API/DB.

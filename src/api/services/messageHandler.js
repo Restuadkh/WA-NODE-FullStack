@@ -8,6 +8,7 @@ const config = require("../../config/config");
 const { parseContent, parseMedia, waTimestamp, findOrCreateChat, storeMessage } = require("./messageService");
 const { getWhatsappJid, getWhatsappLid, getWhatsappName, storeNumberName, getRegisteredName, resolveWebhookIdentity } = require("./numberService");
 const { normalizePhoneDigits } = require("../whatsapp/jid");
+const incomingDebug = require("./incomingDebug");
 
 const IGNORED_JID = (jid) =>
   !jid || jid === "status@broadcast" || jid.endsWith("@broadcast") || jid.endsWith("@newsletter");
@@ -76,8 +77,21 @@ function extractIncomingReply(msg, device) {
 
 // Pesan masuk dari WhatsApp (termasuk yang Anda kirim dari ponsel) -> DB -> dashboard
 async function handleIncoming(device, instance, msg, { fromHistory = false } = {}) {
+  const debugId = incomingDebug.msgId(msg);
+  incomingDebug.trace("E:handle-start", debugId, {
+    device: device?.id,
+    from_history: fromHistory,
+    from_me: !!msg?.key?.fromMe,
+  });
   const jid = msg?.key?.remoteJid;
-  if (IGNORED_JID(jid) || !msg.message) return;
+  if (IGNORED_JID(jid) || !msg.message) {
+    incomingDebug.trace("E:skip", debugId, {
+      device: device?.id,
+      reason: IGNORED_JID(jid) ? "ignored_jid" : "empty_message",
+      jid,
+    });
+    return;
+  }
 
   // Edit pesan: WhatsApp mengirim protocolMessage berisi editedMessage + key pesan
   // lama. Simpan teks lama ke edited_from (sekali, saat edit pertama), perbarui body,
@@ -108,7 +122,10 @@ async function handleIncoming(device, instance, msg, { fromHistory = false } = {
   }
 
   const parsed = parseContent(msg.message);
-  if (!parsed) return;
+  if (!parsed) {
+    incomingDebug.trace("E:skip", debugId, { device: device?.id, reason: "unsupported_content" });
+    return;
+  }
 
   // Pemetaan nomor <-> LID + nama kontak. Kegagalan di sini tidak boleh menghentikan penyimpanan pesan.
   // pushName hanya dipakai untuk menambah kontak baru, tidak menimpa kontak yang sudah terdaftar.
@@ -159,7 +176,16 @@ async function handleIncoming(device, instance, msg, { fromHistory = false } = {
     at: waTimestamp(msg.messageTimestamp),
     replyTo: fromMe ? null : extractIncomingReply(msg, device),
   });
-  if (!created) return;
+  if (!created) {
+    incomingDebug.trace("E:dedupe", debugId, { device: device?.id, chat: chat.id });
+    return;
+  }
+  incomingDebug.trace("E:stored", debugId, {
+    device: device?.id,
+    chat: chat.id,
+    type: parsed.type,
+    from_history: fromHistory,
+  });
 
   // Pesan yang datang saat device sempat offline dikirim Baileys dengan type "append"
   // dan sampai ke sini sebagai fromHistory. Pesan tetap disimpan sebagai is_history,
@@ -245,7 +271,14 @@ async function handleStatusUpdates(device, updates) {
 
 const safe = (fn) =>
   (...args) =>
-    fn(...args).catch((err) => logger.error({ err }, "Gagal memproses event WhatsApp"));
+    fn(...args).catch((err) => {
+      // Debug E: error di handler (mis. pool DB habis saat burst) TIDAK di-retry,
+      // sehingga pesan ini hilang permanen. msg_id dicetak agar bisa dicocokkan.
+      incomingDebug.traceError("E:handle-error", incomingDebug.msgId(args[2]), err, {
+        device: args[0]?.id,
+      });
+      logger.error({ err }, "Gagal memproses event WhatsApp");
+    });
 
 module.exports = {
   handleIncoming: safe(handleIncoming),

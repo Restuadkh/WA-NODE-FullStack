@@ -1,5 +1,6 @@
 const { EventEmitter } = require("events");
 const logger = require("../services/logger");
+const incomingDebug = require("../services/incomingDebug");
 
 /**
  * Proxy instance WhatsApp di sisi main untuk mode terpisah.
@@ -138,6 +139,11 @@ class WorkerClient extends EventEmitter {
     }
 
     // message / message:history / message.update / contacts:* -> teruskan ke handler.
+    // Debug D: proxy main melihat event pesan dari worker (jalur transport selesai).
+    if (name === "message" || name === "message:history") {
+      const list = name === "message" ? [payload] : Array.isArray(payload) ? payload : [];
+      incomingDebug.traceBatch("D:main-recv", list, { event: name, key: this.key });
+    }
     this.emit(name, payload);
   }
 

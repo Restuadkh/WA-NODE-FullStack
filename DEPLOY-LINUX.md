@@ -195,6 +195,35 @@ Bentuk respons sama di mode `embedded` maupun `separated`.
 | Sesi WA hilang saat restart main | Normalnya **tidak** hilang; pastikan reconnect client WS berjalan (log main: worker tersambung kembali) |
 | Port worker bentrok | `WA_WORKER_PORT_BASE` hanya boleh dipakai satu main; ubah base bila menjalankan lebih dari satu main |
 
+### 11.1 Debug pesan masuk hilang (A–E)
+
+Gejala: device ramai/traffic banyak, **kirim bisa** tetapi sebagian **pesan masuk tidak terekam**.
+
+1. Set di `.env` server: `WA_DEBUG_INCOMING=true` (opsional `BAILEYS_LOG_LEVEL=warn` untuk melihat `Bad MAC`).
+2. Restart **main dan semua worker** (env worker diwarisi dari main, jadi worker harus ikut restart):
+   ```bash
+   pm2 restart wa-dashboard
+   pm2 restart 'wa-worker-*'
+   ```
+3. Amati log dengan `msg_id` yang sama pada setiap tahap:
+   ```bash
+   pm2 logs wa-dashboard --lines 200 | grep WA_IN
+   pm2 logs 'wa-worker-*' --lines 200 | grep WA_IN
+   ```
+4. Baca di tahap mana `msg_id` berhenti:
+
+| Berhenti di | Artinya |
+|---|---|
+| tidak ada `A:upsert` | Pesan tidak sampai ke Baileys / gagal dekripsi → cek `BAILEYS_LOG_LEVEL=warn` (`Bad MAC`) |
+| `A:upsert` dengan `has_body:false` | Tiba tapi isi gagal didekripsi → sesi Signal perlu di-taut ulang |
+| `B:worker-emit` tidak ada | Event tidak dipancarkan instance |
+| `C:ws-send` ada tapi `D:main-recv` tidak | Masalah transport/reconnect WS (bukan Baileys) |
+| `D:main-recv` ada tapi `E:bridge` tidak | Listener bridge tidak terpasang |
+| `E:handle-start` ada, tanpa `E:stored` | Gagal di DB → lihat `E:handle-error` (paling sering: pool MySQL habis saat burst) |
+| `E:skip` / `E:dedupe` | Dilewati dengan sengaja (cek `reason`), bukan bug |
+
+5. Setelah selesai, kembalikan `WA_DEBUG_INCOMING=false` dan restart lagi. Debug default **mati** (tanpa biaya).
+
 ---
 
 ## 12. Bersihkan
