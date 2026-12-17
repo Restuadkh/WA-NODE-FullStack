@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WA Manager - Logs</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Plus Jakarta Sans', 'ui-sans-serif', 'system-ui'] },
+          colors: {
+            brand: { 50:'#FFF7F1',100:'#FFEBDD',200:'#FFD4B8',300:'#FFB985',400:'#FF9A52',500:'#F97316',600:'#EA6A0A',700:'#C25107',800:'#9A4010',900:'#7C3610' },
+            ink: '#2B2B2B', muted: '#7A7A7A', surface: '#FFFDFC'
+          },
+          boxShadow: { soft:'0 8px 24px rgba(255,140,50,0.08)', card:'0 2px 10px rgba(43,43,43,0.04)' }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background:#FFF8F3; }
+    .scrollbar-thin::-webkit-scrollbar { height:8px; width:8px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background:#F3D7C3; border-radius:999px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background:transparent; }
+    .tab-active { background:#F97316; color:white; box-shadow:0 6px 16px rgba(249,115,22,0.25); }
+    .tab-inactive { color:#7A7A7A; }
+    .tab-inactive:hover { background:#FFF1E8; color:#C25107; }
+    .log-row:hover { background:#FFF9F5; }
+    .log-detail { display:none; }
+    .log-detail.show { display:block; }
+    .dot-live { box-shadow:0 0 0 4px rgba(16,185,129,0.12); }
+  </style>
+</head>
+<body class="font-sans text-ink min-h-screen">
+  <div class="min-h-screen flex">
+    <!-- Sidebar -->
+    <aside class="w-[260px] bg-white/80 backdrop-blur border-r border-orange-100/80 px-5 py-6 flex flex-col sticky top-0 h-screen">
+      <div class="flex items-center gap-3 px-2 mb-10">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 text-white flex items-center justify-center shadow-soft">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <div>
+          <p class="font-extrabold text-lg leading-tight tracking-tight">WA Manager</p>
+          <p class="text-xs text-muted">Node Controller</p>
+        </div>
+      </div>
+      <p class="px-3 text-[11px] font-bold tracking-[0.18em] text-orange-300 mb-3">MENU</p>
+      <nav class="space-y-1.5 flex-1">
+        <a href="index.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          </span>
+          Dashboard
+        </a>
+        <a href="messages.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 10h8M8 14h5"/></svg>
+          </span>
+          Riwayat Pesan
+        </a>
+        <a href="logs.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-brand-50 text-brand-700 font-semibold">
+          <span class="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center shadow-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>
+          </span>
+          Logs
+        </a>
+        <a href="settings.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 1-2.1-.27l-.13-.13a2 2 0 0 0-2.83 0l-.31.31a2 2 0 0 0 0 2.83l.13.13a2 2 0 0 1 .27 2.1l-.09.15a2 2 0 0 1-1.74 1H2a2 2 0 0 0-2 2v.44a2 2 0 0 0 2 2h.18a2 2 0 0 1 1.74 1l.09.15a2 2 0 0 1-.27 2.1l-.13.13a2 2 0 0 0 0 2.83l.31.31a2 2 0 0 0 2.83 0l.13-.13a2 2 0 0 1 2.1-.27l.15.09a2 2 0 0 1 1 1.74V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 1 2.1.27l.13.13a2 2 0 0 0 2.83 0l.31-.31a2 2 0 0 0 0-2.83l-.13-.13a2 2 0 0 1-.27-2.1l.09-.15a2 2 0 0 1 1.74-1H22a2 2 0 0 0 2-2v-.44a2 2 0 0 0-2-2h-.18a2 2 0 0 1-1.74-1l-.09-.15a2 2 0 0 1 .27-2.1l.13-.13a2 2 0 0 0 0-2.83l-.31-.31a2 2 0 0 0-2.83 0l-.13.13a2 2 0 0 1-2.1.27l-.15-.09a2 2 0 0 1-1-1.74V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </span>
+          Pengaturan
+        </a>
+        <a href="api-docs.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+          </span>
+          API Docs
+        </a>
+      </nav>
+      <div class="mt-6 p-4 rounded-3xl bg-gradient-to-br from-brand-50 to-orange-100/70 border border-orange-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-white flex items-center justify-center text-brand-600 font-bold shadow-sm">R</div>
+          <div class="min-w-0">
+            <p class="font-semibold text-sm truncate">Restu</p>
+            <p class="text-xs text-muted truncate">restu@workspace.local</p>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-xs">
+          <span class="px-2.5 py-1 rounded-full bg-white text-brand-700 font-semibold">Admin</span>
+          <span class="text-muted">v0.1 mockup</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="flex-1 min-w-0">
+      <header class="px-8 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <p class="text-sm text-muted">Monitoring & troubleshooting</p>
+          <h1 class="text-3xl font-extrabold tracking-tight text-ink mt-1">Logs</h1>
+          <p class="text-sm text-muted mt-1">Log proses PM2, koneksi WhatsApp, pesan, webhook, dan aktivitas controller.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2 bg-white border border-orange-100 rounded-2xl px-4 py-3 shadow-card min-w-[260px]">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-orange-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="searchInput" oninput="renderLogs()" type="text" placeholder="Cari teks, device, error..." class="w-full outline-none text-sm bg-transparent placeholder:text-orange-200" />
+          </div>
+          <button onclick="downloadLogs()" class="inline-flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold px-4 py-3 rounded-2xl shadow-soft transition text-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            Download
+          </button>
+        </div>
+      </header>
+
+      <div class="px-8 pb-10 space-y-5">
+        <!-- Stats -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-sm text-muted font-medium">Total Log (24 jam)</p>
+                <p class="text-3xl font-extrabold mt-2" id="statTotal">0</p>
+                <p class="text-xs text-muted mt-2">Dari device yang bisa diakses</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-sm text-muted font-medium">Error</p>
+                <p class="text-3xl font-extrabold mt-2 text-rose-600" id="statError">0</p>
+                <p class="text-xs text-muted mt-2">Perlu ditindaklanjuti</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16h.01"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-sm text-muted font-medium">Warning</p>
+                <p class="text-3xl font-extrabold mt-2 text-amber-600" id="statWarn">0</p>
+                <p class="text-xs text-muted mt-2">Reconnect / retry</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-sm text-muted font-medium">Live tail</p>
+                <p class="text-lg font-extrabold mt-2 text-emerald-600">Aktif</p>
+                <p class="text-xs text-muted mt-2">Simulasi update otomatis</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <span class="w-3 h-3 rounded-full bg-emerald-500 dot-live"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Filters -->
+        <section class="bg-white rounded-[24px] border border-orange-100 shadow-card p-4">
+          <div class="flex flex-col xl:flex-row xl:items-end gap-3 justify-between">
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 flex-1">
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Device</span>
+                <select id="filterDevice" onchange="renderLogs()" class="mt-1.5 w-full bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand-200">
+                  <option value="all">Semua device</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Level</span>
+                <select id="filterLevel" onchange="renderLogs()" class="mt-1.5 w-full bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand-200">
+                  <option value="all">Semua level</option>
+                  <option value="INFO">INFO</option>
+                  <option value="WARN">WARN</option>
+                  <option value="ERROR">ERROR</option>
+                  <option value="DEBUG">DEBUG</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Sumber</span>
+                <select id="filterSource" onchange="renderLogs()" class="mt-1.5 w-full bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand-200">
+                  <option value="all">Semua sumber</option>
+                  <option value="pm2">pm2</option>
+                  <option value="baileys">baileys</option>
+                  <option value="api">api</option>
+                  <option value="webhook">webhook</option>
+                  <option value="controller">controller</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Periode</span>
+                <select id="filterRange" onchange="renderLogs()" class="mt-1.5 w-full bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand-200">
+                  <option value="15m">15 menit</option>
+                  <option value="1h">1 jam</option>
+                  <option value="24h" selected>24 jam</option>
+                  <option value="custom">Custom (dummy)</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Status live</span>
+                <div class="mt-1.5 flex items-center gap-2 bg-brand-50/70 border border-orange-100 rounded-xl px-3 py-2.5">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 dot-live"></span>
+                  <select id="liveState" class="bg-transparent text-sm outline-none">
+                    <option value="live">Live</option>
+                    <option value="paused">Paused</option>
+                  </select>
+                </div>
+              </label>
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Aksi</span>
+                <div class="mt-1.5 flex gap-2">
+                  <button onclick="clearLogs()" class="flex-1 bg-white border border-orange-100 hover:bg-orange-50 text-sm rounded-xl px-3 py-2.5">Clear</button>
+                  <button onclick="resetDummyLogs()" class="flex-1 bg-white border border-orange-100 hover:bg-brand-50 text-brand-700 text-sm font-semibold rounded-xl px-3 py-2.5">Reset Dummy</button>
+                </div>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tabs -->
+        <section class="bg-white rounded-[28px] border border-orange-100 shadow-card overflow-hidden">
+          <div class="px-5 py-4 border-b border-orange-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[#FFFCFA]">
+            <div class="flex flex-wrap items-center gap-2 bg-brand-50/70 p-1.5 rounded-2xl w-fit">
+              <button id="tabAll" onclick="setCategory('all')" class="tab-active px-4 py-2.5 rounded-xl text-sm font-semibold transition">Semua</button>
+              <button id="tabPm2" onclick="setCategory('pm2')" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">PM2 / Runtime</button>
+              <button id="tabBaileys" onclick="setCategory('baileys')" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">WhatsApp</button>
+              <button id="tabMessage" onclick="setCategory('message')" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Pesan</button>
+              <button id="tabWebhook" onclick="setCategory('webhook')" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Webhook</button>
+              <button id="tabAudit" onclick="setCategory('audit')" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Audit</button>
+            </div>
+            <p id="logCount" class="text-sm text-muted">0 log</p>
+          </div>
+
+          <div class="overflow-x-auto scrollbar-thin w-full">
+            <table class="w-full table-fixed">
+              <thead>
+                <tr class="text-left text-xs font-bold tracking-wider text-muted uppercase bg-[#FFFBF8]">
+                  <th class="px-5 py-4 w-[16%]">Waktu</th>
+                  <th class="px-4 py-4 w-[9%]">Level</th>
+                  <th class="px-4 py-4 w-[12%]">Sumber</th>
+                  <th class="px-4 py-4 w-[16%]">Device</th>
+                  <th class="px-4 py-4">Pesan</th>
+                  <th class="px-4 py-4 w-[8%]">Detail</th>
+                </tr>
+              </thead>
+              <tbody id="logTable" class="divide-y divide-orange-50"></tbody>
+            </table>
+          </div>
+          <div class="px-5 py-4 border-t border-orange-100 flex items-center justify-between text-sm text-muted bg-[#FFFCFA]">
+            <p id="logFooter">Menampilkan log terbaru (dummy data)</p>
+            <p class="text-xs">Klik baris untuk melihat detail terstruktur</p>
+          </div>
+        </section>
+
+        <!-- Info card -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 bg-white rounded-[28px] border border-orange-100 shadow-card p-6">
+            <h3 class="font-bold text-lg">Saran penggunaan halaman logs</h3>
+            <p class="text-sm text-muted mt-1 mb-4">Gunakan kategori untuk mempercepat troubleshooting.</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+                <p class="text-sm font-semibold">1. Proses tidak jalan?</p>
+                <p class="text-xs text-muted mt-1">Cek tab <b>PM2 / Runtime</b>: start/restart, exit code, error stdout/stderr.</p>
+              </div>
+              <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+                <p class="text-sm font-semibold">2. WA tidak connect?</p>
+                <p class="text-xs text-muted mt-1">Cek tab <b>WhatsApp</b>: QR, pairing, reconnect, logout, session restore.</p>
+              </div>
+              <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+                <p class="text-sm font-semibold">3. Pesan gagal?</p>
+                <p class="text-xs text-muted mt-1">Cek tab <b>Pesan</b> + status ACK, lalu tab <b>Webhook</b> bila ada integrasi.</p>
+              </div>
+              <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+                <p class="text-sm font-semibold">4. Siapa mengubah apa?</p>
+                <p class="text-xs text-muted mt-1">Cek tab <b>Audit</b>: add/edit/delete device, share/unshare, start/stop oleh user.</p>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-[28px] border border-orange-100 shadow-card p-6">
+            <h3 class="font-bold text-lg">Keamanan log</h3>
+            <p class="text-sm text-muted mt-1 mb-5">Yang sebaiknya disamarkan:</p>
+            <div class="space-y-3 text-sm">
+              <div class="flex items-start gap-3"><span class="w-2 h-2 rounded-full bg-rose-500 mt-1.5 flex-shrink-0"></span><p class="text-ink/80">Token API & token webhook</p></div>
+              <div class="flex items-start gap-3"><span class="w-2 h-2 rounded-full bg-rose-500 mt-1.5 flex-shrink-0"></span><p class="text-ink/80">QR / pairing code (bersifat sementara)</p></div>
+              <div class="flex items-start gap-3"><span class="w-2 h-2 rounded-full bg-rose-500 mt-1.5 flex-shrink-0"></span><p class="text-ink/80">Nomor lengkap & payload media besar</p></div>
+            </div>
+            <div class="mt-5 p-4 rounded-2xl border border-dashed border-orange-200 bg-[#FFFBF8]">
+              <p class="text-xs text-muted leading-relaxed">Di implementasi nyata, log sebaiknya punya retensi, rotasi file, dan akses endpoint yang diamankan (owner/shared device only).</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+    <script src="ui-alert.js"></script>
+<script>
+    const currentUser = { id:'u1', name:'Restu' };
+    const devices = [
+      { id:'d1', name:'WA-CS-01' },
+      { id:'d2', name:'WA-CS-02' },
+      { id:'d3', name:'WA-Marketing' },
+      { id:'d4', name:'WA-Notif' },
+      { id:'d5', name:'WA-Finance' },
+      { id:'d6', name:'WA-HRD' },
+    ];
+
+    let logs = [];
+    let activeCategory = 'all';
+
+    const seed = [
+      { time:'2026-04-15 12:40:21', level:'INFO',  source:'controller', category:'audit', device:'WA-CS-01',    message:'Device WA-CS-01 di-restart oleh Restu.', detail:{"action":"restart","by":"Restu","ip":"127.0.0.1","pm_id":12} },
+      { time:'2026-04-15 12:40:20', level:'INFO',  source:'controller', category:'audit', device:'WA-Finance',    message:'Sharing WA-Finance ke Restu oleh Bima.', detail:{"action":"share","owner":"Bima","shared_to":"Restu"} },
+      { time:'2026-04-15 12:40:19', level:'INFO',  source:'controller', category:'audit', device:'WA-Notif',    message:'Device WA-Notif ditambahkan & dijalankan via PM2.', detail:{"action":"add","by":"Restu","port":3104,"pm_name":"wa-d4"} },
+      { time:'2026-04-15 12:40:18', level:'INFO',  source:'controller', category:'audit', device:'WA-CS-02',    message:'Config WA-CS-02 diubah (webhook2 ditambahkan).', detail:{"action":"edit","by":"Restu","changed":["webhook2","wbtoken2"]} },
+      { time:'2026-04-15 12:40:17', level:'WARN',  source:'controller', category:'audit', device:'WA-Marketing',    message:'Perubahan port WA-Marketing memicu restart otomatis.', detail:{"action":"edit","by":"Alya","old_port":3103,"new_port":3113,"auto_restart":true} },
+      { time:'2026-04-15 12:40:16', level:'INFO',  source:'controller', category:'audit', device:'WA-HRD',    message:'Device WA-HRD di-start oleh Bima.', detail:{"action":"start","by":"Bima","pm_id":16} },
+      { time:'2026-04-15 12:40:15', level:'WARN',  source:'controller', category:'audit', device:'WA-Finance',    message:'Device WA-Finance di-stop oleh Bima.', detail:{"action":"stop","by":"Bima","pm_id":15} },
+      { time:'2026-04-15 12:40:14', level:'INFO',  source:'controller', category:'audit', device:'WA-CS-01',    message:'Unshare WA-CS-01 dari Alya oleh Restu.', detail:{"action":"unshare","by":"Restu","removed_user":"Alya"} },
+      { time:'2026-04-15 12:40:13', level:'INFO',  source:'controller', category:'audit', device:'WA-CS-02',    message:'Sharing WA-CS-02 ke Dina oleh Restu.', detail:{"action":"share","by":"Restu","shared_to":"Dina"} },
+      { time:'2026-04-15 12:40:12', level:'ERROR',  source:'controller', category:'audit', device:'WA-Notif',    message:'Gagal edit WA-Notif: port 3104 sudah dipakai.', detail:{"action":"edit","by":"Restu","error":"port_conflict","port":3104} },
+      { time:'2026-04-15 12:40:11', level:'INFO',  source:'controller', category:'audit', device:'-',    message:'Login berhasil: Restu.', detail:{"action":"login","by":"Restu","ip":"192.168.1.12","agent":"Chrome/Windows"} },
+      { time:'2026-04-15 12:40:10', level:'WARN',  source:'controller', category:'audit', device:'-',    message:'Login gagal: password salah untuk user unknown.', detail:{"action":"login_failed","ip":"203.0.113.9","attempt":3} },
+      { time:'2026-04-15 12:40:09', level:'INFO',  source:'controller', category:'audit', device:'WA-Marketing',    message:'Device WA-Marketing dihapus oleh Restu.', detail:{"action":"delete","by":"Restu","pm_name":"wa-d3"} },
+      { time:'2026-04-15 12:40:08', level:'INFO',  source:'controller', category:'audit', device:'WA-CS-01',    message:'Restore startup: 6 device dimuat dari database.', detail:{"action":"restore","by":"system","total":6,"auto_start":5} },
+      { time:'2026-04-15 12:40:07', level:'INFO',  source:'controller', category:'audit', device:'WA-HRD',    message:'Token API WA-HRD dirotate oleh Bima.', detail:{"action":"rotate_token","by":"Bima","token":"***"} },
+      { time:'2026-04-15 12:40:06', level:'WARN',  source:'controller', category:'audit', device:'WA-Finance',    message:'Akses shared WA-Finance dicoba oleh user tanpa izin.', detail:{"action":"access_denied","by":"Dina","device":"WA-Finance"} },
+      { time:'2026-04-15 12:40:05', level:'INFO',  source:'controller', category:'audit', device:'WA-CS-02',    message:'Webhook WA-CS-02 diupdate (webhook1 URL).', detail:{"action":"edit","by":"Restu","changed":["webhook1"],"url":"https://hook.???/b"} },
+      { time:'2026-04-15 12:40:04', level:'DEBUG',  source:'controller', category:'audit', device:'-',    message:'Health check controller OK (db=up, pm2=up).', detail:{"action":"health","db":"up","pm2":"up"} },
+      { time:'2026-04-15 12:40:03', level:'INFO',  source:'pm2', category:'pm2', device:'WA-CS-01',    message:'Process online (pm_id 12, pid 18244).', detail:{"pm_id":12,"pid":18244,"uptime":"3j 4h","script":"src/server.js","port":3101} },
+      { time:'2026-04-15 12:40:02', level:'DEBUG',  source:'pm2', category:'pm2', device:'WA-CS-01',    message:'Memory usage 142.0 MB, cpu 1.2%.', detail:{"pid":18244,"ram_mb":142,"cpu":1.2} },
+      { time:'2026-04-15 12:40:01', level:'INFO',  source:'pm2', category:'pm2', device:'WA-CS-02',    message:'Process online (pm_id 13, pid 19310).', detail:{"pm_id":13,"pid":19310,"uptime":"2j 12h","port":3102} },
+      { time:'2026-04-15 12:40:00', level:'DEBUG',  source:'pm2', category:'pm2', device:'WA-CS-02',    message:'Memory usage 128.4 MB, cpu 0.8%.', detail:{"pid":19310,"ram_mb":128.4,"cpu":0.8} },
+      { time:'2026-04-15 12:39:59', level:'WARN',  source:'pm2', category:'pm2', device:'WA-Marketing',    message:'Restarting process (attempt 2/3).', detail:{"pm_id":14,"pid":9150,"restart_count":2,"reason":"connection_closed"} },
+      { time:'2026-04-15 12:39:58', level:'ERROR',  source:'pm2', category:'pm2', device:'WA-Marketing',    message:'Process exited with code 1.', detail:{"pm_id":14,"pid":9042,"exit_code":1,"signal":null} },
+      { time:'2026-04-15 12:39:57', level:'INFO',  source:'pm2', category:'pm2', device:'WA-Marketing',    message:'Process restarted (pid 9150).', detail:{"pm_id":14,"pid":9150,"restart_count":3} },
+      { time:'2026-04-15 12:39:56', level:'INFO',  source:'pm2', category:'pm2', device:'WA-Notif',    message:'Process online (pm_id 15, pid 22401).', detail:{"pm_id":15,"pid":22401,"uptime":"12h 8m","port":3104} },
+      { time:'2026-04-15 12:39:55', level:'DEBUG',  source:'pm2', category:'pm2', device:'WA-Notif',    message:'Memory usage 214.3 MB, cpu 2.4%.', detail:{"pid":22401,"ram_mb":214.3,"cpu":2.4} },
+      { time:'2026-04-15 12:39:54', level:'WARN',  source:'pm2', category:'pm2', device:'WA-Notif',    message:'Memory threshold 200 MB exceeded.', detail:{"pid":22401,"ram_mb":210,"threshold_mb":200} },
+      { time:'2026-04-15 12:39:53', level:'ERROR',  source:'pm2', category:'pm2', device:'WA-Finance',    message:'Uncaught exception captured, autorestart enabled.', detail:{"pm_id":16,"pid":9012,"error":"TypeError: socket hang up","restart_count":1} },
+      { time:'2026-04-15 12:39:52', level:'INFO',  source:'pm2', category:'pm2', device:'WA-Finance',    message:'Process restarted after exception (pid 9331).', detail:{"pm_id":16,"pid":9331,"restart_count":2} },
+      { time:'2026-04-15 12:39:51', level:'INFO',  source:'pm2', category:'pm2', device:'WA-HRD',    message:'Process online (pm_id 17, pid 25110).', detail:{"pm_id":17,"pid":25110,"uptime":"6j 1h","port":3106} },
+      { time:'2026-04-15 12:39:50', level:'DEBUG',  source:'pm2', category:'pm2', device:'WA-HRD',    message:'Memory usage 118.2 MB, cpu 0.5%.', detail:{"pid":25110,"ram_mb":118.2,"cpu":0.5} },
+      { time:'2026-04-15 12:39:49', level:'WARN',  source:'pm2', category:'pm2', device:'WA-CS-01',    message:'Event loop lag detected (145ms).', detail:{"pid":18244,"lag_ms":145} },
+      { time:'2026-04-15 12:39:48', level:'DEBUG',  source:'pm2', category:'pm2', device:'WA-CS-02',    message:'Health endpoint 200 OK.', detail:{"pid":19310,"endpoint":"/health","status":200} },
+      { time:'2026-04-15 12:39:47', level:'INFO',  source:'pm2', category:'pm2', device:'WA-CS-01',    message:'Log rotation executed (out.log 12MB -> archived).', detail:{"file":"wa-d1-out.log","size_mb":12,"archived":true} },
+      { time:'2026-04-15 12:39:46', level:'INFO',  source:'pm2', category:'pm2', device:'WA-CS-02',    message:'Log rotation executed (error.log 4MB -> archived).', detail:{"file":"wa-d2-error.log","size_mb":4,"archived":true} },
+      { time:'2026-04-15 12:39:45', level:'WARN',  source:'pm2', category:'pm2', device:'WA-Marketing',    message:'PM2 caught SIGTERM, shutting down gracefully.', detail:{"pm_id":14,"signal":"SIGTERM"} },
+      { time:'2026-04-15 12:39:44', level:'INFO',  source:'pm2', category:'pm2', device:'WA-Notif',    message:'Process reload completed (cluster mode).', detail:{"pm_id":15,"instances":1} },
+      { time:'2026-04-15 12:39:43', level:'ERROR',  source:'pm2', category:'pm2', device:'WA-Finance',    message:'Start failed: EADDRINUSE port 3105.', detail:{"pm_id":16,"port":3105,"error":"EADDRINUSE"} },
+      { time:'2026-04-15 12:39:42', level:'INFO',  source:'pm2', category:'pm2', device:'WA-Finance',    message:'Start retried with port 3107 (success).', detail:{"pm_id":16,"port":3107,"pid":9440} },
+      { time:'2026-04-15 12:39:41', level:'DEBUG',  source:'pm2', category:'pm2', device:'WA-HRD',    message:'CPU sample 0.4%, heap 92 MB.', detail:{"pid":25110,"cpu":0.4,"heap_mb":92} },
+      { time:'2026-04-15 12:39:40', level:'DEBUG',  source:'pm2', category:'pm2', device:'WA-CS-01',    message:'Filesystem check OK (disk usage 61%).', detail:{"disk_used_pct":61} },
+      { time:'2026-04-15 12:39:39', level:'INFO',  source:'baileys', category:'baileys', device:'WA-CS-01',    message:'Session restored. Connection: open.', detail:{"account":"62812???001","platform":"Whatsapp MD","browser":"Chrome"} },
+      { time:'2026-04-15 12:39:38', level:'INFO',  source:'baileys', category:'baileys', device:'WA-CS-02',    message:'Pairing code requested for 62812???002.', detail:{"method":"pairing_code","code":"****-****"} },
+      { time:'2026-04-15 12:39:37', level:'WARN',  source:'baileys', category:'baileys', device:'WA-Notif',    message:'QR refreshed (expired).', detail:{"method":"qr","refresh_count":3} },
+      { time:'2026-04-15 12:39:36', level:'ERROR',  source:'baileys', category:'baileys', device:'WA-Marketing',    message:'Connection closed: 428 (stream error).', detail:{"code":428,"state":"reconnecting","attempt":2} },
+      { time:'2026-04-15 12:39:35', level:'INFO',  source:'baileys', category:'baileys', device:'WA-Marketing',    message:'Reconnecting... attempt 1/5.', detail:{"attempt":1,"delay_ms":1500} },
+      { time:'2026-04-15 12:39:34', level:'INFO',  source:'baileys', category:'baileys', device:'WA-Marketing',    message:'Connection opened after reconnect.', detail:{"attempt":1,"state":"open"} },
+      { time:'2026-04-15 12:39:33', level:'WARN',  source:'baileys', category:'baileys', device:'WA-Finance',    message:'Connection update: connecting -> disconnected.', detail:{"from":"connecting","to":"disconnected","code":403} },
+      { time:'2026-04-15 12:39:32', level:'ERROR',  source:'baileys', category:'baileys', device:'WA-Finance',    message:'Invalid session: logged out from device.', detail:{"state":"logged_out","code":403} },
+      { time:'2026-04-15 12:39:31', level:'INFO',  source:'baileys', category:'baileys', device:'WA-Finance',    message:'Logout completed, session files cleared.', detail:{"device":"WA-Finance","session_cleared":true} },
+      { time:'2026-04-15 12:39:30', level:'INFO',  source:'baileys', category:'baileys', device:'WA-HRD',    message:'Session restored from creds.json.', detail:{"account":"62813???006","file":"sessions/wa-d6/creds.json"} },
+      { time:'2026-04-15 12:39:29', level:'WARN',  source:'baileys', category:'baileys', device:'WA-CS-01',    message:'Presence update delayed (2.4s).', detail:{"presence":"available","delay_ms":2400} },
+      { time:'2026-04-15 12:39:28', level:'INFO',  source:'baileys', category:'baileys', device:'WA-CS-01',    message:'Group participants synced (12 groups).', detail:{"groups":12,"participants":143} },
+      { time:'2026-04-15 12:39:27', level:'DEBUG',  source:'baileys', category:'baileys', device:'WA-CS-02',    message:'Receiving messages.upsert event.', detail:{"event":"messages.upsert","count":1,"type":"notify"} },
+      { time:'2026-04-15 12:39:26', level:'DEBUG',  source:'baileys', category:'baileys', device:'WA-CS-02',    message:'Receiving presence.update event.', detail:{"event":"presence.update","number":"62812???002"} },
+      { time:'2026-04-15 12:39:25', level:'INFO',  source:'baileys', category:'baileys', device:'WA-Notif',    message:'QR code generated (waiting scan).', detail:{"method":"qr","size":260} },
+      { time:'2026-04-15 12:39:24', level:'INFO',  source:'baileys', category:'baileys', device:'WA-Notif',    message:'Scan successful, connecting to WhatsApp...', detail:{"method":"qr","step":"scan_success"} },
+      { time:'2026-04-15 12:39:23', level:'WARN',  source:'baileys', category:'baileys', device:'WA-Marketing',    message:'Rate limit warning from WA server.', detail:{"code":"rate_limit","retry_after_ms":5000} },
+      { time:'2026-04-15 12:39:22', level:'ERROR',  source:'baileys', category:'baileys', device:'WA-Marketing',    message:'Failed to decrypt message (session mismatch).', detail:{"error":"No session","message_id":"3EB0???9A"} },
+      { time:'2026-04-15 12:39:21', level:'INFO',  source:'baileys', category:'baileys', device:'WA-HRD',    message:'Contact sync completed (87 contacts).', detail:{"contacts":87} },
+      { time:'2026-04-15 12:39:20', level:'WARN',  source:'baileys', category:'baileys', device:'WA-HRD',    message:'Media download timeout (image, 2.1MB).', detail:{"type":"image","size_mb":2.1,"timeout_ms":15000} },
+      { time:'2026-04-15 12:39:19', level:'INFO',  source:'baileys', category:'baileys', device:'WA-CS-01',    message:'Media download success (document, 1.2MB).', detail:{"type":"document","size_mb":1.2,"path":"storage/media/???/invoice.pdf"} },
+      { time:'2026-04-15 12:39:18', level:'DEBUG',  source:'baileys', category:'baileys', device:'WA-CS-01',    message:'Socket heartbeat sent.', detail:{"interval_ms":30000} },
+      { time:'2026-04-15 12:39:17', level:'INFO',  source:'baileys', category:'baileys', device:'WA-CS-02',    message:'Pairing code approved, session created.', detail:{"method":"pairing_code","session":"sessions/wa-d2"} },
+      { time:'2026-04-15 12:39:16', level:'DEBUG',  source:'baileys', category:'baileys', device:'WA-Finance',    message:'Connection update event received.', detail:{"state":"disconnected","reason":"logout"} },
+      { time:'2026-04-15 12:39:15', level:'INFO',  source:'api', category:'message', device:'WA-CS-01',    message:'POST /message/text -> queued (msg_9f2).', detail:{"id":"msg_9f2","number":"62812???001","source":"rest_api","status":"pending"} },
+      { time:'2026-04-15 12:39:14', level:'INFO',  source:'baileys', category:'message', device:'WA-CS-01',    message:'ACK update msg_9f2 -> sent.', detail:{"id":"msg_9f2","wa_message_id":"3EB0???001","status":"sent"} },
+      { time:'2026-04-15 12:39:13', level:'INFO',  source:'baileys', category:'message', device:'WA-CS-01',    message:'ACK update msg_9f2 -> delivered.', detail:{"id":"msg_9f2","status":"delivered"} },
+      { time:'2026-04-15 12:39:12', level:'INFO',  source:'baileys', category:'message', device:'WA-CS-01',    message:'ACK update msg_9f2 -> read.', detail:{"id":"msg_9f2","status":"read"} },
+      { time:'2026-04-15 12:39:11', level:'INFO',  source:'baileys', category:'message', device:'WA-CS-01',    message:'Pesan masuk teks dari 62812???001.', detail:{"id":"in_m01","type":"text","source":"native","number":"62812???001"} },
+      { time:'2026-04-15 12:39:10', level:'INFO',  source:'api', category:'message', device:'WA-CS-01',    message:'POST /message/image -> queued (msg_img01).', detail:{"id":"msg_img01","type":"image","file":"promo.jpg","size":"820KB","status":"pending"} },
+      { time:'2026-04-15 12:39:09', level:'INFO',  source:'baileys', category:'message', device:'WA-CS-01',    message:'Media upload success (msg_img01).', detail:{"id":"msg_img01","url":"storage/media/???/promo.jpg"} },
+      { time:'2026-04-15 12:39:08', level:'INFO',  source:'baileys', category:'message', device:'WA-CS-01',    message:'ACK update msg_img01 -> delivered.', detail:{"id":"msg_img01","status":"delivered"} },
+      { time:'2026-04-15 12:39:07', level:'ERROR',  source:'api', category:'message', device:'WA-Marketing',    message:'Send failed: recipient invalid / timeout.', detail:{"id":"msg_fail_01","number":"62813???003","error":"timeout"} },
+      { time:'2026-04-15 12:39:06', level:'WARN',  source:'api', category:'message', device:'WA-Marketing',    message:'Retry send message msg_fail_01 (2/3).', detail:{"id":"msg_fail_01","attempt":2} },
+      { time:'2026-04-15 12:39:05', level:'ERROR',  source:'api', category:'message', device:'WA-Marketing',    message:'Send failed permanently msg_fail_01.', detail:{"id":"msg_fail_01","error":"invalid_recipient"} },
+      { time:'2026-04-15 12:39:04', level:'INFO',  source:'baileys', category:'message', device:'WA-CS-02',    message:'Pesan masuk video dari 62812???002.', detail:{"id":"in_v01","type":"video","file":"kendala.mp4","size":"4.2MB"} },
+      { time:'2026-04-15 12:39:03', level:'INFO',  source:'api', category:'message', device:'WA-CS-02',    message:'POST /message/text -> queued (msg_7a1).', detail:{"id":"msg_7a1","number":"62812???002","status":"pending"} },
+      { time:'2026-04-15 12:39:02', level:'INFO',  source:'baileys', category:'message', device:'WA-CS-02',    message:'ACK update msg_7a1 -> sent.', detail:{"id":"msg_7a1","status":"sent"} },
+      { time:'2026-04-15 12:39:01', level:'INFO',  source:'baileys', category:'message', device:'WA-CS-02',    message:'ACK update msg_7a1 -> read.', detail:{"id":"msg_7a1","status":"read"} },
+      { time:'2026-04-15 12:39:00', level:'INFO',  source:'baileys', category:'message', device:'WA-Notif',    message:'Pesan masuk audio/voice note.', detail:{"id":"in_a01","type":"audio","duration":"0:12","size":"180KB"} },
+      { time:'2026-04-15 12:38:59', level:'WARN',  source:'api', category:'message', device:'WA-Notif',    message:'Message queued but device WA disconnected.', detail:{"id":"msg_q01","device":"WA-Notif","status":"pending","reason":"wa_disconnected"} },
+      { time:'2026-04-15 12:38:58', level:'INFO',  source:'baileys', category:'message', device:'WA-Notif',    message:'Queued message flushed after reconnect (msg_q01).', detail:{"id":"msg_q01","status":"sent"} },
+      { time:'2026-04-15 12:38:57', level:'INFO',  source:'api', category:'message', device:'WA-Finance',    message:'POST /message/document -> queued (msg_doc01).', detail:{"id":"msg_doc01","type":"document","file":"invoice.pdf","size":"245KB","status":"pending"} },
+      { time:'2026-04-15 12:38:56', level:'INFO',  source:'baileys', category:'message', device:'WA-Finance',    message:'ACK update msg_doc01 -> delivered.', detail:{"id":"msg_doc01","status":"delivered"} },
+      { time:'2026-04-15 12:38:55', level:'INFO',  source:'baileys', category:'message', device:'WA-HRD',    message:'Pesan masuk teks dari 62813???006.', detail:{"id":"in_t02","type":"text","source":"native"} },
+      { time:'2026-04-15 12:38:54', level:'INFO',  source:'api', category:'message', device:'WA-HRD',    message:'POST /message/text via native fallback (msg_nat01).', detail:{"id":"msg_nat01","source":"native","status":"delivered"} },
+      { time:'2026-04-15 12:38:53', level:'WARN',  source:'baileys', category:'message', device:'WA-HRD',    message:'Duplicate message skipped (same wa_message_id).', detail:{"wa_message_id":"3EB0???777","skipped":true} },
+      { time:'2026-04-15 12:38:52', level:'DEBUG',  source:'api', category:'message', device:'WA-CS-01',    message:'Message payload validated (type=text).', detail:{"valid":true,"length":42} },
+      { time:'2026-04-15 12:38:51', level:'WARN',  source:'webhook', category:'webhook', device:'WA-CS-02',    message:'webhook1 retry 2/3 (timeout 5000ms).', detail:{"event":"messages.upsert","url":"https://hook.???/a","attempt":2,"http_status":null} },
+      { time:'2026-04-15 12:38:50', level:'INFO',  source:'webhook', category:'webhook', device:'WA-CS-02',    message:'webhook1 delivered (status 200).', detail:{"event":"messages.upsert","http_status":200,"attempt":3} },
+      { time:'2026-04-15 12:38:49', level:'INFO',  source:'webhook', category:'webhook', device:'WA-CS-01',    message:'webhook1 delivered (status 200).', detail:{"event":"messages.upsert","http_status":200,"attempt":1} },
+      { time:'2026-04-15 12:38:48', level:'WARN',  source:'webhook', category:'webhook', device:'WA-CS-01',    message:'webhook2 returned 429 (rate limited).', detail:{"event":"connection.open","http_status":429,"retry_after_ms":2000} },
+      { time:'2026-04-15 12:38:47', level:'INFO',  source:'webhook', category:'webhook', device:'WA-CS-01',    message:'webhook2 delivered after backoff.', detail:{"event":"connection.open","http_status":200,"attempt":2} },
+      { time:'2026-04-15 12:38:46', level:'ERROR',  source:'webhook', category:'webhook', device:'WA-Marketing',    message:'webhook1 failed (DNS lookup failed).', detail:{"event":"messages.upsert","url":"https://hook.???/m","error":"ENOTFOUND"} },
+      { time:'2026-04-15 12:38:45', level:'WARN',  source:'webhook', category:'webhook', device:'WA-Marketing',    message:'webhook1 disabled after 5 consecutive failures.', detail:{"event":"messages.upsert","failures":5} },
+      { time:'2026-04-15 12:38:44', level:'INFO',  source:'webhook', category:'webhook', device:'WA-Notif',    message:'webhook1 delivered (status 201).', detail:{"event":"message.status","http_status":201,"attempt":1} },
+      { time:'2026-04-15 12:38:43', level:'DEBUG',  source:'webhook', category:'webhook', device:'WA-Notif',    message:'Webhook payload signed (HMAC).', detail:{"algo":"sha256","signature":"???"} },
+      { time:'2026-04-15 12:38:42', level:'INFO',  source:'webhook', category:'webhook', device:'WA-Finance',    message:'webhook2 delivered (status 200).', detail:{"event":"messages.upsert","http_status":200} },
+      { time:'2026-04-15 12:38:41', level:'ERROR',  source:'webhook', category:'webhook', device:'WA-Finance',    message:'webhook2 failed (SSL certificate expired).', detail:{"event":"messages.upsert","error":"CERT_HAS_EXPIRED"} },
+      { time:'2026-04-15 12:38:40', level:'WARN',  source:'webhook', category:'webhook', device:'WA-HRD',    message:'webhook1 slow response (4300ms).', detail:{"event":"presence.update","duration_ms":4300} },
+      { time:'2026-04-15 12:38:39', level:'INFO',  source:'webhook', category:'webhook', device:'WA-HRD',    message:'webhook1 delivered (status 204).', detail:{"event":"presence.update","http_status":204} },
+      { time:'2026-04-15 12:38:38', level:'DEBUG',  source:'webhook', category:'webhook', device:'WA-CS-02',    message:'Webhook event filtered by WEBHOOK_ALLOWED_EVENTS.', detail:{"event":"call.offer","allowed":false} },
+      { time:'2026-04-15 12:38:37', level:'INFO',  source:'webhook', category:'webhook', device:'WA-CS-01',    message:'Webhook event allowed: messages.upsert.', detail:{"event":"messages.upsert","allowed":true} },
+      { time:'2026-04-15 12:38:36', level:'WARN',  source:'webhook', category:'webhook', device:'WA-CS-01',    message:'Webhook queue backlog 12 events.', detail:{"queue":12,"threshold":10} },
+      { time:'2026-04-15 12:38:35', level:'INFO',  source:'webhook', category:'webhook', device:'WA-CS-01',    message:'Webhook queue drained.', detail:{"queue":0} },
+      { time:'2026-04-15 12:38:34', level:'ERROR',  source:'webhook', category:'webhook', device:'WA-Notif',    message:'Webhook payload dropped (invalid URL config).', detail:{"event":"connection.close","error":"invalid_url"} },
+      { time:'2026-04-15 12:38:33', level:'INFO',  source:'webhook', category:'webhook', device:'WA-Notif',    message:'Webhook config reloaded after edit.', detail:{"webhook1":"https://hook.???/n1","webhook2":"-"} },
+      { time:'2026-04-15 12:38:32', level:'WARN',  source:'webhook', category:'webhook', device:'WA-Marketing',    message:'Webhook event retried with base64 payload.', detail:{"event":"messages.upsert","base64":true,"attempt":2} },
+      { time:'2026-04-15 12:38:31', level:'INFO',  source:'webhook', category:'webhook', device:'WA-Marketing',    message:'Webhook delivered with base64 payload.', detail:{"event":"messages.upsert","http_status":200,"base64":true} },
+      { time:'2026-04-15 12:38:30', level:'DEBUG',  source:'webhook', category:'webhook', device:'WA-Finance',    message:'Webhook token attached (masked).', detail:{"token":"***"} },
+      { time:'2026-04-15 12:38:29', level:'ERROR',  source:'webhook', category:'webhook', device:'WA-HRD',    message:'Webhook failed: 500 from receiver.', detail:{"event":"group_participants","http_status":500} },
+      { time:'2026-04-15 12:38:28', level:'WARN',  source:'webhook', category:'webhook', device:'WA-HRD',    message:'Webhook retry scheduled in 10s.', detail:{"event":"group_participants","retry_in_ms":10000} }
+    ];;
+
+    function init(){
+      logs = seed.slice();
+      const sel = document.getElementById('filterDevice');
+      devices.forEach(d=>{
+        const o=document.createElement('option'); o.value=d.name; o.textContent=d.name; sel.appendChild(o);
+      });
+      renderLogs();
+    }
+
+    function categoryOf(log){
+      if (log.category) return log.category;
+      if (['pm2'].includes(log.source)) return 'pm2';
+      if (['baileys'].includes(log.source)) return 'baileys';
+      if (['api'].includes(log.source)) return 'message';
+      if (['webhook'].includes(log.source)) return 'webhook';
+      if (['controller'].includes(log.source)) return 'audit';
+      return 'all';
+    }
+
+    function setCategory(cat){
+      activeCategory = cat;
+      ['all','pm2','baileys','message','webhook','audit'].forEach(c=>{
+        const el=document.getElementById('tab'+c.charAt(0).toUpperCase()+c.slice(1));
+        if(el) el.className=(c===cat?'tab-active':'tab-inactive')+' px-4 py-2.5 rounded-xl text-sm font-semibold transition';
+      });
+      renderLogs();
+    }
+
+    function getFiltered(){
+      const q=(document.getElementById('searchInput').value||'').toLowerCase().trim();
+      const dev=document.getElementById('filterDevice').value;
+      const lvl=document.getElementById('filterLevel').value;
+      const src=document.getElementById('filterSource').value;
+      const rng=document.getElementById('filterRange').value;
+      return logs.filter(l=>{
+        if(activeCategory!=='all' && categoryOf(l)!==activeCategory) return false;
+        if(dev!=='all' && l.device!==dev) return false;
+        if(lvl!=='all' && l.level!==lvl) return false;
+        if(src!=='all' && l.source!==src) return false;
+        if(rng==='15m' && l.time < '2026-04-15 12:25') return false;
+        if(rng==='1h' && l.time < '2026-04-15 11:40') return false;
+        if(q){ const hay=[l.time,l.level,l.source,l.device,l.message,JSON.stringify(l.detail||{})].join(' ').toLowerCase(); if(!hay.includes(q)) return false; }
+        return true;
+      }).sort((a,b)=> b.time.localeCompare(a.time));
+    }
+
+    function levelBadge(level){
+      const map={
+        INFO:'bg-sky-50 text-sky-700',
+        WARN:'bg-amber-50 text-amber-700',
+        ERROR:'bg-rose-50 text-rose-700',
+        DEBUG:'bg-slate-100 text-slate-600'
+      };
+      return '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold '+(map[level]||map.DEBUG)+'">'+level+'</span>';
+    }
+    function sourceBadge(src){
+      const map={
+        pm2:'bg-orange-50 text-brand-700',
+        baileys:'bg-emerald-50 text-emerald-700',
+        api:'bg-sky-50 text-sky-700',
+        webhook:'bg-violet-50 text-violet-700',
+        controller:'bg-indigo-50 text-indigo-700'
+      };
+      return '<span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold '+(map[src]||map.controller)+'">'+src+'</span>';
+    }
+
+    function renderLogs(){
+      const rows=getFiltered();
+      document.getElementById('logCount').textContent=rows.length+' log';
+      document.getElementById('statTotal').textContent=logs.length;
+      document.getElementById('statError').textContent=logs.filter(l=>l.level==='ERROR').length;
+      document.getElementById('statWarn').textContent=logs.filter(l=>l.level==='WARN').length;
+
+      const tbody=document.getElementById('logTable');
+      if(!rows.length){
+        tbody.innerHTML='<tr><td colspan="6" class="px-6 py-12 text-center text-sm text-muted">Tidak ada log untuk filter ini.</td></tr>';
+        return;
+      }
+      tbody.innerHTML=rows.map((l,i)=>{
+        const detailId='detail-'+i;
+        return '<tr class="log-row cursor-pointer" onclick="toggleDetail(\'' + detailId + '\')">'+
+          '<td class="px-3 sm:px-5 py-3 text-xs text-muted font-mono break-words">'+escapeHtml(l.time)+'</td>'+
+          '<td class="px-4 py-3">'+levelBadge(l.level)+'</td>'+
+          '<td class="px-4 py-3">'+sourceBadge(l.source)+'</td>'+
+          '<td class="px-4 py-3 text-sm text-ink/80">'+escapeHtml(l.device)+'</td>'+
+          '<td class="px-3 sm:px-4 py-3 text-sm text-ink/85 break-words">'+escapeHtml(l.message)+'</td>'+
+          '<td class="px-4 py-3"><span class="text-xs font-semibold text-brand-700">JSON ▾</span></td>'+
+        '</tr>'+
+        '<tr class="log-detail" id="'+detailId+'"><td colspan="6" class="p-0 bg-[#FFFCFA] border-b border-orange-100">'+
+          '<div class="w-full p-4 sm:p-6">'+
+            '<div class="w-full">'+
+              '<p class="text-sm font-bold text-muted uppercase mb-2">Konteks</p>'+
+              '<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 w-full">'+
+                '<div class="p-3 rounded-xl bg-white border border-orange-100 min-w-0"><span class="text-muted text-[11px]">Kategori</span><p class="font-semibold mt-0.5 truncate">'+escapeHtml(categoryOf(l))+'</p></div>'+
+                '<div class="p-3 rounded-xl bg-white border border-orange-100 min-w-0"><span class="text-muted text-[11px]">Level</span><p class="font-semibold mt-0.5 truncate">'+escapeHtml(l.level)+'</p></div>'+
+                '<div class="p-3 rounded-xl bg-white border border-orange-100 min-w-0"><span class="text-muted text-[11px]">Sumber</span><p class="font-semibold mt-0.5 truncate">'+escapeHtml(l.source)+'</p></div>'+
+                '<div class="p-3 rounded-xl bg-white border border-orange-100 min-w-0"><span class="text-muted text-[11px]">Device</span><p class="font-semibold mt-0.5 truncate">'+escapeHtml(l.device)+'</p></div>'+
+                '<div class="p-3 rounded-xl bg-white border border-orange-100 min-w-0"><span class="text-muted text-[11px]">Waktu</span><p class="font-mono font-semibold mt-0.5 truncate">'+escapeHtml(l.time)+'</p></div>'+
+              '</div>'+
+            '</div>'+
+            '<div class="w-full mt-5">'+
+              '<p class="text-xs font-bold text-muted uppercase mb-2">Detail terstruktur</p>'+
+              '<pre class="w-full bg-[#1f1a17] text-[#FBE9DD] rounded-2xl p-4 text-sm overflow-auto scrollbar-thin whitespace-pre-wrap break-words">'+escapeHtml(JSON.stringify(l.detail||{},null,2))+'</pre>'+
+            '</div>'+
+          '</div>'+
+        '</td></tr>';
+      }).join('');
+    }
+
+    function toggleDetail(id){ document.getElementById(id).classList.toggle('show'); }
+    function resetDummyLogs(){
+      logs = seed.slice();
+      renderLogs();
+      appAlert('Dummy log berhasil dimuat ulang.', 'success', 'Dummy dimuat');
+    }
+    async function clearLogs(){
+      const ok = await appConfirm({ title:'Clear log', message:'Clear semua log? (simulasi)', confirmText:'Ya, clear', danger:true });
+      if(!ok) return;
+      logs=[]; renderLogs();
+    }
+    function downloadLogs(){
+      const text=getFiltered().map(l=>JSON.stringify(l)).join('\\n');
+      const blob=new Blob([text],{type:'application/jsonl'});
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='wa-manager-logs.jsonl'; a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+    }
+    function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];}); }
+
+    init();
+  </script>
+</body>
+</html>

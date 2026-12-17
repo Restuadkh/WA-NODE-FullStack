@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WA Manager - Riwayat Pesan</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Plus Jakarta Sans', 'ui-sans-serif', 'system-ui'] },
+          colors: {
+            brand: { 50:'#FFF7F1',100:'#FFEBDD',200:'#FFD4B8',300:'#FFB985',400:'#FF9A52',500:'#F97316',600:'#EA6A0A',700:'#C25107',800:'#9A4010',900:'#7C3610' },
+            ink: '#2B2B2B',
+            muted: '#7A7A7A',
+            surface: '#FFFDFC',
+          },
+          boxShadow: {
+            soft: '0 8px 24px rgba(255, 140, 50, 0.08)',
+            card: '0 2px 10px rgba(43, 43, 43, 0.04)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background: #FFF8F3; }
+    .scrollbar-thin::-webkit-scrollbar { height: 8px; width: 8px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #F3D7C3; border-radius: 999px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .chat-bg { background-color: #FBF3EE; background-image: radial-gradient(#f1e3d8 0.8px, transparent 0.8px); background-size: 18px 18px; }
+    .bubble-in { background: #FFFFFF; border: 1px solid #F3E6DC; border-top-left-radius: 6px; }
+    .bubble-out { background: #FFF1E6; border: 1px solid #FADFCB; border-top-right-radius: 6px; }
+    .tab-active { background: #F97316; color: white; box-shadow: 0 6px 16px rgba(249,115,22,0.25); }
+    .tab-inactive { color: #7A7A7A; }
+    .tab-inactive:hover { background: #FFF1E8; color: #C25107; }
+    .msg-row:hover .msg-meta { opacity: 1; }
+    audio { height: 36px; max-width: 260px; }
+    .media-card img { display:block; }
+  </style>
+</head>
+<body class="font-sans text-ink min-h-screen">
+  <div class="min-h-screen flex">
+    <!-- Sidebar -->
+    <aside class="w-[260px] bg-white/80 backdrop-blur border-r border-orange-100/80 px-5 py-6 flex flex-col sticky top-0 h-screen">
+      <div class="flex items-center gap-3 px-2 mb-10">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 text-white flex items-center justify-center shadow-soft">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <div>
+          <p class="font-extrabold text-lg leading-tight tracking-tight">WA Manager</p>
+          <p class="text-xs text-muted">Node Controller</p>
+        </div>
+      </div>
+
+      <p class="px-3 text-[11px] font-bold tracking-[0.18em] text-orange-300 mb-3">MENU</p>
+      <nav class="space-y-1.5 flex-1">
+        <a href="index.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          </span>
+          Dashboard
+        </a>
+        <a href="messages.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-brand-50 text-brand-700 font-semibold">
+          <span class="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center shadow-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 10h8M8 14h5"/></svg>
+          </span>
+          Riwayat Pesan
+        </a>
+        <a href="logs.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>
+          </span>
+          Logs Proses
+        </a>
+        <a href="settings.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 1-2.1-.27l-.13-.13a2 2 0 0 0-2.83 0l-.31.31a2 2 0 0 0 0 2.83l.13.13a2 2 0 0 1 .27 2.1l-.09.15a2 2 0 0 1-1.74 1H2a2 2 0 0 0-2 2v.44a2 2 0 0 0 2 2h.18a2 2 0 0 1 1.74 1l.09.15a2 2 0 0 1-.27 2.1l-.13.13a2 2 0 0 0 0 2.83l.31.31a2 2 0 0 0 2.83 0l.13-.13a2 2 0 0 1 2.1-.27l.15.09a2 2 0 0 1 1 1.74V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 1 2.1.27l.13.13a2 2 0 0 0 2.83 0l.31-.31a2 2 0 0 0 0-2.83l-.13-.13a2 2 0 0 1-.27-2.1l.09-.15a2 2 0 0 1 1.74-1H22a2 2 0 0 0 2-2v-.44a2 2 0 0 0-2-2h-.18a2 2 0 0 1-1.74-1l-.09-.15a2 2 0 0 1 .27-2.1l.13-.13a2 2 0 0 0 0-2.83l-.31-.31a2 2 0 0 0-2.83 0l-.13.13a2 2 0 0 1-2.1.27l-.15-.09a2 2 0 0 1-1-1.74V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </span>
+          Pengaturan
+        </a>
+        <a href="api-docs.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+          </span>
+          API Docs
+        </a>
+      </nav>
+
+      <div class="mt-6 p-4 rounded-3xl bg-gradient-to-br from-brand-50 to-orange-100/70 border border-orange-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-white flex items-center justify-center text-brand-600 font-bold shadow-sm">R</div>
+          <div class="min-w-0">
+            <p class="font-semibold text-sm truncate">Restu</p>
+            <p class="text-xs text-muted truncate">restu@workspace.local</p>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-xs">
+          <span class="px-2.5 py-1 rounded-full bg-white text-brand-700 font-semibold">Admin</span>
+          <span class="text-muted">v0.1 mockup</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="flex-1 min-w-0">
+      <header class="px-8 py-5 flex items-center justify-between gap-4">
+        <div>
+          <p class="text-sm text-muted">Monitoring pesan WhatsApp</p>
+          <h1 class="text-3xl font-extrabold tracking-tight text-ink mt-1">Riwayat Pesan</h1>
+          <p class="text-sm text-muted mt-1">Pantau pesan masuk/keluar, sumber pengiriman, status ACK, dan media.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="hidden md:flex items-center gap-2 bg-white border border-orange-100 rounded-2xl px-4 py-3 shadow-card min-w-[280px]">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-orange-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="globalSearch" oninput="renderAll()" type="text" placeholder="Cari nomor / isi pesan..." class="w-full outline-none text-sm bg-transparent placeholder:text-orange-200" />
+          </div>
+        </div>
+      </header>
+
+      <div class="px-8 pb-8 space-y-5">
+        <!-- Stats -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <p class="text-sm text-muted font-medium">Total Pesan (hari ini)</p>
+            <p class="text-3xl font-extrabold mt-2" id="statTotal">0</p>
+            <p class="text-xs text-muted mt-2">Dari device yang bisa Anda akses</p>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <p class="text-sm text-muted font-medium">Pesan Masuk</p>
+            <p class="text-3xl font-extrabold mt-2 text-emerald-600" id="statIn">0</p>
+            <p class="text-xs text-muted mt-2">Inbound message</p>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <p class="text-sm text-muted font-medium">Pesan Keluar</p>
+            <p class="text-3xl font-extrabold mt-2 text-brand-600" id="statOut">0</p>
+            <p class="text-xs text-muted mt-2"><span id="statApi">0</span> via API ? <span id="statNative">0</span> murni</p>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <p class="text-sm text-muted font-medium">Perlu Perhatian</p>
+            <p class="text-3xl font-extrabold mt-2 text-rose-600" id="statFail">0</p>
+            <p class="text-xs text-muted mt-2">Pending / gagal kirim</p>
+          </div>
+        </section>
+
+        <!-- Filters + View toggle -->
+        <section class="bg-white rounded-[24px] border border-orange-100 shadow-card p-4">
+          <div class="flex flex-col xl:flex-row xl:items-end gap-3 justify-between">
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 flex-1">
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Device</span>
+                <select id="fDevice" onchange="renderAll()" class="mt-1.5 w-full bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand-200">
+                  <option value="all">Semua device</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Arah</span>
+                <select id="fDir" onchange="renderAll()" class="mt-1.5 w-full bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand-200">
+                  <option value="all">Masuk & Keluar</option>
+                  <option value="in">Masuk</option>
+                  <option value="out">Keluar</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Sumber</span>
+                <select id="fSource" onchange="renderAll()" class="mt-1.5 w-full bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand-200">
+                  <option value="all">Semua sumber</option>
+                  <option value="rest_api">REST API</option>
+                  <option value="native">Pesan murni</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Status (keluar)</span>
+                <select id="fStatus" onchange="renderAll()" class="mt-1.5 w-full bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand-200">
+                  <option value="all">Semua status</option>
+                  <option value="pending">Pending</option>
+                  <option value="sent">Terkirim</option>
+                  <option value="delivered">Diterima</option>
+                  <option value="read">Terbaca</option>
+                  <option value="failed">Gagal</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Tipe</span>
+                <select id="fType" onchange="renderAll()" class="mt-1.5 w-full bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand-200">
+                  <option value="all">Semua tipe</option>
+                  <option value="text">Teks</option>
+                  <option value="image">Gambar</option>
+                  <option value="video">Video</option>
+                  <option value="audio">Audio</option>
+                  <option value="document">Dokumen</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-[11px] font-bold tracking-wide text-muted uppercase">Tampilan</span>
+                <div class="mt-1.5 flex items-center gap-1 bg-brand-50/70 p-1 rounded-xl border border-orange-100">
+                  <button id="viewChatBtn" onclick="setView('chat')" class="tab-active flex-1 px-3 py-2 rounded-lg text-xs font-semibold transition">Chat</button>
+                  <button id="viewTableBtn" onclick="setView('table')" class="tab-inactive flex-1 px-3 py-2 rounded-lg text-xs font-semibold transition">Tabel</button>
+                </div>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- Chat layout -->
+        <section id="chatView" class="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-4">
+          <!-- Conversation list -->
+          <div class="bg-white rounded-[28px] border border-orange-100 shadow-card overflow-hidden flex flex-col min-h-[680px]">
+            <div class="px-5 py-4 border-b border-orange-100 bg-[#FFFCFA]">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="font-bold text-lg">Percakapan</h3>
+                  <p class="text-xs text-muted mt-0.5">Kontak berdasarkan device & filter</p>
+                </div>
+                <span id="convCount" class="text-xs font-semibold text-brand-700 bg-brand-50 px-2.5 py-1 rounded-full">0</span>
+              </div>
+            </div>
+            <div id="convList" class="flex-1 overflow-y-auto scrollbar-thin divide-y divide-orange-50"></div>
+          </div>
+
+          <!-- Chat panel -->
+          <div class="bg-white rounded-[28px] border border-orange-100 shadow-card overflow-hidden flex flex-col min-h-[680px]">
+            <!-- Chat header -->
+            <div class="px-6 py-4 border-b border-orange-100 bg-[#FFFCFA] flex items-center justify-between gap-4">
+              <div class="flex items-center gap-3 min-w-0">
+                <div id="chatAvatar" class="w-11 h-11 rounded-2xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold">-</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 id="chatName" class="font-bold text-lg truncate">Pilih percakapan</h3>
+                    <span id="chatDeviceBadge" class="hidden px-2.5 py-1 rounded-full bg-orange-50 text-brand-700 text-[11px] font-semibold border border-orange-100"></span>
+                  </div>
+                  <p id="chatSub" class="text-xs text-muted mt-0.5 truncate">Riwayat pesan akan tampil di sini.</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 text-xs text-muted">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Sinkron</span>
+              </div>
+            </div>
+
+            <!-- Messages -->
+            <div id="chatMessages" class="flex-1 overflow-y-auto scrollbar-thin chat-bg p-6 space-y-3">
+              <div class="h-full min-h-[420px] flex items-center justify-center text-center text-muted">
+                <div>
+                  <div class="w-14 h-14 rounded-2xl bg-white border border-orange-100 shadow-card flex items-center justify-center mx-auto mb-3 text-brand-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  </div>
+                  <p class="font-semibold text-ink">Belum ada percakapan dipilih</p>
+                  <p class="text-sm mt-1">Pilih kontak di sebelah kiri untuk melihat riwayat.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Legend -->
+            <div class="px-6 py-2.5 border-t border-orange-100 bg-[#FFFCFA] flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-muted">
+              <span class="font-semibold text-ink/70">Legenda status keluar:</span>
+              <span class="inline-flex items-center gap-1.5"><span class="text-slate-400">??</span>Pending</span>
+              <span class="inline-flex items-center gap-1.5"><span class="text-slate-400">?</span>Terkirim</span>
+              <span class="inline-flex items-center gap-1.5"><span class="text-slate-500">??</span>Diterima</span>
+              <span class="inline-flex items-center gap-1.5"><span class="text-sky-500 font-semibold">??</span>Terbaca</span>
+              <span class="inline-flex items-center gap-1.5"><span class="text-rose-500">!</span>Gagal</span>
+              <span class="ml-auto inline-flex items-center gap-2"><span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100 font-semibold">REST API</span><span class="px-2 py-0.5 rounded-full bg-orange-50 text-brand-700 border border-orange-100 font-semibold">PESAN MURNI</span></span>
+            </div>
+
+            <!-- Composer (balas/kirim pesan) -->
+            <div class="border-t border-orange-100 bg-white px-5 py-4">
+              <div class="flex items-center justify-between gap-3 mb-3">
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold text-ink">Kirim pesan / balas</p>
+                  <p id="composerContext" class="text-xs text-muted truncate">Pilih percakapan untuk mulai mengirim pesan.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-100 text-[10px] font-bold tracking-wide">VIA REST API</span>
+                  <select id="sendDeviceSelect" onchange="syncComposerContext()" class="bg-brand-50/60 border border-orange-100 text-xs rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-brand-200 max-w-[180px]">
+                    <option value="">Pilih device</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Attachment preview -->
+              <div id="attachmentPreview" class="hidden mb-3 p-3 rounded-2xl border border-orange-100 bg-brand-50/40">
+                <div class="flex items-start gap-3">
+                  <div id="attThumb" class="w-14 h-14 rounded-xl bg-white border border-orange-100 flex items-center justify-center overflow-hidden flex-shrink-0 text-brand-600"></div>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <p id="attName" class="text-sm font-semibold truncate">file</p>
+                        <p id="attMeta" class="text-xs text-muted">-</p>
+                      </div>
+                      <button onclick="clearAttachment(true)" class="w-8 h-8 rounded-lg hover:bg-orange-100 text-muted flex items-center justify-center flex-shrink-0" title="Hapus lampiran">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                      </button>
+                    </div>
+                    <input id="attCaption" type="text" placeholder="Tambahkan caption (opsional)..." class="mt-2 w-full bg-white border border-orange-100 rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-brand-200" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-end gap-2">
+                <div class="relative">
+                  <button onclick="toggleAttachMenu()" class="w-11 h-11 rounded-2xl bg-orange-50 hover:bg-orange-100 text-brand-600 flex items-center justify-center border border-orange-100 transition" title="Lampirkan file">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.44 11.05-9.19 9.19a6 6 0 1 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 1 1-2.83-2.83l8.49-8.48"/></svg>
+                  </button>
+                  <div id="attachMenu" class="hidden absolute bottom-14 left-0 w-52 bg-white border border-orange-100 rounded-2xl shadow-2xl p-2 z-20">
+                    <button onclick="pickAttachment('image')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-brand-50 text-sm text-ink/80">
+                      <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>
+                      Gambar
+                    </button>
+                    <button onclick="pickAttachment('video')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-brand-50 text-sm text-ink/80">
+                      <span class="w-8 h-8 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg></span>
+                      Video
+                    </button>
+                    <button onclick="pickAttachment('audio')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-brand-50 text-sm text-ink/80">
+                      <span class="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+                      Audio
+                    </button>
+                    <button onclick="pickAttachment('document')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-brand-50 text-sm text-ink/80">
+                      <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg></span>
+                      Dokumen
+                    </button>
+                  </div>
+                  <input id="fileImage" type="file" accept="image/*" class="hidden" onchange="handleFilePicked(event,'image')" />
+                  <input id="fileVideo" type="file" accept="video/*" class="hidden" onchange="handleFilePicked(event,'video')" />
+                  <input id="fileAudio" type="file" accept="audio/*" class="hidden" onchange="handleFilePicked(event,'audio')" />
+                  <input id="fileDocument" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.zip,.rar,*/*" class="hidden" onchange="handleFilePicked(event,'document')" />
+                </div>
+
+                <div class="flex-1">
+                  <textarea id="messageInput" rows="1" oninput="autoGrow(this)" onkeydown="composerKeydown(event)" placeholder="Ketik pesan balasan..." class="w-full bg-brand-50/40 border border-orange-100 rounded-2xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200 resize-none max-h-36"></textarea>
+                </div>
+
+                <button onclick="sendMessage()" class="h-11 px-5 rounded-2xl bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm shadow-soft flex items-center gap-2 transition flex-shrink-0">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                  Kirim
+                </button>
+              </div>
+              <p class="mt-2 text-[11px] text-muted">Simulasi: pesan keluar ditandai <span class="font-semibold text-sky-700">REST API</span> dengan status awal <span class="font-semibold">Pending</span>, lalu diperbarui oleh event ACK (terkirim/diterima/terbaca). Enter untuk kirim, Shift+Enter baris baru.</p>
+            </div>
+          </div>
+        </section>          </div>
+        </section>
+
+        <!-- Table view -->
+        <section id="tableView" class="hidden bg-white rounded-[28px] border border-orange-100 shadow-card overflow-hidden">
+          <div class="px-6 py-5 border-b border-orange-100 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+            <div>
+              <h3 class="font-bold text-lg">Log Pesan (Tabel)</h3>
+              <p class="text-sm text-muted">Tampilan audit untuk pesan masuk/keluar.</p>
+            </div>
+            <div class="flex items-center gap-3">
+              <p id="tableCount" class="text-sm text-muted">0 pesan</p>
+              <button onclick="openNewMessage()" class="inline-flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold px-4 py-2.5 rounded-xl shadow-soft transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                Pesan Baru
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto scrollbar-thin">
+            <table class="w-full min-w-[1100px]">
+              <thead>
+                <tr class="text-left text-xs font-bold tracking-wider text-muted uppercase bg-[#FFFBF8]">
+                  <th class="px-6 py-4">Waktu</th>
+                  <th class="px-4 py-4">Device</th>
+                  <th class="px-4 py-4">Arah</th>
+                  <th class="px-4 py-4">Kontak</th>
+                  <th class="px-4 py-4">Pesan</th>
+                  <th class="px-4 py-4">Sumber</th>
+                  <th class="px-4 py-4">Status</th>
+                </tr>
+              </thead>
+              <tbody id="msgTableBody" class="divide-y divide-orange-50"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+
+  <!-- New Message Modal -->
+  <div id="newMsgModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/30 backdrop-blur-[2px]" onclick="if(event.target===this) closeNewMessage()">
+    <div class="bg-white w-full max-w-2xl rounded-[28px] border border-orange-100 shadow-2xl overflow-hidden">
+      <div class="px-6 py-5 border-b border-orange-100 flex items-center justify-between bg-[#FFFCFA]">
+        <div>
+          <h3 class="text-xl font-extrabold">Pesan Baru</h3>
+          <p class="text-sm text-muted mt-0.5">Kirim pesan keluar via REST API ke nomor tujuan.</p>
+        </div>
+        <button onclick="closeNewMessage()" class="w-10 h-10 rounded-xl hover:bg-orange-50 text-muted flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label class="block">
+            <span class="text-sm font-semibold text-ink/80">Device pengirim</span>
+            <select id="nmDevice" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"></select>
+          </label>
+          <label class="block">
+            <span class="text-sm font-semibold text-ink/80">Nomor tujuan</span>
+            <input id="nmNumber" type="text" placeholder="62812xxxxxxx" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200" />
+          </label>
+        </div>
+        <label class="block">
+          <span class="text-sm font-semibold text-ink/80">Tipe pesan</span>
+          <select id="nmType" onchange="toggleNmFields()" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200">
+            <option value="text">Teks</option>
+            <option value="image">Gambar</option>
+            <option value="video">Video</option>
+            <option value="audio">Audio</option>
+            <option value="document">Dokumen</option>
+          </select>
+        </label>
+        <div id="nmFileWrap" class="hidden">
+          <label class="block">
+            <span class="text-sm font-semibold text-ink/80">File lampiran</span>
+            <input id="nmFile" type="file" class="mt-2 w-full rounded-xl border border-orange-100 bg-white px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-brand-200 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-orange-50 file:text-brand-700 file:font-semibold" />
+          </label>
+        </div>
+        <label class="block">
+          <span id="nmTextLabel" class="text-sm font-semibold text-ink/80">Pesan teks</span>
+          <textarea id="nmText" rows="4" placeholder="Tulis pesan..." class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"></textarea>
+        </label>
+        <div class="p-3 rounded-2xl bg-brand-50/60 border border-orange-100 text-xs text-muted">
+          <span class="font-semibold text-brand-700">Catatan:</span> pesan akan dikirim lewat backend (REST API) dan dicatat dengan status awal <b>Pending</b>.
+        </div>
+      </div>
+      <div class="px-6 py-5 border-t border-orange-100 flex items-center justify-end gap-3 bg-[#FFFCFA]">
+        <button onclick="closeNewMessage()" class="px-5 py-3 rounded-xl text-sm font-semibold text-muted hover:bg-orange-50">Batal</button>
+        <button onclick="submitNewMessage()" class="px-5 py-3 rounded-xl text-sm font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-soft">Kirim (Simulasi)</button>
+      </div>
+    </div>
+  </div>
+  <!-- Media preview modal -->
+  <div id="mediaModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/40 backdrop-blur-[2px]" onclick="if(event.target===this) closeMedia()">
+    <div class="bg-white w-full max-w-3xl rounded-[28px] border border-orange-100 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-orange-100 flex items-center justify-between bg-[#FFFCFA]">
+        <div>
+          <p id="mediaTitle" class="font-bold">Preview Media</p>
+          <p id="mediaSub" class="text-xs text-muted">Dummy preview</p>
+        </div>
+        <button onclick="closeMedia()" class="w-10 h-10 rounded-xl hover:bg-orange-50 text-muted flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="mediaBody" class="p-5 bg-[#FFFBF8] flex items-center justify-center min-h-[260px]"></div>
+    </div>
+  </div>
+
+    <script src="ui-alert.js"></script>
+<script>
+    // Dummy user & accessible devices (selaras dengan dashboard: 1 device max 2 user)
+    const currentUser = { id: 'u1', name: 'Restu' };
+    const devices = [
+      { id: 'd1', name: 'WA-CS-01', owner: 'u1', sharedWith: 'u2' },
+      { id: 'd2', name: 'WA-CS-02', owner: 'u1', sharedWith: null },
+      { id: 'd3', name: 'WA-Marketing', owner: 'u1', sharedWith: 'u3' },
+      { id: 'd5', name: 'WA-Finance', owner: 'u2', sharedWith: 'u1' }, // shared to me
+    ];
+    const accessibleDevices = devices.filter(d => d.owner === currentUser.id || d.sharedWith === currentUser.id);
+
+    // Dummy messages (masuk/keluar, sumber, status, media)
+    const messages = [
+      // WA-CS-01 / Andi
+      { id:'m1', deviceId:'d1', contact:'Andi Saputra', number:'628111000111', dir:'in',  source:'native',   type:'text',  text:'Halo min, saya mau tanya promo hari ini ada?', time:'2026-04-15 09:10', ts:1713147000000 },
+      { id:'m2', deviceId:'d1', contact:'Andi Saputra', number:'628111000111', dir:'out', source:'rest_api', type:'text',  text:'Halo Kak Andi! Ada promo khusus hari ini ya ??', time:'2026-04-15 09:11', ts:1713147060000, status:'read' },
+      { id:'m3', deviceId:'d1', contact:'Andi Saputra', number:'628111000111', dir:'out', source:'native',   type:'image', caption:'Ini poster promonya kak.', mediaUrl:'https://images.unsplash.com/photo-1607082349566-187342175e2f?w=900&q=80&auto=format&fit=crop', fileName:'promo.jpg', time:'2026-04-15 09:12', ts:1713147120000, status:'delivered' },
+      { id:'m4', deviceId:'d1', contact:'Andi Saputra', number:'628111000111', dir:'in',  source:'native',   type:'audio', caption:'Voice note (0:12)', audioUrl:'https://www2.cs.uic.edu/~i101/SoundFiles/StarWars3.wav', fileName:'voice-note.wav', duration:'0:12', time:'2026-04-15 09:13', ts:1713147180000 },
+
+      // WA-CS-01 / Budi (document + pending)
+      { id:'m5', deviceId:'d1', contact:'Budi Hartono', number:'628111000222', dir:'out', source:'rest_api', type:'document', caption:'Silakan cek invoice berikut.', fileName:'invoice-0426.pdf', fileSize:'245 KB', time:'2026-04-15 09:20', ts:1713147600000, status:'sent' },
+      { id:'m6', deviceId:'d1', contact:'Budi Hartono', number:'628111000222', dir:'in',  source:'native',   type:'text',  text:'Baik, saya cek dulu ya.', time:'2026-04-15 09:22', ts:1713147720000 },
+      { id:'m7', deviceId:'d1', contact:'Budi Hartono', number:'628111000222', dir:'out', source:'rest_api', type:'text',  text:'Pengingat: pembayaran jatuh tempo hari ini.', time:'2026-04-15 09:30', ts:1713148200000, status:'pending' },
+
+      // WA-CS-02 / Sari (video in)
+      { id:'m8', deviceId:'d2', contact:'Sari Wulandari', number:'628122333444', dir:'in',  source:'native',  type:'video', caption:'Ini video kendala produknya.', mediaUrl:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4', poster:'https://images.unsplash.com/photo-1524253482453-3fed8d2fe12b?w=900&q=80&auto=format&fit=crop', fileName:'kendala.mp4', time:'2026-04-15 10:02', ts:1713150120000 },
+      { id:'m9', deviceId:'d2', contact:'Sari Wulandari', number:'628122333444', dir:'out', source:'rest_api',type:'text',  text:'Terima kasih kak, videonya sudah kami terima. Tim kami akan cek.', time:'2026-04-15 10:05', ts:1713150300000, status:'read' },
+
+      // WA-Marketing / Toko Maju (image in + failed)
+      { id:'m10', deviceId:'d3', contact:'Toko Maju', number:'628133555666', dir:'in',  source:'native',  type:'image', caption:'Bisa kirim pricelist terbaru?', mediaUrl:'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=900&q=80&auto=format&fit=crop', fileName:'request.jpg', time:'2026-04-15 10:40', ts:1713152400000 },
+      { id:'m11', deviceId:'d3', contact:'Toko Maju', number:'628133555666', dir:'out', source:'rest_api',type:'document', caption:'Pricelist terbaru.', fileName:'pricelist-april.pdf', fileSize:'1.2 MB', time:'2026-04-15 10:42', ts:1713152520000, status:'failed', error:'Nomor tidak terdaftar / timeout' },
+
+      // WA-Finance (shared to Restu) / Pak Rudi
+      { id:'m12', deviceId:'d5', contact:'Pak Rudi', number:'628155666777', dir:'in',  source:'native',   type:'text',  text:'Sudah saya transfer ya, tolong dicek.', time:'2026-04-15 11:05', ts:1713153900000 },
+      { id:'m13', deviceId:'d5', contact:'Pak Rudi', number:'628155666777', dir:'out', source:'native',   type:'text',  text:'Baik Pak Rudi, kami cek terlebih dahulu.', time:'2026-04-15 11:06', ts:1713153960000, status:'delivered' },
+      { id:'m14', deviceId:'d5', contact:'Pak Rudi', number:'628155666777', dir:'out', source:'rest_api', type:'text',  text:'Pembayaran sudah kami terima. Terima kasih.', time:'2026-04-15 11:15', ts:1713154500000, status:'sent' },
+    ];
+
+    let currentView = 'chat';
+    let selectedContactKey = null;
+
+    let pendingAttachment = null;
+
+    function init() {
+      const sel = document.getElementById('fDevice');
+      const sendSel = document.getElementById('sendDeviceSelect');
+      const nmSel = document.getElementById('nmDevice');
+      accessibleDevices.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id; opt.textContent = d.name;
+        sel.appendChild(opt);
+
+        const opt2 = document.createElement('option');
+        opt2.value = d.id; opt2.textContent = d.name;
+        sendSel.appendChild(opt2);
+
+        const opt3 = document.createElement('option');
+        opt3.value = d.id; opt3.textContent = d.name;
+        nmSel.appendChild(opt3);
+      });
+      renderAll();
+      syncComposerContext();
+    }
+
+    function getFilters() {
+      return {
+        q: (document.getElementById('globalSearch').value || '').toLowerCase().trim(),
+        device: document.getElementById('fDevice').value,
+        dir: document.getElementById('fDir').value,
+        source: document.getElementById('fSource').value,
+        status: document.getElementById('fStatus').value,
+        type: document.getElementById('fType').value,
+      };
+    }
+
+    function getFilteredMessages() {
+      const f = getFilters();
+      const allowed = new Set(accessibleDevices.map(d=>d.id));
+      return messages.filter(m => {
+        if (!allowed.has(m.deviceId)) return false;
+        if (f.device !== 'all' && m.deviceId !== f.device) return false;
+        if (f.dir !== 'all' && m.dir !== f.dir) return false;
+        if (f.source !== 'all' && m.source !== f.source) return false;
+        if (f.type !== 'all' && m.type !== f.type) return false;
+        if (f.status !== 'all') {
+          if (m.dir !== 'out') return false;
+          if (m.status !== f.status) return false;
+        }
+        if (f.q) {
+          const hay = [m.contact, m.number, m.text, m.caption, m.fileName, deviceName(m.deviceId)].join(' ').toLowerCase();
+          if (!hay.includes(f.q)) return false;
+        }
+        return true;
+      }).sort((a,b)=>a.ts-b.ts);
+    }
+
+    function deviceName(id){ const d = accessibleDevices.find(x=>x.id===id); return d ? d.name : id; }
+
+    function renderAll() {
+      renderStats();
+      renderConversations();
+      renderTable();
+      renderChat();
+    }
+
+    function renderStats() {
+      const allowed = new Set(accessibleDevices.map(d=>d.id));
+      const base = messages.filter(m => allowed.has(m.deviceId));
+      const out = base.filter(m=>m.dir==='out');
+      document.getElementById('statTotal').textContent = base.length;
+      document.getElementById('statIn').textContent = base.filter(m=>m.dir==='in').length;
+      document.getElementById('statOut').textContent = out.length;
+      document.getElementById('statApi').textContent = out.filter(m=>m.source==='rest_api').length;
+      document.getElementById('statNative').textContent = out.filter(m=>m.source==='native').length;
+      document.getElementById('statFail').textContent = out.filter(m=>m.status==='pending' || m.status==='failed').length;
+    }
+
+    function renderConversations() {
+      const listEl = document.getElementById('convList');
+      const filtered = getFilteredMessages();
+      const map = new Map();
+      filtered.forEach(m => {
+        const key = m.deviceId + '|' + m.number;
+        const prev = map.get(key);
+        if (!prev || m.ts >= prev.last.ts) {
+          const unread = (prev ? prev.unread : 0) + (m.dir === 'in' && isRecent(m.ts) ? 0 : 0); // dummy
+          map.set(key, { key, deviceId: m.deviceId, contact: m.contact, number: m.number, last: m, unread: prev ? prev.unread : (m.dir==='in' && ['m4','m8','m12'].includes(m.id) ? 1 : 0) });
+        } else {
+          // keep unread
+        }
+      });
+      // compute unread as count of inbound recent-ish (dummy simple)
+      const convs = Array.from(map.values()).map(c => {
+        const msgs = filtered.filter(m => m.deviceId===c.deviceId && m.number===c.number);
+        const last = msgs[msgs.length-1];
+        const unread = msgs.filter(m => m.dir==='in' && ['m4','m8','m12'].includes(m.id)).length;
+        return { ...c, last, unread };
+      }).sort((a,b)=>b.last.ts - a.last.ts);
+
+      // keep selection valid
+      if (selectedContactKey && !convs.find(c=>c.key===selectedContactKey)) selectedContactKey = null;
+      if (!selectedContactKey && convs.length) selectedContactKey = convs[0].key;
+
+      document.getElementById('convCount').textContent = convs.length;
+      if (!convs.length) {
+        listEl.innerHTML = '<div class="p-8 text-center text-sm text-muted">Tidak ada percakapan untuk filter ini.</div>';
+        return;
+      }
+      listEl.innerHTML = convs.map(c => {
+        const active = c.key === selectedContactKey;
+        const last = c.last;
+        const preview = lastPreview(last);
+        return '<button onclick="selectConv(\''+c.key+'\')" class="w-full text-left px-4 py-4 hover:bg-brand-50/40 transition ' + (active ? 'bg-brand-50/70' : 'bg-white') + '">' +
+          '<div class="flex items-start gap-3">' +
+            '<div class="w-11 h-11 rounded-2xl ' + (active ? 'bg-brand-500 text-white' : 'bg-orange-100 text-brand-700') + ' flex items-center justify-center font-bold flex-shrink-0">' + initials(c.contact) + '</div>' +
+            '<div class="min-w-0 flex-1">' +
+              '<div class="flex items-start justify-between gap-2">' +
+                '<p class="font-semibold text-sm truncate">' + escapeHtml(c.contact) + '</p>' +
+                '<span class="text-[11px] text-muted whitespace-nowrap">' + formatTime(last.time) + '</span>' +
+              '</div>' +
+              '<p class="text-xs text-muted truncate mt-0.5">' + escapeHtml(c.number) + '</p>' +
+              '<div class="flex items-center justify-between gap-2 mt-2">' +
+                '<p class="text-xs text-ink/70 truncate">' + (last.dir==='out' ? '<span class="text-muted">Anda: </span>' : '') + preview + '</p>' +
+                (c.unread ? '<span class="min-w-[20px] h-5 px-1.5 rounded-full bg-brand-500 text-white text-[10px] font-bold flex items-center justify-center">' + c.unread + '</span>' : (last.dir==='out' ? statusIcon(last.status, true) : '')) +
+              '</div>' +
+              '<div class="mt-2"><span class="inline-flex items-center px-2 py-0.5 rounded-md bg-orange-50 text-brand-700 border border-orange-100 text-[10px] font-semibold">' + escapeHtml(deviceName(c.deviceId)) + '</span></div>' +
+            '</div>' +
+          '</div>' +
+        '</button>';
+      }).join('');
+    }
+
+    function selectConv(key) { selectedContactKey = key; renderConversations(); renderChat(); syncComposerContext(); }
+    function isRecent(ts){ return Date.now() - ts < 1000*60*60*24; }
+
+    function lastPreview(m) {
+      if (m.type === 'text') return escapeHtml(m.text || '');
+      const map = { image:'[Gambar] ', video:'[Video] ', audio:'[Audio] ', document:'[Dokumen] ' };
+      return (map[m.type]||'') + escapeHtml(m.caption || m.fileName || '');
+    }
+
+    function renderChat() {
+      const wrap = document.getElementById('chatMessages');
+      const filtered = getFilteredMessages();
+      if (!selectedContactKey) {
+        document.getElementById('chatName').textContent = 'Pilih percakapan';
+        document.getElementById('chatSub').textContent = 'Riwayat pesan akan tampil di sini.';
+        document.getElementById('chatAvatar').textContent = '-';
+        document.getElementById('chatDeviceBadge').classList.add('hidden');
+        wrap.innerHTML = '<div class="h-full min-h-[420px] flex items-center justify-center text-center text-muted"><div><p class="font-semibold text-ink">Tidak ada data</p><p class="text-sm mt-1">Sesuaikan filter atau pilih device lain.</p></div></div>';
+        return;
+      }
+      const [deviceId, number] = selectedContactKey.split('|');
+      const msgs = filtered.filter(m => m.deviceId===deviceId && m.number===number);
+      const contact = msgs.length ? msgs[0].contact : number;
+      document.getElementById('chatName').textContent = contact;
+      document.getElementById('chatSub').textContent = number + ' ? riwayat tersimpan di database';
+      document.getElementById('chatAvatar').textContent = initials(contact);
+      const badge = document.getElementById('chatDeviceBadge');
+      badge.textContent = deviceName(deviceId);
+      badge.classList.remove('hidden');
+
+      let lastDay = '';
+      wrap.innerHTML = msgs.map(m => {
+        const day = m.time.slice(0,10);
+        let daySep = '';
+        if (day !== lastDay) {
+          lastDay = day;
+          daySep = '<div class="flex justify-center my-2"><span class="px-3 py-1 rounded-full bg-white/90 border border-orange-100 text-[11px] text-muted shadow-sm">' + formatDate(day) + '</span></div>';
+        }
+        return daySep + renderBubble(m);
+      }).join('');
+      wrap.scrollTop = wrap.scrollHeight;
+      syncComposerContext();
+    }
+
+    function renderBubble(m) {
+      const out = m.dir === 'out';
+      const align = out ? 'justify-end' : 'justify-start';
+      const bubble = out ? 'bubble-out' : 'bubble-in';
+      const radius = out ? 'rounded-2xl rounded-tr-md' : 'rounded-2xl rounded-tl-md';
+      const sourceBadge = out ? sourceBadgeHtml(m.source) : '';
+      const status = out ? statusHtml(m) : '';
+      return '<div class="flex ' + align + ' msg-row">' +
+        '<div class="max-w-[78%] md:max-w-[68%]">' +
+          '<div class="' + bubble + ' ' + radius + ' px-3.5 py-2.5 shadow-sm">' +
+            (out ? '<div class="mb-1.5 flex items-center gap-2 justify-between">' + sourceBadge + '<span class="text-[10px] text-muted msg-meta opacity-70">' + escapeHtml(deviceName(m.deviceId)) + '</span></div>' : '') +
+            renderMediaContent(m) +
+            (m.type !== 'text' && m.caption ? '<p class="text-sm text-ink/85 mt-2 whitespace-pre-wrap leading-relaxed">' + escapeHtml(m.caption) + '</p>' : '') +
+            (m.type === 'text' ? '<p class="text-sm text-ink/85 whitespace-pre-wrap leading-relaxed">' + escapeHtml(m.text || '') + '</p>' : '') +
+            '<div class="flex items-center justify-end gap-1.5 mt-1.5">' +
+              '<span class="text-[10px] text-muted">' + escapeHtml(m.time.slice(11)) + '</span>' +
+              status +
+            '</div>' +
+            (m.error ? '<div class="mt-2 text-[11px] text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-2 py-1.5">Gagal: ' + escapeHtml(m.error) + '</div>' : '') +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function renderMediaContent(m) {
+      if (m.type === 'image') {
+        return '<button onclick="openMedia(\'image\', \'' + escapeAttr(m.mediaUrl) + '\', \'' + escapeAttr(m.fileName||'Gambar') + '\', \'' + escapeAttr(m.caption||'') + '\')" class="media-card block rounded-xl overflow-hidden border border-orange-100/80 bg-orange-50">' +
+          '<img src="' + escapeAttr(m.mediaUrl) + '" alt="image" class="w-full max-w-[320px] h-[190px] object-cover hover:scale-[1.01] transition" loading="lazy" />' +
+        '</button>' +
+        '<div class="mt-2 flex items-center gap-2 text-[11px] text-muted"><span class="px-2 py-0.5 rounded-md bg-white border border-orange-100">Foto</span><span>' + escapeHtml(m.fileName||'image.jpg') + '</span></div>';
+      }
+      if (m.type === 'video') {
+        return '<div class="media-card rounded-xl overflow-hidden border border-orange-100/80 bg-black/90">' +
+          '<video controls preload="metadata" poster="' + escapeAttr(m.poster||'') + '" class="w-full max-w-[340px] h-[200px] object-cover">' +
+            '<source src="' + escapeAttr(m.mediaUrl) + '" type="video/mp4">' +
+          '</video>' +
+        '</div>' +
+        '<div class="mt-2 flex items-center gap-2 text-[11px] text-muted"><span class="px-2 py-0.5 rounded-md bg-white border border-orange-100">Video</span><span>' + escapeHtml(m.fileName||'video.mp4') + '</span></div>';
+      }
+      if (m.type === 'audio') {
+        return '<div class="rounded-xl border border-orange-100 bg-white/80 p-3 min-w-[260px]">' +
+          '<div class="flex items-center gap-3">' +
+            '<div class="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center flex-shrink-0">' +
+              '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>' +
+            '</div>' +
+            '<div class="min-w-0 flex-1">' +
+              '<p class="text-xs font-semibold text-ink/80 truncate">' + escapeHtml(m.fileName || 'audio') + '</p>' +
+              '<p class="text-[11px] text-muted">' + escapeHtml(m.duration || 'Audio') + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<audio controls class="mt-2 w-full"><source src="' + escapeAttr(m.audioUrl) + '" type="audio/wav">Browser tidak mendukung audio.</audio>' +
+        '</div>';
+      }
+      if (m.type === 'document') {
+        return '<div class="rounded-xl border border-orange-100 bg-white/80 p-3 min-w-[260px]">' +
+          '<div class="flex items-center gap-3">' +
+            '<div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center flex-shrink-0">' +
+              '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>' +
+            '</div>' +
+            '<div class="min-w-0 flex-1">' +
+              '<p class="text-sm font-semibold text-ink/85 truncate">' + escapeHtml(m.fileName || 'document') + '</p>' +
+              '<p class="text-[11px] text-muted">' + escapeHtml(m.fileSize || 'File') + ' ? Dokumen</p>' +
+            '</div>' +
+            '<button onclick="fakeDownload(\'' + escapeAttr(m.fileName||'file') + '\')" class="px-2.5 py-1.5 rounded-lg bg-orange-50 text-brand-700 text-[11px] font-semibold hover:bg-orange-100">Buka</button>' +
+          '</div>' +
+        '</div>';
+      }
+      return '';
+    }
+
+    function sourceBadgeHtml(source) {
+      if (source === 'rest_api') return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100 text-[10px] font-bold tracking-wide">REST API</span>';
+      return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-50 text-brand-700 border border-orange-100 text-[10px] font-bold tracking-wide">PESAN MURNI</span>';
+    }
+
+    function statusHtml(m) {
+      const s = m.status || 'pending';
+      const map = {
+        pending:   { cls:'text-slate-400', label:'Pending', icon:'clock' },
+        sent:      { cls:'text-slate-500', label:'Terkirim', icon:'check' },
+        delivered: { cls:'text-slate-600', label:'Diterima', icon:'dcheck' },
+        read:      { cls:'text-sky-500',    label:'Terbaca', icon:'dcheck' },
+        failed:    { cls:'text-rose-500',   label:'Gagal', icon:'fail' },
+      };
+      const it = map[s] || map.pending;
+      return '<span class="inline-flex items-center gap-1 ' + it.cls + '" title="' + it.label + '">' + statusIconSvg(it.icon, it.cls) + '</span>';
+    }
+
+    function statusIcon(status, small) {
+      const s = status || 'pending';
+      const map = { pending:'text-slate-400', sent:'text-slate-400', delivered:'text-slate-500', read:'text-sky-500', failed:'text-rose-500' };
+      const icon = { pending:'clock', sent:'check', delivered:'dcheck', read:'dcheck', failed:'fail' }[s] || 'clock';
+      return '<span class="inline-flex items-center ' + (map[s]||'text-slate-400') + '">' + statusIconSvg(icon, map[s]) + '</span>';
+    }
+
+    function statusIconSvg(kind, cls) {
+      if (kind === 'check') return '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 ' + cls + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m20 6-11 11-5-5"/></svg>';
+      if (kind === 'dcheck') return '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 ' + cls + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 6-7.5 7.5L8 11"/><path d="m22 6-7.5 7.5L13 12"/><path d="m8 6-4 4 4 4"/></svg>';
+      if (kind === 'fail') return '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 ' + cls + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5M12 15h.01"/></svg>';
+      return '<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 ' + cls + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>';
+    }
+
+    function renderTable() {
+      const rows = getFilteredMessages().slice().sort((a,b)=>b.ts-a.ts);
+      document.getElementById('tableCount').textContent = rows.length + ' pesan';
+      const tbody = document.getElementById('msgTableBody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-6 py-12 text-center text-sm text-muted">Tidak ada data pesan untuk filter ini.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(m => {
+        const dirBadge = m.dir === 'in'
+          ? '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Masuk</span>'
+          : '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-50 text-brand-700 text-xs font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-brand-500"></span>Keluar</span>';
+        const source = m.dir === 'out' ? sourceBadgeHtml(m.source) : '<span class="text-xs text-muted">-</span>';
+        const status = m.dir === 'out' ? statusPill(m.status) : '<span class="text-xs text-muted">-</span>';
+        return '<tr class="hover:bg-brand-50/30">' +
+          '<td class="px-6 py-4 text-sm text-ink/80 whitespace-nowrap">' + escapeHtml(m.time) + '</td>' +
+          '<td class="px-4 py-4 text-sm"><span class="px-2 py-1 rounded-lg bg-orange-50 text-brand-700 border border-orange-100 text-xs font-semibold">' + escapeHtml(deviceName(m.deviceId)) + '</span></td>' +
+          '<td class="px-4 py-4">' + dirBadge + '</td>' +
+          '<td class="px-4 py-4"><p class="text-sm font-medium text-ink">' + escapeHtml(m.contact) + '</p><p class="text-xs text-muted">' + escapeHtml(m.number) + '</p></td>' +
+          '<td class="px-4 py-4"><div class="flex items-center gap-2 min-w-[260px]">' + typeIcon(m.type) + '<div class="min-w-0"><p class="text-sm text-ink/85 truncate">' + escapeHtml((m.type==="text"?m.text:(m.caption||m.fileName||""))) + '</p><p class="text-[11px] text-muted">' + typeLabel(m.type) + (m.fileName ? ' ? ' + escapeHtml(m.fileName) : '') + '</p></div></div></td>' +
+          '<td class="px-4 py-4">' + source + '</td>' +
+          '<td class="px-4 py-4">' + status + '</td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    function statusPill(s) {
+      const map = { pending:'bg-slate-100 text-slate-600', sent:'bg-slate-100 text-slate-700', delivered:'bg-emerald-50 text-emerald-700', read:'bg-sky-50 text-sky-700', failed:'bg-rose-50 text-rose-700' };
+      const label = { pending:'Pending', sent:'Terkirim', delivered:'Diterima', read:'Terbaca', failed:'Gagal' }[s] || s;
+      const dot = { pending:'bg-slate-400', sent:'bg-slate-500', delivered:'bg-emerald-500', read:'bg-sky-500', failed:'bg-rose-500' }[s] || 'bg-slate-400';
+      return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ' + (map[s]||'bg-slate-100 text-slate-600') + '"><span class="w-1.5 h-1.5 rounded-full ' + dot + '"></span>' + label + '</span>';
+    }
+    function typeLabel(t){ return ({text:'Teks', image:'Gambar', video:'Video', audio:'Audio', document:'Dokumen'})[t] || t; }
+    function typeIcon(t) {
+      const base = 'w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ';
+      const icons = { text: base + 'bg-orange-50 text-brand-600', image: base + 'bg-amber-50 text-amber-600', video: base + 'bg-violet-50 text-violet-600', audio: base + 'bg-sky-50 text-sky-600', document: base + 'bg-rose-50 text-rose-600' };
+      const svg = { text:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>', image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>', video:'<path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/>', audio:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>', document:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/>' }[t] || '<circle cx="12" cy="12" r="9"/>';
+      return '<div class="' + (icons[t] || icons.text) + '"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' + svg + '</svg></div>';
+    }
+
+    function setView(v) {
+      currentView = v;
+      document.getElementById('chatView').classList.toggle('hidden', v !== 'chat');
+      document.getElementById('tableView').classList.toggle('hidden', v !== 'table');
+      document.getElementById('viewChatBtn').className = (v==='chat' ? 'tab-active' : 'tab-inactive') + ' flex-1 px-3 py-2 rounded-lg text-xs font-semibold transition';
+      document.getElementById('viewTableBtn').className = (v==='table' ? 'tab-active' : 'tab-inactive') + ' flex-1 px-3 py-2 rounded-lg text-xs font-semibold transition';
+    }
+
+    function openMedia(type, url, name, caption) {
+      const modal = document.getElementById('mediaModal');
+      document.getElementById('mediaTitle').textContent = name || 'Preview Media';
+      document.getElementById('mediaSub').textContent = caption || 'Dummy preview (di implementasi nyata file diambil dari storage backend)';
+      const body = document.getElementById('mediaBody');
+      if (type === 'image') body.innerHTML = '<img src="'+escapeAttr(url)+'" class="max-h-[70vh] w-auto rounded-xl border border-orange-100 shadow-sm" />';
+      else body.innerHTML = '<div class="text-sm text-muted">Preview tidak tersedia.</div>';
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+    }
+    function closeMedia(){ const m=document.getElementById('mediaModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function fakeDownload(name){ appAlert('Simulasi buka/unduh file: ' + name + '\n\nDi implementasi nyata, file diambil dari endpoint backend (storage) dengan autentikasi.', 'info', 'Simulasi unduh'); }
+
+    function initials(name){ return (name||'?').split(' ').filter(Boolean).slice(0,2).map(s=>s[0].toUpperCase()).join(''); }
+    function formatTime(t){ return t.slice(11,16); }
+    function formatDate(d){
+      const dt = new Date(d + 'T00:00:00');
+      return dt.toLocaleDateString('id-ID', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+    }
+    function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]; }); }
+    function escapeAttr(s){ return escapeHtml(s); }
+
+
+    // ===== Composer / Send message (dummy) =====
+    function syncComposerContext() {
+      const ctx = document.getElementById('composerContext');
+      const sel = document.getElementById('sendDeviceSelect');
+      if (!selectedContactKey) {
+        ctx.textContent = 'Pilih percakapan untuk mulai mengirim pesan.';
+        return;
+      }
+      const [deviceId, number] = selectedContactKey.split('|');
+      if (deviceId && sel) sel.value = deviceId;
+      const contact = getContactName(deviceId, number);
+      ctx.innerHTML = 'Kirim ke <span class="font-semibold text-ink">' + escapeHtml(contact) + '</span> (' + escapeHtml(number) + ') via <span class="font-semibold text-brand-700">' + escapeHtml(deviceName(deviceId)) + '</span> ? sumber: <span class="font-semibold text-sky-700">REST API</span>';
+    }
+
+    function getContactName(deviceId, number) {
+      const m = messages.find(x => x.deviceId===deviceId && x.number===number);
+      return m ? m.contact : number;
+    }
+
+    function autoGrow(el){ el.style.height='auto'; el.style.height=Math.min(el.scrollHeight, 144)+'px'; }
+    function composerKeydown(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendMessage(); } }
+
+    function toggleAttachMenu() {
+      document.getElementById('attachMenu').classList.toggle('hidden');
+    }
+    function closeAttachMenu(){ document.getElementById('attachMenu').classList.add('hidden'); }
+    document.addEventListener('click', function(e){
+      const menu = document.getElementById('attachMenu');
+      const btn = menu ? menu.previousElementSibling : null;
+      if (!menu) return;
+      if (menu.contains(e.target) || (btn && btn.contains(e.target))) return;
+      menu.classList.add('hidden');
+    });
+
+    function pickAttachment(type) {
+      closeAttachMenu();
+      const map = { image:'fileImage', video:'fileVideo', audio:'fileAudio', document:'fileDocument' };
+      const el = document.getElementById(map[type]);
+      if (el) { el.value=''; el.click(); }
+    }
+
+    function handleFilePicked(e, type) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      pendingAttachment = { type, file, url, name: file.name, size: file.size };
+      showAttachmentPreview();
+    }
+
+    function showAttachmentPreview() {
+      const wrap = document.getElementById('attachmentPreview');
+      const thumb = document.getElementById('attThumb');
+      const name = document.getElementById('attName');
+      const meta = document.getElementById('attMeta');
+      if (!pendingAttachment) { wrap.classList.add('hidden'); return; }
+      const a = pendingAttachment;
+      wrap.classList.remove('hidden');
+      name.textContent = a.name;
+      meta.textContent = typeLabel(a.type) + ' ? ' + formatBytes(a.size);
+      if (a.type === 'image') {
+        thumb.innerHTML = '<img src="'+escapeAttr(a.url)+'" class="w-full h-full object-cover" />';
+      } else {
+        const iconMap = { video: videoIconSvg(), audio: audioIconSvg(), document: docIconSvg() };
+        thumb.innerHTML = '<div class="w-full h-full flex items-center justify-center bg-brand-50">'+(iconMap[a.type]||docIconSvg())+'</div>';
+      }
+    }
+
+    function clearAttachment(revoke) {
+      if (revoke && pendingAttachment && pendingAttachment.url) { try { URL.revokeObjectURL(pendingAttachment.url); } catch(e){} }
+      pendingAttachment = null;
+      document.getElementById('attachmentPreview').classList.add('hidden');
+      document.getElementById('attCaption').value = '';
+      ['fileImage','fileVideo','fileAudio','fileDocument'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+    }
+
+    function videoIconSvg(){ return '<svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-violet-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>'; }
+    function audioIconSvg(){ return '<svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-sky-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'; }
+    function docIconSvg(){ return '<svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>'; }
+
+    function formatBytes(bytes){
+      if (!bytes && bytes !== 0) return '-';
+      const u=['B','KB','MB','GB']; let i=0,n=bytes; while(n>=1024 && i<u.length-1){n/=1024;i++;}
+      return (i===0?n:n.toFixed(1)) + ' ' + u[i];
+    }
+
+    function nowStr(){
+      const d=new Date(); const pad=n=>String(n).padStart(2,'0');
+      return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());
+    }
+
+    function sendMessage() {
+      if (!selectedContactKey) { appAlert('Pilih percakapan dulu.', 'error', 'Pilih percakapan'); return; }
+      const [deviceId, number] = selectedContactKey.split('|');
+      const contact = getContactName(deviceId, number);
+      const input = document.getElementById('messageInput');
+      const text = (input.value || '').trim();
+      const caption = (document.getElementById('attCaption').value || '').trim();
+
+      if (!text && !pendingAttachment) { appAlert('Tulis pesan atau pilih lampiran.', 'error', 'Pesan kosong'); return; }
+
+      let msg;
+      const base = {
+        id: 'm' + Date.now() + Math.floor(Math.random()*1000),
+        deviceId, contact, number,
+        dir: 'out', source: 'rest_api',
+        time: nowStr(), ts: Date.now(),
+        status: 'pending'
+      };
+
+      if (pendingAttachment) {
+        const a = pendingAttachment;
+        msg = Object.assign({}, base, {
+          type: a.type,
+          caption: caption || text || '',
+          fileName: a.name,
+          fileSize: formatBytes(a.size),
+        });
+        if (a.type === 'image') msg.mediaUrl = a.url;
+        if (a.type === 'video') { msg.mediaUrl = a.url; msg.poster = 'https://images.unsplash.com/photo-1611162616475-46b635cb6868?w=900&q=80&auto=format&fit=crop'; }
+        if (a.type === 'audio') { msg.audioUrl = a.url; msg.duration = '0:30'; }
+        // document: fileName/fileSize only (dummy)
+      } else {
+        msg = Object.assign({}, base, { type: 'text', text: text });
+      }
+
+      messages.push(msg);
+      // clear composer (jangan revoke URL karena dipakai preview pesan)
+      input.value = ''; input.style.height='auto';
+      clearAttachment(false);
+      renderAll();
+      selectConv(deviceId + '|' + number);
+
+      // simulate ACK progression
+      simulateAck(msg.id);
+    }
+
+    function simulateAck(id) {
+      setTimeout(()=>{ const m=messages.find(x=>x.id===id); if(m && m.status==='pending'){ m.status='sent'; renderAll(); keepSelection(m); } }, 900);
+      setTimeout(()=>{ const m=messages.find(x=>x.id===id); if(m && m.status==='sent'){ m.status='delivered'; renderAll(); keepSelection(m); } }, 2200);
+      setTimeout(()=>{ const m=messages.find(x=>x.id===id); if(m && m.status==='delivered'){ m.status='read'; renderAll(); keepSelection(m); } }, 3800);
+    }
+    function keepSelection(m){ if(m) selectConv(m.deviceId+'|'+m.number); }
+
+    // ===== New message modal =====
+    function openNewMessage(){
+      const modal = document.getElementById('newMsgModal');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+      // default device from filter/selection
+      const sel = document.getElementById('nmDevice');
+      const cur = selectedContactKey ? selectedContactKey.split('|')[0] : (document.getElementById('fDevice').value !== 'all' ? document.getElementById('fDevice').value : (accessibleDevices[0]||{}).id);
+      if (cur) sel.value = cur;
+      toggleNmFields();
+    }
+    function closeNewMessage(){
+      const modal = document.getElementById('newMsgModal');
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+    }
+    function toggleNmFields(){
+      const type = document.getElementById('nmType').value;
+      document.getElementById('nmFileWrap').classList.toggle('hidden', type === 'text');
+      document.getElementById('nmTextLabel').textContent = type === 'text' ? 'Pesan teks' : 'Caption (opsional)';
+      document.getElementById('nmText').placeholder = type === 'text' ? 'Tulis pesan...' : 'Tambahkan caption...';
+    }
+    function submitNewMessage(){
+      const deviceId = document.getElementById('nmDevice').value;
+      const number = (document.getElementById('nmNumber').value||'').trim();
+      const type = document.getElementById('nmType').value;
+      const text = (document.getElementById('nmText').value||'').trim();
+      const fileEl = document.getElementById('nmFile');
+      const file = fileEl.files && fileEl.files[0];
+      if (!deviceId) { appAlert('Pilih device.', 'error', 'Device wajib'); return; }
+      if (!number) { appAlert('Isi nomor tujuan.', 'error', 'Nomor wajib'); return; }
+      if (type === 'text' && !text) { appAlert('Isi pesan teks.', 'error', 'Teks wajib'); return; }
+      if (type !== 'text' && !file && !text) { appAlert('Pilih file atau isi caption.', 'error', 'Lampiran wajib'); return; }
+
+      const base = {
+        id: 'm' + Date.now() + Math.floor(Math.random()*1000),
+        deviceId, contact: number, number,
+        dir: 'out', source: 'rest_api',
+        time: nowStr(), ts: Date.now(),
+        status: 'pending'
+      };
+      let msg;
+      if (type === 'text') {
+        msg = Object.assign({}, base, { type:'text', text });
+      } else {
+        const url = file ? URL.createObjectURL(file) : '';
+        msg = Object.assign({}, base, {
+          type, caption: text, fileName: file ? file.name : ('file.'+type), fileSize: file ? formatBytes(file.size) : '-'
+        });
+        if (type === 'image') msg.mediaUrl = url || 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=900&q=80&auto=format&fit=crop';
+        if (type === 'video') { msg.mediaUrl = url; msg.poster='https://images.unsplash.com/photo-1611162616475-46b635cb6868?w=900&q=80&auto=format&fit=crop'; }
+        if (type === 'audio') { msg.audioUrl = url; msg.duration='0:20'; }
+      }
+      messages.push(msg);
+      closeNewMessage();
+      // reset
+      document.getElementById('nmNumber').value=''; document.getElementById('nmText').value=''; fileEl.value='';
+      // select conversation
+      selectedContactKey = deviceId + '|' + number;
+      renderAll();
+      selectConv(selectedContactKey);
+      simulateAck(msg.id);
+    }
+
+    init();
+  </script>
+</body>
+</html>

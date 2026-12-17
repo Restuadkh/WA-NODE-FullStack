@@ -1,0 +1,39 @@
+{
+  "name": "wa-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WA Manager — backend (controller PM2 + proses WhatsApp per-device) dan frontend dashboard multi-user.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "dev:controller": "node src/server.js",
+    "dev:device": "node src/device/server.js",
+    "dev:web": "npm --prefix Frontend run dev",
+    "build:web": "npm --prefix Frontend run build",
+    "install:web": "npm --prefix Frontend install",
+    "install:all": "npm install && npm --prefix Frontend install",
+    "test": "node --test --test-force-exit test/api.test.js",
+    "check": "node --check src/server.js && node --check src/device/server.js",
+    "pm2:start": "pm2 start ecosystem.config.js",
+    "pm2:save": "pm2 save",
+    "smoke": "node scripts/smoke-test.mjs"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.2.3",
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^11.5.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.1",
+    "helmet": "^8.3.1",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
+    "pino": "^9.5.0",
+    "pm2": "^5.4.3",
+    "qrcode": "^1.5.4"
+  }
+}

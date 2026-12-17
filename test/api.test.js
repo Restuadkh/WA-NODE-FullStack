@@ -1,0 +1,907 @@
+'use strict';
+
+// Integration test controller WA Manager.
+//
+// Pakai:
+//   npm test
+//
+// Env DB/secret diset lebih dulu supaya modul `src` memakai DB terpisah
+// (tidak menyentuh storage/controller.db yang dipakai produksi).
+
+const path = require('path');
+const os = require('os');
+const fs = require('fs');
+
+const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-manager-test-'));
+process.env.DB_PATH = path.join(TMP_DIR, 'test.db');
+process.env.APP_SECRET = 'test-secret-abcdefghijklmnopqrstuvwxyz';
+process.env.SUPERADMIN_EMAIL = 'admin@test.local';
+process.env.SUPERADMIN_PASSWORD = 'rahasia123';
+process.env.ADMIN_EMAIL = 'admin@test.local';
+process.env.ADMIN_PASSWORD = 'rahasia123';
+process.env.DISABLE_RETENTION = '1';
+process.env.DISABLE_RATE_LIMIT = '1';
+process.env.DISABLE_MESSAGE_WORKER = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { createApp } = require('../src/server');
+const { initDb, db } = require('../src/db');
+const { encrypt, decrypt, sha256, randomToken } = require('../src/utils/crypto');
+
+let server;
+let baseUrl;
+let adminToken;
+let memberA;
+let memberB;
+
+async function req(method, p, { token, body, headers: extraHeaders } = {}) {
+  const headers = { ...(extraHeaders || {}) };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let payload;
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+  const res = await fetch(baseUrl + p, { method, headers, body: payload });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+  return { status: res.status, json, text };
+}
+
+test.before(async () => {
+  initDb();
+  const app = createApp();
+  await new Promise((resolve) => {
+    server = app.listen(0, '127.0.0.1', () => {
+      baseUrl = `http://127.0.0.1:${server.address().port}`;
+      resolve();
+    });
+  });
+
+  const login = await req('POST', '/api/v1/auth/login', {
+    body: { email: 'admin@test.local', password: 'rahasia123' },
+  });
+  adminToken = login.json.token;
+
+  const a = await req('POST', '/api/v1/users', {
+    token: adminToken,
+    body: { name: 'Member A', email: 'member-a@test.local', password: 'rahasia123', role: 'member' },
+  });
+  memberA = a.json.item;
+
+  const b = await req('POST', '/api/v1/users', {
+    token: adminToken,
+    body: { name: 'Member B', email: 'member-b@test.local', password: 'rahasia123', role: 'member' },
+  });
+  memberB = b.json.item;
+});
+
+test.after(async () => {
+  if (server) {
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  }
+  try {
+    fs.rmSync(TMP_DIR, { recursive: true, force: true });
+  } catch {
+    // ignore
+  }
+});
+
+async function loginAs(email) {
+  const res = await req('POST', '/api/v1/auth/login', {
+    body: { email, password: 'rahasia123' },
+  });
+  return res.json.token;
+}
+
+test('crypto: encrypt/decrypt roundtrip + sha256 stabil', () => {
+  const secret = 'top-secret-value';
+  const enc = encrypt(secret, process.env.APP_SECRET);
+  assert.notEqual(enc, secret);
+  assert.equal(decrypt(enc, process.env.APP_SECRET), secret);
+  assert.equal(sha256('abc'), sha256('abc'));
+  assert.notEqual(sha256('abc'), sha256('abd'));
+  assert.match(randomToken(), /^[A-Za-z0-9_-]+$/);
+});
+
+test('crypto: decrypt kosong -> "", secret salah -> error jelas', () => {
+  // Device tanpa token menyimpan string kosong; dulu ini melempar error.
+  assert.equal(decrypt('', process.env.APP_SECRET), '');
+  assert.equal(decrypt(null, process.env.APP_SECRET), '');
+
+  const enc = encrypt('rahasia', process.env.APP_SECRET);
+  // APP_SECRET beda (mis. diganti setelah device dibuat) harus gagal dengan
+  // pesan yang bisa dimengerti, bukan "Unsupported state...".
+  assert.throws(() => decrypt(enc, 'secret-lain-yang-berbeda'), /APP_SECRET/);
+  assert.throws(() => decrypt('tidak-base64-pendek', process.env.APP_SECRET));
+});
+
+test('GET /health mengembalikan status ok', async () => {
+  const res = await req('GET', '/api/v1/health');
+  assert.equal(res.status, 200);
+  assert.ok(res.json.status);
+});
+
+test('login: sukses, password salah 401, tanpa token 401', async () => {
+  const ok = await req('POST', '/api/v1/auth/login', {
+    body: { email: 'admin@test.local', password: 'rahasia123' },
+  });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.json.token);
+
+  const bad = await req('POST', '/api/v1/auth/login', {
+    body: { email: 'admin@test.local', password: 'salah' },
+  });
+  assert.equal(bad.status, 401);
+
+  const noAuth = await req('GET', '/api/v1/devices');
+  assert.equal(noAuth.status, 401);
+});
+
+test('user: member tidak boleh akses endpoint admin', async () => {
+  const token = await loginAs('member-a@test.local');
+  const res = await req('GET', '/api/v1/users', { token });
+  assert.equal(res.status, 403);
+});
+
+test('device: CRUD + validasi unik', async () => {
+  const port = 3500 + Math.floor(Math.random() * 400);
+  const created = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `test-dev-${port}`, number: '628123000111', token: 'devtok', port },
+  });
+  assert.equal(created.status, 201);
+  const id = created.json.item.id;
+  assert.ok(id);
+
+  const dupPort = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `test-dev-dup-${port}`, number: '628123000222', token: 'devtok', port },
+  });
+  assert.equal(dupPort.status, 409);
+  assert.equal(dupPort.json.error.code, 'PORT_CONFLICT');
+
+  const got = await req('GET', `/api/v1/devices/${id}`, { token: adminToken });
+  assert.equal(got.status, 200);
+  assert.equal(got.json.item.id, id);
+
+  const patched = await req('PATCH', `/api/v1/devices/${id}`, {
+    token: adminToken,
+    body: { name: `test-dev-upd-${port}` },
+  });
+  assert.equal(patched.status, 200);
+  assert.ok(patched.json.item.name.startsWith('test-dev-upd'));
+
+  const del = await req('DELETE', `/api/v1/devices/${id}`, { token: adminToken });
+  assert.equal(del.status, 200);
+  assert.equal(del.json.ok, true);
+
+  const gone = await req('GET', `/api/v1/devices/${id}`, { token: adminToken });
+  assert.equal(gone.status, 404);
+});
+
+test('device: token otomatis tersimpan + terlihat owner/admin, bukan shared', async () => {
+  const port = 3700 + Math.floor(Math.random() * 90);
+  // Create tanpa token -> dibuat otomatis dan disimpan.
+  const created = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `auto-token-${port}`, number: '628123000444', port },
+  });
+  assert.equal(created.status, 201);
+  const id = created.json.item.id;
+  assert.ok(created.json.item.token);
+  assert.equal(created.json.item.token_encrypted, undefined);
+
+  // Edit tanpa mengirim token -> token lama tetap tersimpan.
+  const storedToken = created.json.item.token;
+  const patched = await req('PATCH', `/api/v1/devices/${id}`, {
+    token: adminToken,
+    body: { name: `auto-token-upd-${port}` },
+  });
+  assert.equal(patched.status, 200);
+  assert.equal(patched.json.item.token, storedToken);
+
+  // GET detail mengembalikan token tersimpan (bukan ciphertext).
+  const got = await req('GET', `/api/v1/devices/${id}`, { token: adminToken });
+  assert.equal(got.json.item.token, storedToken);
+  assert.equal(got.json.item.token_encrypted, undefined);
+
+  // Owner melihat tokennya; user shared tidak menerima token.
+  const owner = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: {
+      name: `auto-token-owner-${port}`,
+      number: '628123000555',
+      port: port + 1,
+      ownerUserId: memberA.id,
+    },
+  });
+  assert.equal(owner.status, 201);
+  const ownerId = owner.json.item.id;
+  const tokenA = await loginAs('member-a@test.local');
+  const tokenB = await loginAs('member-b@test.local');
+  const asOwner = await req('GET', `/api/v1/devices/${ownerId}`, { token: tokenA });
+  assert.ok(asOwner.json.item.token);
+  await req('PATCH', `/api/v1/devices/${ownerId}`, {
+    token: tokenA,
+    body: { sharedWithUserId: memberB.id },
+  });
+  const asShared = await req('GET', `/api/v1/devices/${ownerId}`, { token: tokenB });
+  assert.equal(asShared.json.item.token, undefined);
+  assert.equal(asShared.json.item.token_encrypted, undefined);
+
+  await req('DELETE', `/api/v1/devices/${id}`, { token: adminToken });
+  await req('DELETE', `/api/v1/devices/${ownerId}`, { token: adminToken });
+});
+
+test('device: member hanya bisa akses device miliknya/shared', async () => {
+  const port = 3900 + Math.floor(Math.random() * 90);
+  const created = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: {
+      name: `own-${port}`,
+      number: '628123000333',
+      token: 'devtok',
+      port,
+      ownerUserId: memberA.id,
+    },
+  });
+  assert.equal(created.status, 201);
+  const id = created.json.item.id;
+
+  const tokenA = await loginAs('member-a@test.local');
+  const tokenB = await loginAs('member-b@test.local');
+
+  const okA = await req('GET', `/api/v1/devices/${id}`, { token: tokenA });
+  assert.equal(okA.status, 200);
+
+  const forbiddenB = await req('GET', `/api/v1/devices/${id}`, { token: tokenB });
+  assert.equal(forbiddenB.status, 403);
+
+  // share ke B -> B boleh lihat
+  const share = await req('PATCH', `/api/v1/devices/${id}`, {
+    token: tokenA,
+    body: { sharedWithUserId: memberB.id },
+  });
+  assert.equal(share.status, 200);
+
+  const okB = await req('GET', `/api/v1/devices/${id}`, { token: tokenB });
+  assert.equal(okB.status, 200);
+
+  // B (shared) tidak boleh edit config
+  const editByB = await req('PATCH', `/api/v1/devices/${id}`, {
+    token: tokenB,
+    body: { name: 'coba-edit' },
+  });
+  assert.equal(editByB.status, 403);
+
+  await req('DELETE', `/api/v1/devices/${id}`, { token: adminToken });
+});
+
+test('api token: scope dibatasi + bisa dipakai', async () => {
+  const created = await req('POST', '/api/v1/api-tokens', {
+    token: adminToken,
+    body: { name: 'read-only', scopes: ['messages:read'] },
+  });
+  assert.equal(created.status, 201);
+  const rawToken = created.json.rawToken;
+
+  // boleh read
+  const read = await req('GET', '/api/v1/messages', { token: rawToken });
+  assert.equal(read.status, 200);
+
+  // tidak boleh send (scope kurang)
+  const send = await req('POST', '/api/v1/messages/text', {
+    token: rawToken,
+    body: { deviceId: 'x', number: '6281', text: 'hi' },
+  });
+  assert.equal(send.status, 403);
+});
+
+test('webhook: test per device pakai :id (bukan 404) + signature + slot kosong', async () => {
+  const http = require('http');
+  const crypto = require('crypto');
+
+  const received = [];
+  const receiver = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      received.push({ headers: req.headers, raw });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+  });
+  await new Promise((resolve) => receiver.listen(0, '127.0.0.1', resolve));
+  const hookUrl = `http://127.0.0.1:${receiver.address().port}/hook`;
+
+  const port = 4000 + Math.floor(Math.random() * 90);
+  const created = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: {
+      name: `hook-${port}`,
+      number: '628123000777',
+      token: 'devtok-hook',
+      port,
+      webhook1: hookUrl,
+      wbtoken1: 'secret-hook',
+    },
+  });
+  assert.equal(created.status, 201);
+  const deviceId = created.json.item.id;
+
+  try {
+    const ok = await req('POST', `/api/v1/devices/${deviceId}/webhooks/test`, {
+      token: adminToken,
+      body: { webhook: 'webhook1', event: 'webhook.test', payload: { hello: 'world' } },
+    });
+    assert.equal(ok.status, 200, 'endpoint harus menemukan device dari :id (router mergeParams)');
+    assert.equal(ok.json.ok, true);
+    assert.equal(ok.json.result.ok, true);
+    assert.equal(ok.json.result.attempt, 1);
+
+    assert.equal(received.length, 1);
+    const { headers, raw } = received[0];
+    const expected = crypto.createHmac('sha256', 'secret-hook').update(raw).digest('hex');
+    assert.equal(headers['x-wa-signature'], expected, 'signature = hex HMAC-SHA256 body mentah');
+    assert.ok(!headers['x-wa-signature'].startsWith('sha256='), 'tanpa prefix sha256=');
+
+    const envelope = JSON.parse(raw);
+    assert.equal(envelope.event, 'webhook.test');
+    assert.equal(envelope.deviceId, deviceId);
+    assert.deepEqual(envelope.data, { hello: 'world' });
+    assert.ok(envelope.timestamp);
+
+    // Slot tanpa URL -> 400 WEBHOOK_NOT_CONFIGURED (bukan 404 device).
+    const missing = await req('POST', `/api/v1/devices/${deviceId}/webhooks/test`, {
+      token: adminToken,
+      body: { webhook: 'webhook2' },
+    });
+    assert.equal(missing.status, 400);
+    assert.equal(missing.json.error.code, 'WEBHOOK_NOT_CONFIGURED');
+
+    // Device tidak ada -> 404 DEVICE_NOT_FOUND.
+    const notFound = await req('POST', '/api/v1/devices/d_tidakada/webhooks/test', {
+      token: adminToken,
+      body: {},
+    });
+    assert.equal(notFound.status, 404);
+    assert.equal(notFound.json.error.code, 'DEVICE_NOT_FOUND');
+  } finally {
+    if (typeof receiver.closeAllConnections === 'function') receiver.closeAllConnections();
+    await new Promise((resolve) => receiver.close(resolve));
+    await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
+  }
+});
+
+test('messages: enqueue text + idempotency', async () => {
+  const port = 3800 + Math.floor(Math.random() * 90);
+  const device = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `msg-${port}`, number: '628123000444', token: 'devtok', port },
+  });
+  const deviceId = device.json.item.id;
+
+  const key = `idem-${Date.now()}`;
+  const first = await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: { deviceId, number: '628123000444', text: 'halo', idempotencyKey: key },
+  });
+  assert.equal(first.status, 202);
+  assert.equal(first.json.status, 'pending');
+
+  const second = await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: { deviceId, number: '628123000444', text: 'halo', idempotencyKey: key },
+  });
+  assert.equal(second.status, 202);
+  assert.equal(second.json.id, first.json.id, 'idempotency harus mengembalikan pesan sama');
+
+  const list = await req('GET', `/api/v1/messages?deviceId=${deviceId}`, { token: adminToken });
+  assert.equal(list.status, 200);
+  assert.ok(list.json.items.some((m) => m.id === first.json.id));
+
+  // Pesan ke nomor lain: tiap chat dipisah lewat filter `number`.
+  await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: { deviceId, number: '628123000555', text: 'chat lain' },
+  });
+  const perNumber = await req(
+    'GET',
+    `/api/v1/messages?deviceId=${deviceId}&number=628123000444&order=asc`,
+    { token: adminToken }
+  );
+  assert.equal(perNumber.status, 200);
+  assert.equal(perNumber.json.items.length, 1);
+  assert.equal(perNumber.json.items[0].number, '628123000444');
+
+  const convs = await req('GET', `/api/v1/messages/conversations?deviceId=${deviceId}`, {
+    token: adminToken,
+  });
+  assert.equal(convs.status, 200);
+  assert.equal(convs.json.items.length, 2);
+  const conv = convs.json.items.find((c) => c.number === '628123000444');
+  assert.equal(conv.count, 1);
+  assert.equal(conv.last.body, 'halo');
+
+  const summary = await req('GET', `/api/v1/messages/summary?deviceId=${deviceId}`, {
+    token: adminToken,
+  });
+  assert.equal(summary.status, 200);
+  assert.equal(summary.json.total, 2);
+  assert.equal(summary.json.keluar, 2);
+  assert.equal(summary.json.pending, 2);
+
+  // chatId penuh (grup @g.us) disimpan dan bisa difilter terpisah dari nomor.
+  const groupChatId = '120363000000000001@g.us';
+  const groupSend = await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: { deviceId, chatId: groupChatId, text: 'halo grup' },
+  });
+  assert.equal(groupSend.status, 202);
+  assert.equal(groupSend.json.chatId, groupChatId);
+  const groupList = await req(
+    'GET',
+    `/api/v1/messages?deviceId=${deviceId}&chatId=${encodeURIComponent(groupChatId)}`,
+    { token: adminToken }
+  );
+  assert.equal(groupList.json.items.length, 1);
+  assert.equal(groupList.json.items[0].chat_id, groupChatId);
+  const convs2 = await req('GET', `/api/v1/messages/conversations?deviceId=${deviceId}`, {
+    token: adminToken,
+  });
+  assert.ok(convs2.json.items.some((c) => c.chatId === groupChatId));
+  const numConv = convs2.json.items.find((c) => c.number === '628123000444');
+  assert.equal(numConv.chatId, '628123000444@s.whatsapp.net');
+
+  await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
+});
+
+test('internal: pesan masuk device + ACK status', async () => {
+  const port = 4100 + Math.floor(Math.random() * 90);
+  const device = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `in-${port}`, number: '628123000555', token: 'devtok', port },
+  });
+  assert.equal(device.status, 201);
+  const deviceId = device.json.item.id;
+  const devHeaders = { 'X-Device-Token': 'devtok' };
+
+  // Tanpa token device -> 401
+  const noTok = await req('POST', '/api/v1/internal/messages/incoming', {
+    body: { deviceId, number: '628111', body: 'x' },
+  });
+  assert.equal(noTok.status, 401);
+
+  // Token salah -> 401
+  const badTok = await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: { 'X-Device-Token': 'salah' },
+    body: { deviceId, number: '628111', body: 'x' },
+  });
+  assert.equal(badTok.status, 401);
+
+  // Pesan masuk device -> 201, tersimpan sebagai direction in / pesan_murni
+  const incoming = await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      number: '628111',
+      chatId: '168930190569626@lid',
+      waMessageId: 'WA-IN-1',
+      type: 'text',
+      body: 'hai masuk',
+    },
+  });
+  assert.equal(incoming.status, 201);
+  assert.equal(incoming.json.item.direction, 'in');
+  assert.equal(incoming.json.item.source, 'pesan_murni');
+  assert.equal(incoming.json.item.status, 'delivered');
+  assert.equal(incoming.json.item.chat_id, '168930190569626@lid');
+
+  // Pesan fromMe=true yang dikirim dari smartphone -> pesan keluar pesan_murni.
+  const fromPhone = await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      number: '628111',
+      chatId: '628111@s.whatsapp.net',
+      waMessageId: 'WA-OUT-HP-1',
+      fromMe: true,
+      pushName: 'Nama Akun Sendiri',
+      type: 'text',
+      body: 'dikirim dari hp',
+    },
+  });
+  assert.equal(fromPhone.status, 201);
+  assert.equal(fromPhone.json.item.direction, 'out');
+  assert.equal(fromPhone.json.item.source, 'pesan_murni');
+  assert.equal(fromPhone.json.item.status, 'sent');
+  assert.equal(fromPhone.json.item.ack_at, null);
+
+  // Laporan ulang dengan waMessageId sama -> dedupe, tidak bikin baris dobel.
+  const dupPhone = await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      waMessageId: 'WA-OUT-HP-1',
+      number: '628111',
+      fromMe: true,
+      type: 'text',
+      body: 'dikirim dari hp',
+    },
+  });
+  assert.equal(dupPhone.status, 200);
+  assert.equal(dupPhone.json.duplicate, true);
+  assert.equal(dupPhone.json.item.id, fromPhone.json.item.id);
+
+  // ACK dari device (status Baileys 4 = read) mengubah status pesan
+  const ack = await req('POST', '/api/v1/internal/messages/status', {
+    headers: devHeaders,
+    body: { deviceId, waMessageId: 'WA-IN-1', status: 4 },
+  });
+  assert.equal(ack.status, 200);
+  assert.equal(ack.json.updated, 1);
+
+  const list = await req('GET', `/api/v1/messages?deviceId=${deviceId}`, { token: adminToken });
+  const item = list.json.items.find((m) => m.wa_message_id === 'WA-IN-1');
+  assert.ok(item);
+  assert.equal(item.status, 'read');
+
+  await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
+});
+
+test('lid mapping: simpan LID <-> nomor, resolve pesan masuk, query API', async () => {
+  const port = 4200 + Math.floor(Math.random() * 90);
+  const device = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `lid-${port}`, number: '628123000666', token: 'devtok-lid', port },
+  });
+  assert.equal(device.status, 201);
+  const deviceId = device.json.item.id;
+  const devHeaders = { 'X-Device-Token': 'devtok-lid' };
+
+  // Laporan batch mapping dari device (JID penuh dengan suffix device).
+  const report = await req('POST', '/api/v1/internal/lid-mapping', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      mappings: [
+        { lid: '999111@lid', number: '628123999111:0@s.whatsapp.net' },
+        { lid: '999222', number: '628123999222' },
+        // Tidak valid (lid == number / kosong) -> harus dilewati.
+        { lid: '999000@lid', number: '999000' },
+        { lid: '', number: '628000' },
+      ],
+    },
+  });
+  assert.equal(report.status, 200);
+  assert.equal(report.json.updated, 2);
+
+  // Query berdasarkan LID maupun nomor.
+  const byLid = await req('GET', `/api/v1/devices/${deviceId}/wa/lid-map?lid=999111@lid`, {
+    token: adminToken,
+  });
+  assert.equal(byLid.status, 200);
+  assert.equal(byLid.json.items.length, 1);
+  assert.equal(byLid.json.items[0].number, '628123999111');
+  assert.equal(byLid.json.items[0].lidJid, '999111@lid');
+
+  const byNumber = await req(
+    'GET',
+    `/api/v1/devices/${deviceId}/wa/lid-map?number=628123999222`,
+    { token: adminToken }
+  );
+  assert.equal(byNumber.json.items.length, 1);
+  assert.equal(byNumber.json.items[0].lid, '999222');
+
+  // Pesan masuk hanya membawa LID -> nomor diambil dari mapping yang tersimpan.
+  const incoming = await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: { deviceId, waMessageId: 'WA-LID-1', lid: '999222@lid', type: 'text', body: 'hai dari lid' },
+  });
+  assert.equal(incoming.status, 201);
+  assert.equal(incoming.json.item.number, '628123999222');
+
+  // Pesan masuk membawa nomor + LID + pushName -> mapping + notify_name dipelajari.
+  await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      waMessageId: 'WA-LID-2',
+      lid: '999333@lid',
+      number: '628123999333',
+      pushName: 'Budi Push',
+      type: 'text',
+      body: 'halo',
+    },
+  });
+  const learned = await req('GET', `/api/v1/devices/${deviceId}/wa/lid-map?lid=999333`, {
+    token: adminToken,
+  });
+  assert.equal(learned.json.items.length, 1);
+  assert.equal(learned.json.items[0].number, '628123999333');
+  assert.equal(learned.json.items[0].notifyName, 'Budi Push');
+  assert.equal(learned.json.items[0].contactName, null);
+  assert.equal(learned.json.items[0].name, 'Budi Push');
+
+  // Kontak dari HP (contacts.upsert) -> contact_name, menggantikan nama tampilan.
+  const contacts = await req('POST', '/api/v1/internal/contacts', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      contacts: [
+        // Kontak hanya diketahui LID-nya -> baris baru, nanti digabung saat mapping ada.
+        { lid: '999444@lid', name: 'Kantor' },
+        // Kontak dengan nomor saja.
+        { number: '628123999555@s.whatsapp.net', name: 'Ibu', notify: 'Ibuku' },
+        // Kontak punya LID + nomor sekaligus.
+        { lid: '999333@lid', number: '628123999333', name: 'Budi Santoso' },
+      ],
+    },
+  });
+  assert.equal(contacts.status, 200);
+  assert.equal(contacts.json.updated, 3);
+
+  const budi = await req('GET', `/api/v1/devices/${deviceId}/wa/lid-map?number=628123999333`, {
+    token: adminToken,
+  });
+  assert.equal(budi.json.items.length, 1);
+  assert.equal(budi.json.items[0].lid, '999333');
+  assert.equal(budi.json.items[0].contactName, 'Budi Santoso');
+  assert.equal(budi.json.items[0].notifyName, 'Budi Push', 'notify lama tidak hilang');
+  assert.equal(budi.json.items[0].name, 'Budi Santoso', 'nama kontak HP diprioritaskan');
+
+  const ibu = await req('GET', `/api/v1/devices/${deviceId}/wa/lid-map?number=628123999555`, {
+    token: adminToken,
+  });
+  assert.equal(ibu.json.items.length, 1);
+  assert.equal(ibu.json.items[0].lid, null);
+  assert.equal(ibu.json.items[0].contactName, 'Ibu');
+  assert.equal(ibu.json.items[0].notifyName, 'Ibuku');
+
+  // Mapping LID->nomor untuk kontak yang tadinya hanya LID -> digabung, nama tetap.
+  await req('POST', '/api/v1/internal/lid-mapping', {
+    headers: devHeaders,
+    body: { deviceId, lid: '999444@lid', number: '628123999444' },
+  });
+  const kantor = await req('GET', `/api/v1/devices/${deviceId}/wa/lid-map?lid=999444`, {
+    token: adminToken,
+  });
+  assert.equal(kantor.json.items.length, 1);
+  assert.equal(kantor.json.items[0].number, '628123999444');
+  assert.equal(kantor.json.items[0].contactName, 'Kantor');
+
+  // Pencarian nama.
+  const search = await req(
+    'GET',
+    `/api/v1/devices/${deviceId}/wa/lid-map?q=${encodeURIComponent('budi')}`,
+    { token: adminToken }
+  );
+  assert.equal(search.json.items.length, 1);
+  assert.equal(search.json.items[0].number, '628123999333');
+  assert.equal(search.json.total, 1);
+
+  // Merge dua baris yang urutannya memicu bentrok unique index (baris nomor
+  // lebih lama daripada baris LID): tidak boleh 500, harus jadi satu baris.
+  await req('POST', '/api/v1/internal/contacts', {
+    headers: devHeaders,
+    body: { deviceId, contacts: [{ number: '628123999777', name: 'Nomor Lama' }] },
+  });
+  await req('POST', '/api/v1/internal/lid-mapping', {
+    headers: devHeaders,
+    body: { deviceId, lid: '999777@lid', number: '628123999666' },
+  });
+  const corrected = await req('POST', '/api/v1/internal/lid-mapping', {
+    headers: devHeaders,
+    body: { deviceId, lid: '999777@lid', number: '628123999777' },
+  });
+  assert.equal(corrected.status, 200);
+  const merged = await req('GET', `/api/v1/devices/${deviceId}/wa/lid-map?lid=999777`, {
+    token: adminToken,
+  });
+  assert.equal(merged.json.items.length, 1);
+  assert.equal(merged.json.items[0].number, '628123999777');
+  assert.equal(merged.json.items[0].contactName, 'Nomor Lama');
+
+  // Nama grup dari notifikasi Meta (groups.upsert/update) + nama kontak
+  // diprioritaskan di daftar percakapan.
+  await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      number: '628123999333',
+      chatId: '999333@lid',
+      pushName: 'Budi Push',
+      waMessageId: 'WA-LID-3',
+      type: 'text',
+      body: 'pesan lid',
+    },
+  });
+  const groupReport = await req('POST', '/api/v1/internal/groups', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      groups: [{ id: '120363111111111111@g.us', subject: 'Grup Keluarga' }],
+    },
+  });
+  assert.equal(groupReport.status, 200);
+  assert.equal(groupReport.json.updated, 1);
+  await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      number: '120363111111111111',
+      chatId: '120363111111111111@g.us',
+      pushName: 'Anggota',
+      waMessageId: 'WA-GRP-1',
+      type: 'text',
+      body: 'halo grup',
+    },
+  });
+  const convs = await req('GET', `/api/v1/messages/conversations?deviceId=${deviceId}`, {
+    token: adminToken,
+  });
+  const lidConv = convs.json.items.find((c) => c.chatId === '999333@lid');
+  assert.ok(lidConv);
+  assert.equal(lidConv.displayNumber, '628123999333');
+  assert.equal(lidConv.displayName, 'Budi Santoso');
+  const groupConv = convs.json.items.find(
+    (c) => c.chatId === '120363111111111111@g.us'
+  );
+  assert.ok(groupConv);
+  assert.equal(groupConv.displayName, 'Grup Keluarga');
+  assert.equal(groupConv.displayNumber, '120363111111111111');
+  // Nama grup tidak boleh bocor ke lid_map sebagai kontak.
+  const groupContact = await req('GET', `/api/v1/devices/${deviceId}/wa/lid-map?q=120363111111111111`, {
+    token: adminToken,
+  });
+  assert.equal(groupContact.json.items.length, 0);
+
+  await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
+});
+
+test('message queue: device offline -> job tetap pending, attempts tidak habis', async () => {
+  const port = 4500 + Math.floor(Math.random() * 90);
+  const device = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `q-${port}`, number: '628123000777', token: 'devtok-q', port },
+  });
+  assert.equal(device.status, 201);
+  const deviceId = device.json.item.id;
+  const row = db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
+
+  const { enqueueMessage, processPending } = require('../src/services/messages/messageQueue');
+  const msg = enqueueMessage({ device: row, number: '628123000777', type: 'text', body: 'halo' });
+  assert.equal(msg.status, 'pending');
+
+  // Device tidak jalan -> DEVICE_OFFLINE -> job tetap pending tanpa menambah attempts.
+  const sent = await processPending(10);
+  assert.equal(sent.length, 0);
+
+  const job = db.prepare('SELECT * FROM message_jobs WHERE id = ?').get(msg.id);
+  assert.equal(job.status, 'pending');
+  assert.equal(job.attempts, 0);
+
+  await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
+});
+
+test('users/shareable: mengembalikan user aktif selain diri sendiri', async () => {
+  const res = await req('GET', '/api/v1/users/shareable', { token: adminToken });
+  assert.equal(res.status, 200);
+  const ids = res.json.items.map((u) => u.id);
+  assert.ok(!ids.includes('admin')); // admin user id berbeda
+  assert.ok(ids.includes(memberA.id));
+  assert.ok(ids.includes(memberB.id));
+});
+
+test('logs: endpoint mengembalikan array', async () => {
+  const res = await req('GET', '/api/v1/logs?page=1&limit=5', { token: adminToken });
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.json.items));
+});
+
+test('logs: filter level/sumber/kategori + summary & facets', async () => {
+  const db2 = require('../src/db').db;
+  db2
+    .prepare(
+      `INSERT INTO logs (id, device_id, level, source, category, message, detail)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run('log_test_error_1', null, 'ERROR', 'controller', 'test', 'error uji filter', '{"a":1}');
+  db2
+    .prepare(
+      `INSERT INTO logs (id, device_id, level, source, category, message, detail)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run('log_test_info_1', null, 'INFO', 'pm2', 'test', 'info uji filter', null);
+
+  const res = await req('GET', '/api/v1/logs?level=ERROR&source=controller&q=uji&page=1&limit=10', {
+    token: adminToken,
+  });
+  assert.equal(res.status, 200);
+  assert.ok(res.json.items.length >= 1);
+  assert.ok(res.json.items.every((row) => row.level === 'ERROR' && row.source === 'controller'));
+  assert.equal(typeof res.json.hasMore, 'boolean');
+  assert.equal(res.json.summary.ERROR >= 1, true);
+  assert.ok(Array.isArray(res.json.facets.sources));
+  assert.ok(Array.isArray(res.json.facets.categories));
+  assert.ok(Array.isArray(res.json.facets.devices));
+  // faceted: jumlah ERROR dihitung tanpa filter level, & sebaliknya.
+  assert.ok(res.json.facets.sources.some((f) => f.value === 'controller'));
+
+  const iso = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const empty = await req('GET', `/api/v1/logs?from=${encodeURIComponent(iso)}`, { token: adminToken });
+  assert.equal(empty.status, 200);
+  assert.equal(empty.json.items.length, 0);
+});
+
+test('db: audit tercatat untuk aksi device', async () => {
+  const count = db.prepare("SELECT COUNT(*) AS c FROM audit_logs WHERE action = 'device.create'").get().c;
+  assert.ok(count > 0);
+});
+
+test('register: user baru pending, tidak bisa login sebelum disetujui', async () => {
+  const email = `calon-${Date.now()}@test.local`;
+  const reg = await req('POST', '/api/v1/auth/register', {
+    body: { name: 'Calon Member', email, password: 'rahasia123' },
+  });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.json.ok, true);
+
+  // email sama -> 409
+  const dup = await req('POST', '/api/v1/auth/register', {
+    body: { name: 'Calon Member', email, password: 'rahasia123' },
+  });
+  assert.equal(dup.status, 409);
+
+  // login sebelum approve -> 403 PENDING_APPROVAL
+  const pending = await req('POST', '/api/v1/auth/login', {
+    body: { email, password: 'rahasia123' },
+  });
+  assert.equal(pending.status, 403);
+  assert.equal(pending.json.error.code, 'PENDING_APPROVAL');
+
+  // cari user id
+  const list = await req('GET', '/api/v1/users', { token: adminToken });
+  const target = list.json.items.find((u) => u.email === email);
+  assert.ok(target);
+  assert.equal(target.status, 'pending');
+
+  // approve -> bisa login
+  const approve = await req('POST', `/api/v1/users/${target.id}/approve`, { token: adminToken });
+  assert.equal(approve.status, 200);
+  assert.equal(approve.json.item.status, 'active');
+
+  const login = await req('POST', '/api/v1/auth/login', {
+    body: { email, password: 'rahasia123' },
+  });
+  assert.equal(login.status, 200);
+  assert.ok(login.json.token);
+});
+
+test('register: admin bisa menolak -> user tidak bisa login', async () => {
+  const email = `tolak-${Date.now()}@test.local`;
+  await req('POST', '/api/v1/auth/register', {
+    body: { name: 'Ditolak', email, password: 'rahasia123' },
+  });
+  const list = await req('GET', '/api/v1/users', { token: adminToken });
+  const target = list.json.items.find((u) => u.email === email);
+
+  const reject = await req('POST', `/api/v1/users/${target.id}/reject`, { token: adminToken });
+  assert.equal(reject.status, 200);
+  assert.equal(reject.json.item.status, 'inactive');
+
+  const login = await req('POST', '/api/v1/auth/login', {
+    body: { email, password: 'rahasia123' },
+  });
+  assert.equal(login.status, 403);
+  assert.equal(login.json.error.code, 'FORBIDDEN');
+});

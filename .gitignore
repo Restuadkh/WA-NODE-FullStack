@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Env
+.env
+.env.local
+*.local
+
+# Runtime data / test artifacts
+storage/*.db
+storage/*.db-*
+storage/sessions/
+storage/media/
+storage/backups/
+storage/logs/
+storage/tmp-wa-app/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

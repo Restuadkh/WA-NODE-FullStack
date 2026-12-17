@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WA Manager - Pengaturan</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans:['Plus Jakarta Sans','ui-sans-serif','system-ui'] },
+          colors: {
+            brand:{50:'#FFF7F1',100:'#FFEBDD',200:'#FFD4B8',300:'#FFB985',400:'#FF9A52',500:'#F97316',600:'#EA6A0A',700:'#C25107',800:'#9A4010',900:'#7C3610'},
+            ink:'#2B2B2B', muted:'#7A7A7A', surface:'#FFFDFC'
+          },
+          boxShadow:{ soft:'0 8px 24px rgba(255,140,50,0.08)', card:'0 2px 10px rgba(43,43,43,0.04)' }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background:#FFF8F3; }
+    .scrollbar-thin::-webkit-scrollbar { height:8px; width:8px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background:#F3D7C3; border-radius:999px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background:transparent; }
+    .tab-active { background:#F97316; color:white; box-shadow:0 6px 16px rgba(249,115,22,0.25); }
+    .tab-inactive { color:#7A7A7A; }
+    .tab-inactive:hover { background:#FFF1E8; color:#C25107; }
+    .setting-card { @apply bg-white border border-orange-100 rounded-3xl shadow-card p-5; }
+    .modal { display:none; }
+    .modal.show { display:flex; }
+  </style>
+</head>
+<body class="font-sans text-ink min-h-screen">
+  <div class="min-h-screen flex">
+    <!-- Sidebar -->
+    <aside class="w-[260px] bg-white/80 backdrop-blur border-r border-orange-100/80 px-5 py-6 flex flex-col sticky top-0 h-screen">
+      <div class="flex items-center gap-3 px-2 mb-10">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 text-white flex items-center justify-center shadow-soft">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <div>
+          <p class="font-extrabold text-lg leading-tight tracking-tight">WA Manager</p>
+          <p class="text-xs text-muted">Node Controller</p>
+        </div>
+      </div>
+      <p class="px-3 text-[11px] font-bold tracking-[0.18em] text-orange-300 mb-3">MENU</p>
+      <nav class="space-y-1.5 flex-1">
+        <a href="index.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          </span>
+          Dashboard
+        </a>
+        <a href="messages.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 10h8M8 14h5"/></svg>
+          </span>
+          Riwayat Pesan
+        </a>
+        <a href="logs.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>
+          </span>
+          Logs
+        </a>
+        <a href="settings.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-brand-50 text-brand-700 font-semibold">
+          <span class="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center shadow-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 1-2.1-.27l-.13-.13a2 2 0 0 0-2.83 0l-.31.31a2 2 0 0 0 0 2.83l.13.13a2 2 0 0 1 .27 2.1l-.09.15a2 2 0 0 1-1.74 1H2a2 2 0 0 0-2 2v.44a2 2 0 0 0 2 2h.18a2 2 0 0 1 1.74 1l.09.15a2 2 0 0 1-.27 2.1l-.13.13a2 2 0 0 0 0 2.83l.31.31a2 2 0 0 0 2.83 0l.13-.13a2 2 0 0 1 2.1-.27l.15.09a2 2 0 0 1 1 1.74V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 1 2.1.27l.13.13a2 2 0 0 0 2.83 0l.31-.31a2 2 0 0 0 0-2.83l-.13-.13a2 2 0 0 1-.27-2.1l.09-.15a2 2 0 0 1 1.74-1H22a2 2 0 0 0 2-2v-.44a2 2 0 0 0-2-2h-.18a2 2 0 0 1-1.74-1l-.09-.15a2 2 0 0 1 .27-2.1l.13-.13a2 2 0 0 0 0-2.83l-.31-.31a2 2 0 0 0-2.83 0l-.13.13a2 2 0 0 1-2.1.27l-.15-.09a2 2 0 0 1-1-1.74V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </span>
+          Pengaturan
+        </a>
+        <a href="api-docs.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+          </span>
+          API Docs
+        </a>
+      </nav>
+      <div class="mt-6 p-4 rounded-3xl bg-gradient-to-br from-brand-50 to-orange-100/70 border border-orange-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-white flex items-center justify-center text-brand-600 font-bold shadow-sm">R</div>
+          <div class="min-w-0">
+            <p class="font-semibold text-sm truncate">Restu</p>
+            <p class="text-xs text-muted truncate">restu@workspace.local</p>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-xs">
+          <span class="px-2.5 py-1 rounded-full bg-white text-brand-700 font-semibold">Admin</span>
+          <span class="text-muted">v0.1 mockup</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="flex-1 min-w-0">
+      <header class="px-8 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <p class="text-sm text-muted">Konfigurasi global controller</p>
+          <h1 class="text-3xl font-extrabold tracking-tight text-ink mt-1">Pengaturan</h1>
+          <p class="text-sm text-muted mt-1">Kelola user, webhook controller, notifikasi admin, PM2, retensi data, dan keamanan.</p>
+        </div>
+        <button onclick="saveAll()" class="inline-flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold px-5 py-3 rounded-2xl shadow-soft transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
+          Simpan Perubahan
+        </button>
+      </header>
+
+      <div class="px-8 pb-10 space-y-5">
+        <!-- Summary -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-center justify-between">
+              <div><p class="text-sm text-muted">Total User</p><p class="text-3xl font-extrabold mt-2" id="statUsers">0</p></div>
+              <div class="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center">👤</div>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-center justify-between">
+              <div><p class="text-sm text-muted">Admin Aktif</p><p class="text-3xl font-extrabold mt-2 text-emerald-600">2</p></div>
+              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">✓</div>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-center justify-between">
+              <div><p class="text-sm text-muted">Webhook Global</p><p class="text-3xl font-extrabold mt-2 text-sky-600">2</p><p class="text-xs text-muted mt-1">1 aktif, 1 nonaktif</p></div>
+              <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center">🔗</div>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-center justify-between">
+              <div><p class="text-sm text-muted">Status Sistem</p><p class="text-lg font-extrabold mt-2 text-emerald-600">Sehat</p><p class="text-xs text-muted mt-1">PM2 & database terhubung</p></div>
+              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><span class="w-3 h-3 rounded-full bg-emerald-500"></span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tabs -->
+        <section class="bg-white rounded-[28px] border border-orange-100 shadow-card overflow-hidden">
+          <div class="px-5 py-4 border-b border-orange-100 bg-[#FFFCFA] overflow-x-auto scrollbar-thin">
+            <div class="flex items-center gap-2 w-max bg-brand-50/70 p-1.5 rounded-2xl">
+              <button onclick="setTab('profile')" id="tab-profile" class="tab-active px-4 py-2.5 rounded-xl text-sm font-semibold transition">Profil</button>
+              <button onclick="setTab('users')" id="tab-users" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Users</button>
+              <button onclick="setTab('apitokens')" id="tab-apitokens" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">API Token</button>
+              <button onclick="setTab('webhook')" id="tab-webhook" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Webhook & Notifikasi</button>
+              <button onclick="setTab('controller')" id="tab-controller" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Controller / PM2</button>
+              <button onclick="setTab('storage')" id="tab-storage" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Storage & Retensi</button>
+              <button onclick="setTab('security')" id="tab-security" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Keamanan</button>
+              <button onclick="setTab('system')" id="tab-system" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Sistem</button>
+            </div>
+          </div>
+
+          <div class="p-6">
+            <!-- PROFILE -->
+            <div id="panel-profile" class="setting-panel">
+              <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div class="setting-card lg:col-span-2">
+                  <h3 class="font-bold text-lg">Profil Admin</h3>
+                  <p class="text-sm text-muted mt-1 mb-5">Data akun yang sedang login.</p>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <label class="block"><span class="text-sm font-semibold">Nama</span><input value="Restu" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"></label>
+                    <label class="block"><span class="text-sm font-semibold">Email</span><input value="restu@workspace.local" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"></label>
+                    <label class="block"><span class="text-sm font-semibold">Password baru</span><input type="password" placeholder="••••••••" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"></label>
+                    <label class="block"><span class="text-sm font-semibold">Konfirmasi password</span><input type="password" placeholder="••••••••" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"></label>
+                  </div>
+                </div>
+                <div class="space-y-5">
+                  <div class="setting-card text-center">
+                    <div class="w-20 h-20 rounded-3xl bg-brand-100 text-brand-700 flex items-center justify-center text-3xl font-extrabold mx-auto">R</div>
+                    <p class="font-bold mt-3">Restu</p>
+                    <p class="text-xs text-muted">Admin • aktif sejak Mar 2026</p>
+                    <button onclick="toast('Foto profil', 'Upload foto profil disimulasikan.')" class="mt-4 px-4 py-2.5 rounded-xl border border-orange-100 bg-white text-sm font-semibold hover:bg-brand-50">Ubah Foto</button>
+                  </div>
+                  <div class="setting-card">
+                    <p class="font-semibold">Keamanan akun</p>
+                    <div class="mt-3 flex items-center justify-between text-sm"><span class="text-muted">Two-factor auth</span><span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">Nonaktif</span></div>
+                    <div class="mt-3 flex items-center justify-between text-sm"><span class="text-muted">Session aktif</span><span class="font-semibold">3 perangkat</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- USERS -->
+            <div id="panel-users" class="setting-panel hidden">
+              <div class="flex items-center justify-between mb-5">
+                <div>
+                  <h3 class="font-bold text-lg">Manajemen User</h3>
+                  <p class="text-sm text-muted">User yang bisa login & dipilih saat sharing device (maks 2 user per device).</p>
+                </div>
+                <button onclick="openAddUser()" class="inline-flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold px-4 py-2.5 rounded-xl shadow-soft text-sm">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                  Add User
+                </button>
+              </div>
+              <div class="overflow-x-auto scrollbar-thin">
+                <table class="w-full min-w-[800px]">
+                  <thead><tr class="text-left text-xs font-bold text-muted uppercase bg-[#FFFBF8]">
+                    <th class="px-5 py-4">User</th><th class="px-4 py-4">Email</th><th class="px-4 py-4">Role</th><th class="px-4 py-4">Status</th><th class="px-4 py-4">Device</th><th class="px-4 py-4">Aksi</th>
+                  </tr></thead>
+                  <tbody id="userTable" class="divide-y divide-orange-50"></tbody>
+                </table>
+              </div>
+            </div>
+
+
+            <!-- API TOKENS -->
+            <div id="panel-apitokens" class="setting-panel hidden">
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+                <div>
+                  <h3 class="font-bold text-lg">API Token Integrasi</h3>
+                  <p class="text-sm text-muted">Token Bearer untuk aplikasi pihak ke-3. Token hanya ditampilkan sekali saat dibuat.</p>
+                </div>
+                <button onclick="openTokenModal()" class="inline-flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold px-4 py-2.5 rounded-xl shadow-soft text-sm">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                  Generate Token
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 mb-5">
+                <div class="xl:col-span-2 p-4 rounded-2xl bg-brand-50/60 border border-orange-100 text-sm">
+                  <p class="font-semibold">Cara pakai token</p>
+                  <p class="text-muted mt-1">Gunakan token terpisah dari session login UI. Simpan token secara aman di backend pihak ke-3.</p>
+                  <pre class="code mt-3 rounded-xl p-3 text-xs overflow-x-auto scrollbar-thin">Authorization: Bearer wa_xxxxxxxxxxxxxxxxxxxxxxxx
+Content-Type: application/json</pre>
+                </div>
+                <div class="p-4 rounded-2xl bg-white border border-orange-100">
+                  <p class="font-semibold text-sm">Rekomendasi keamanan</p>
+                  <ul class="mt-2 space-y-2 text-xs text-muted">
+                    <li>? Gunakan scope minimum yang dibutuhkan.</li>
+                    <li>? Bind token ke device tertentu jika memungkinkan.</li>
+                    <li>? Revoke token saat tidak dipakai.</li>
+                    <li>? Jangan simpan token mentah di frontend publik.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto scrollbar-thin">
+                <table class="w-full min-w-[950px]">
+                  <thead><tr class="text-left text-xs font-bold text-muted uppercase bg-[#FFFBF8]">
+                    <th class="px-5 py-4">Nama Token</th>
+                    <th class="px-4 py-4">Owner</th>
+                    <th class="px-4 py-4">Scope</th>
+                    <th class="px-4 py-4">Device Scope</th>
+                    <th class="px-4 py-4">Terakhir Dipakai</th>
+                    <th class="px-4 py-4">Status</th>
+                    <th class="px-4 py-4">Aksi</th>
+                  </tr></thead>
+                  <tbody id="tokenTable" class="divide-y divide-orange-50"></tbody>
+                </table>
+              </div>
+            </div>
+            <!-- WEBHOOK -->
+            <div id="panel-webhook" class="setting-panel hidden">
+              <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+                <div class="setting-card xl:col-span-2">
+                  <div class="flex items-start justify-between gap-3">
+                    <div><h3 class="font-bold text-lg">Webhook Controller</h3><p class="text-sm text-muted mt-1">Event sistem/controller (berbeda dengan webhook per device).</p></div>
+                    <button onclick="toast('Test webhook', 'Simulasi POST test berhasil (200).')" class="px-4 py-2.5 rounded-xl bg-brand-50 text-brand-700 text-sm font-semibold hover:bg-brand-100">Test Webhook</button>
+                  </div>
+                  <div class="mt-5 space-y-4">
+                    <label class="block"><span class="text-sm font-semibold">Webhook Global 1 URL</span><input value="https://hooks.admin.local/wa-controller" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none"></label>
+                    <label class="block"><span class="text-sm font-semibold">Token Webhook Global</span><input type="password" value="admintoken" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none"></label>
+                    <div>
+                      <p class="text-sm font-semibold mb-2">Event yang dikirim</p>
+                      <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm">
+                        <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" checked class="accent-brand-500"> device.error</label>
+                        <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" checked class="accent-brand-500"> pm2.restart</label>
+                        <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" checked class="accent-brand-500"> user.share</label>
+                        <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" class="accent-brand-500"> login.failed</label>
+                        <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" class="accent-brand-500"> backup.done</label>
+                        <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" checked class="accent-brand-500"> controller.restore</label>
+                      </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <label class="block"><span class="text-sm font-semibold">Retry count</span><input type="number" value="3" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                      <label class="block"><span class="text-sm font-semibold">Timeout (ms)</span><input type="number" value="5000" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    </div>
+                  </div>
+                </div>
+                <div class="setting-card">
+                  <h3 class="font-bold text-lg">Notifikasi Admin</h3>
+                  <p class="text-sm text-muted mt-1 mb-4">Nomor admin dipakai sebagai kontak notifikasi, bukan pengirim otomatis.</p>
+                  <div class="space-y-3 text-sm">
+                    <label class="block"><span class="text-muted">Nama admin</span><input value="Restu" class="mt-1 w-full rounded-xl border border-orange-100 bg-white px-3 py-2.5"></label>
+                    <label class="block"><span class="text-muted">Nomor admin</span><input value="6281234567890" class="mt-1 w-full rounded-xl border border-orange-100 bg-white px-3 py-2.5"></label>
+                    <label class="block"><span class="text-muted">Email admin</span><input value="restu@workspace.local" class="mt-1 w-full rounded-xl border border-orange-100 bg-white px-3 py-2.5"></label>
+                    <label class="block"><span class="text-muted">Channel notifikasi</span><select class="mt-1 w-full rounded-xl border border-orange-100 bg-white px-3 py-2.5"><option>Webhook + Email</option><option>WhatsApp (pilih device)</option><option>Email saja</option></select></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- CONTROLLER -->
+            <div id="panel-controller" class="setting-panel hidden">
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div class="setting-card">
+                  <h3 class="font-bold text-lg">PM2 & Runtime</h3>
+                  <div class="mt-4 space-y-4">
+                    <label class="block"><span class="text-sm font-semibold">Project directory (cwd)</span><input value="D:/apps/whatsapp-api-nodejs" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    <label class="block"><span class="text-sm font-semibold">Entry script</span><input value="src/server.js" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    <label class="block"><span class="text-sm font-semibold">Prefix nama PM2</span><input value="wa-" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    <div class="grid grid-cols-2 gap-4">
+                      <label class="block"><span class="text-sm font-semibold">Port awal</span><input type="number" value="3101" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                      <label class="block"><span class="text-sm font-semibold">Port akhir</span><input type="number" value="3200" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    </div>
+                    <div class="flex items-center justify-between p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><div><p class="text-sm font-semibold">Auto-restore saat boot</p><p class="text-xs text-muted">Jalankan device dari DB saat controller start.</p></div><input type="checkbox" checked class="toggle-switch"></div>
+                    <div class="flex items-center justify-between p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><div><p class="text-sm font-semibold">PM2 autorestart</p><p class="text-xs text-muted">Restart otomatis saat proses crash.</p></div><input type="checkbox" checked class="toggle-switch"></div>
+                  </div>
+                </div>
+                <div class="setting-card">
+                  <h3 class="font-bold text-lg">Default Koneksi WhatsApp</h3>
+                  <div class="mt-4 space-y-4">
+                    <label class="block"><span class="text-sm font-semibold">Metode default</span><select class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"><option>QR Code</option><option>Pairing Code</option></select></label>
+                    <label class="block"><span class="text-sm font-semibold">Client platform</span><input value="Whatsapp MD" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    <label class="block"><span class="text-sm font-semibold">Client browser</span><input value="Chrome" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    <label class="block"><span class="text-sm font-semibold">WEBHOOK_ALLOWED_EVENTS</span><input value="connection,messages,presence,groups" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-100"><p class="text-sm font-semibold text-emerald-800">PM2 daemon terhubung</p><p class="text-xs text-emerald-700 mt-1">v2.15.3 • 6 process • uptime 18j 22m</p></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- STORAGE -->
+            <div id="panel-storage" class="setting-panel hidden">
+              <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div class="setting-card lg:col-span-2">
+                  <h3 class="font-bold text-lg">Retensi Data</h3>
+                  <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <label class="block"><span class="text-sm font-semibold">Retensi log (hari)</span><input type="number" value="30" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    <label class="block"><span class="text-sm font-semibold">Retensi pesan (hari)</span><input type="number" value="90" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    <label class="block"><span class="text-sm font-semibold">Retensi media (hari)</span><input type="number" value="30" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    <label class="block"><span class="text-sm font-semibold">Max ukuran upload (MB)</span><input type="number" value="25" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                  </div>
+                  <div class="mt-5 space-y-2">
+                    <label class="block"><span class="text-sm font-semibold">Path media</span><input value="D:/apps/storage/media" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                    <label class="block"><span class="text-sm font-semibold">Path session Baileys</span><input value="D:/apps/storage/sessions" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm"></label>
+                  </div>
+                </div>
+                <div class="setting-card">
+                  <h3 class="font-bold text-lg">Penyimpanan</h3>
+                  <div class="mt-4 space-y-3 text-sm">
+                    <div class="flex justify-between"><span class="text-muted">Log</span><span class="font-semibold">1.8 GB</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Media</span><span class="font-semibold">6.4 GB</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Session</span><span class="font-semibold">240 MB</span></div>
+                    <div class="pt-3 border-t border-orange-100 flex justify-between"><span class="text-muted">Disk terpakai</span><span class="font-semibold text-brand-700">61%</span></div>
+                  </div>
+                  <div class="mt-4 h-2 rounded-full bg-orange-100 overflow-hidden"><div class="h-full bg-brand-500" style="width:61%"></div></div>
+                  <button onclick="toast('Cleanup', 'Simulasi cleanup storage dijalankan.')" class="mt-5 w-full px-4 py-3 rounded-xl bg-white border border-orange-100 text-sm font-semibold hover:bg-brand-50">Jalankan Cleanup</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- SECURITY -->
+            <div id="panel-security" class="setting-panel hidden">
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div class="setting-card">
+                  <h3 class="font-bold text-lg">Keamanan Akses</h3>
+                  <div class="mt-4 space-y-3">
+                    <div class="flex items-center justify-between p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><div><p class="text-sm font-semibold">Masking token di log</p><p class="text-xs text-muted">Token API & webhook disamarkan.</p></div><input type="checkbox" checked class="toggle-switch"></div>
+                    <div class="flex items-center justify-between p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><div><p class="text-sm font-semibold">Rate limit login</p><p class="text-xs text-muted">Max 5 percobaan / 10 menit.</p></div><input type="checkbox" checked class="toggle-switch"></div>
+                    <div class="flex items-center justify-between p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><div><p class="text-sm font-semibold">Session timeout</p><p class="text-xs text-muted">Auto logout setelah idle.</p></div><select class="rounded-xl border border-orange-100 bg-white px-3 py-2 text-sm"><option>30 menit</option><option selected>1 jam</option><option>4 jam</option></select></div>
+                  </div>
+                </div>
+                <div class="setting-card">
+                  <h3 class="font-bold text-lg">IP Whitelist</h3>
+                  <p class="text-sm text-muted mt-1 mb-4">Batasi akses controller hanya dari IP tertentu (opsional).</p>
+                  <textarea rows="5" class="w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm" placeholder="127.0.0.1&#10;192.168.1.0/24">127.0.0.1
+192.168.1.0/24</textarea>
+                  <div class="mt-4 p-4 rounded-2xl bg-rose-50 border border-rose-100">
+                    <p class="text-sm font-semibold text-rose-700">Danger Zone</p>
+                    <p class="text-xs text-rose-600 mt-1">Reset semua session user & paksa login ulang.</p>
+                    <button onclick="toast('Reset session', 'Semua user akan logout (simulasi).')" class="mt-3 px-4 py-2.5 rounded-xl bg-white border border-rose-200 text-rose-700 text-sm font-semibold hover:bg-rose-100">Reset Session</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SYSTEM -->
+            <div id="panel-system" class="setting-panel hidden">
+              <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div class="setting-card lg:col-span-2">
+                  <h3 class="font-bold text-lg">Backup & Restore</h3>
+                  <p class="text-sm text-muted mt-1 mb-4">Cadangkan database config device, user, dan pengaturan.</p>
+                  <div class="flex flex-wrap gap-3">
+                    <button onclick="toast('Backup', 'Backup database disimulasikan.')" class="px-5 py-3 rounded-xl bg-brand-500 text-white text-sm font-semibold shadow-soft">Backup Sekarang</button>
+                    <button onclick="toast('Export', 'Export config (tanpa token mentah) disimulasikan.')" class="px-5 py-3 rounded-xl bg-white border border-orange-100 text-sm font-semibold hover:bg-brand-50">Export Config</button>
+                    <button onclick="toast('Import', 'Import config disimulasikan.')" class="px-5 py-3 rounded-xl bg-white border border-orange-100 text-sm font-semibold hover:bg-brand-50">Import Config</button>
+                  </div>
+                  <div class="mt-5 p-4 rounded-2xl bg-emerald-50 border border-emerald-100 text-sm">
+                    <p class="font-semibold text-emerald-800">Backup terakhir</p>
+                    <p class="text-xs text-emerald-700 mt-1">2026-04-15 11:30 • 2.4 MB • otomatis harian</p>
+                  </div>
+                </div>
+                <div class="setting-card">
+                  <h3 class="font-bold text-lg">System Info</h3>
+                  <div class="mt-4 space-y-2 text-sm">
+                    <div class="flex justify-between"><span class="text-muted">Versi aplikasi</span><span class="font-semibold">v0.1.0</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Node.js</span><span class="font-semibold">v22.23.5</span></div>
+                    <div class="flex justify-between"><span class="text-muted">PM2</span><span class="font-semibold">v2.15.3</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Database</span><span class="font-semibold">SQLite</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Uptime controller</span><span class="font-semibold">18j 22m</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Add User Modal -->
+  <div id="addUserModal" class="modal fixed inset-0 z-50 items-center justify-center p-4 bg-black/30 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-lg rounded-[28px] border border-orange-100 shadow-2xl overflow-hidden">
+      <div class="px-6 py-5 border-b border-orange-100 flex items-center justify-between bg-[#FFFCFA]">
+        <div><h3 class="text-xl font-extrabold">Add User</h3><p class="text-sm text-muted mt-0.5">User baru bisa dipilih untuk sharing device.</p></div>
+        <button onclick="closeModal('addUserModal')" class="w-10 h-10 rounded-xl hover:bg-orange-50 text-muted flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <label class="block"><span class="text-sm font-semibold">Nama</span><input id="newUserName" placeholder="Nama user" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none"></label>
+        <label class="block"><span class="text-sm font-semibold">Email</span><input id="newUserEmail" placeholder="user@domain.local" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none"></label>
+        <label class="block"><span class="text-sm font-semibold">Role</span><select id="newUserRole" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none"><option value="Member">Member</option><option value="Admin">Admin</option></select></label>
+        <label class="block"><span class="text-sm font-semibold">Password awal</span><input id="newUserPass" type="password" value="rahasia123" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none"></label>
+      </div>
+      <div class="px-6 py-5 border-t border-orange-100 flex justify-end gap-3 bg-[#FFFCFA]">
+        <button onclick="closeModal('addUserModal')" class="px-5 py-3 rounded-xl text-sm font-semibold text-muted hover:bg-orange-50">Batal</button>
+        <button onclick="submitUser()" class="px-5 py-3 rounded-xl text-sm font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-soft">Simpan User</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Generate Token Modal -->
+  <div id="tokenModal" class="modal fixed inset-0 z-50 items-center justify-center p-4 bg-black/30 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-2xl rounded-[28px] border border-orange-100 shadow-2xl overflow-hidden">
+      <div class="px-6 py-5 border-b border-orange-100 flex items-center justify-between bg-[#FFFCFA]">
+        <div><h3 class="text-xl font-extrabold">Generate API Token</h3><p class="text-sm text-muted mt-0.5">Token ditampilkan sekali. Setelah ditutup, hanya hash yang disimpan.</p></div>
+        <button onclick="closeModal('tokenModal')" class="w-10 h-10 rounded-xl hover:bg-orange-50 text-muted flex items-center justify-center">?</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label class="block"><span class="text-sm font-semibold">Nama token</span><input id="tokenName" placeholder="Contoh: CRM Production" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none"></label>
+          <label class="block"><span class="text-sm font-semibold">Masa berlaku</span>
+            <select id="tokenExpiry" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none">
+              <option value="30d">30 hari</option>
+              <option value="90d" selected>90 hari</option>
+              <option value="1y">1 tahun</option>
+              <option value="never">Tidak kedaluwarsa</option>
+            </select>
+          </label>
+        </div>
+        <div>
+          <p class="text-sm font-semibold mb-2">Scope</p>
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm">
+            <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" class="token-scope accent-brand-500" value="messages:send" checked> messages:send</label>
+            <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" class="token-scope accent-brand-500" value="messages:read" checked> messages:read</label>
+            <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" class="token-scope accent-brand-500" value="devices:read" checked> devices:read</label>
+            <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" class="token-scope accent-brand-500" value="devices:control"> devices:control</label>
+            <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" class="token-scope accent-brand-500" value="logs:read"> logs:read</label>
+            <label class="flex items-center gap-2 p-3 rounded-xl border border-orange-100 bg-white"><input type="checkbox" class="token-scope accent-brand-500" value="webhook:test"> webhook:test</label>
+          </div>
+        </div>
+        <label class="block"><span class="text-sm font-semibold">Device scope</span>
+          <select id="tokenDeviceScope" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none">
+            <option value="all">Semua device yang diizinkan user</option>
+            <option value="d1">WA-CS-01 (d1)</option>
+            <option value="d2">WA-CS-02 (d2)</option>
+            <option value="d3">WA-Marketing (d3)</option>
+            <option value="d4">WA-Notif (d4)</option>
+            <option value="d5">WA-Finance (d5)</option>
+            <option value="d6">WA-HRD (d6)</option>
+          </select>
+        </label>
+        <div id="generatedTokenWrap" class="hidden p-4 rounded-2xl bg-emerald-50 border border-emerald-100">
+          <p class="text-sm font-semibold text-emerald-800">Token berhasil dibuat</p>
+          <p class="text-xs text-emerald-700 mt-1">Salin sekarang. Token ini tidak akan ditampilkan lagi.</p>
+          <div class="mt-3 flex gap-2">
+            <input id="generatedToken" readonly class="flex-1 rounded-xl border border-emerald-200 bg-white px-3 py-2.5 text-xs font-mono">
+            <button onclick="copyGeneratedToken()" class="px-4 py-2.5 rounded-xl bg-white border border-emerald-200 text-emerald-800 text-sm font-semibold">Copy</button>
+          </div>
+        </div>
+      </div>
+      <div class="px-6 py-5 border-t border-orange-100 flex justify-end gap-3 bg-[#FFFCFA]">
+        <button onclick="closeModal('tokenModal')" class="px-5 py-3 rounded-xl text-sm font-semibold text-muted hover:bg-orange-50">Tutup</button>
+        <button onclick="submitToken()" class="px-5 py-3 rounded-xl text-sm font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-soft">Generate</button>
+      </div>
+    </div>
+  </div>
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 z-[60] hidden max-w-sm bg-white border border-orange-100 shadow-2xl rounded-2xl px-4 py-3">
+    <div class="flex items-start gap-3">
+      <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">✓</div>
+      <div><p id="toastTitle" class="text-sm font-semibold">Berhasil</p><p id="toastMsg" class="text-xs text-muted mt-0.5">Perubahan disimpan.</p></div>
+    </div>
+  </div>
+
+    <script src="ui-alert.js"></script>
+<script>
+    const apiTokens = [
+      { id:'tok_001', name:'CRM Production', owner:'Restu', scopes:['messages:send','messages:read','devices:read'], deviceScope:'Semua device', lastUsed:'2026-04-15 12:39', expires:'90 hari', status:'Aktif', tokenHint:'wa_9f2k????3a1b' },
+      { id:'tok_002', name:'Bot Notif', owner:'Restu', scopes:['messages:send'], deviceScope:'WA-Notif (d4)', lastUsed:'2026-04-15 11:05', expires:'30 hari', status:'Aktif', tokenHint:'wa_4n8m????x2p9' },
+      { id:'tok_003', name:'Monitoring Lama', owner:'Alya', scopes:['devices:read','logs:read'], deviceScope:'WA-CS-01 (d1)', lastUsed:'2026-04-10 09:14', expires:'Kedaluwarsa', status:'Revoked', tokenHint:'wa_old????0001' },
+    ];
+
+    const users = [
+      { id:'u1', name:'Restu', email:'restu@workspace.local', role:'Admin', status:'Aktif', devices:4, initials:'R', color:'bg-brand-100 text-brand-700' },
+      { id:'u2', name:'Alya', email:'alya@team.local', role:'Member', status:'Aktif', devices:2, initials:'A', color:'bg-rose-100 text-rose-700' },
+      { id:'u3', name:'Bima', email:'bima@team.local', role:'Member', status:'Aktif', devices:2, initials:'B', color:'bg-sky-100 text-sky-700' },
+      { id:'u4', name:'Dina', email:'dina@team.local', role:'Member', status:'Nonaktif', devices:0, initials:'D', color:'bg-amber-100 text-amber-700' },
+    ];
+
+    function setTab(tab){
+      document.querySelectorAll('.setting-panel').forEach(p=>p.classList.add('hidden'));
+      document.getElementById('panel-'+tab).classList.remove('hidden');
+      ['profile','users','apitokens','webhook','controller','storage','security','system'].forEach(t=>{
+        const el=document.getElementById('tab-'+t);
+        el.className=(t===tab?'tab-active':'tab-inactive')+' px-4 py-2.5 rounded-xl text-sm font-semibold transition';
+      });
+    }
+
+    function renderUsers(){
+      document.getElementById('statUsers').textContent=users.length;
+      document.getElementById('userTable').innerHTML=users.map(u=>{
+        const status=u.status==='Aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600';
+        return '<tr class="hover:bg-brand-50/30">'+
+          '<td class="px-5 py-4"><div class="flex items-center gap-3"><div class="w-10 h-10 rounded-xl '+u.color+' flex items-center justify-center font-bold text-sm">'+u.initials+'</div><div><p class="font-semibold text-sm">'+u.name+'</p><p class="text-xs text-muted">ID: '+u.id+'</p></div></div></td>'+
+          '<td class="px-4 py-4 text-sm text-ink/80">'+u.email+'</td>'+
+          '<td class="px-4 py-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold '+(u.role==='Admin'?'bg-brand-50 text-brand-700':'bg-sky-50 text-sky-700')+'">'+u.role+'</span></td>'+
+          '<td class="px-4 py-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold '+status+'">'+u.status+'</span></td>'+
+          '<td class="px-4 py-4 text-sm">'+u.devices+' device</td>'+
+          '<td class="px-4 py-4"><div class="flex gap-2"><button onclick="toast(\'Edit user\', \'Form edit '+u.name+' disimulasikan.\')" class="px-2.5 py-1.5 rounded-lg bg-orange-50 text-brand-700 text-xs font-semibold">Edit</button><button onclick="toggleStatus(\''+u.id+'\')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">'+(u.status==='Aktif'?'Nonaktifkan':'Aktifkan')+'</button></div></td>'+
+        '</tr>';
+      }).join('');
+    }
+
+    function openAddUser(){ document.getElementById('addUserModal').classList.add('show'); }
+    function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+    function submitUser(){
+      const name=document.getElementById('newUserName').value.trim();
+      const email=document.getElementById('newUserEmail').value.trim();
+      const role=document.getElementById('newUserRole').value;
+      if(!name||!email){ toast('Data kurang','Nama & email wajib diisi.','error'); return; }
+      users.push({id:'u'+(Date.now()),name,email,role,status:'Aktif',devices:0,initials:name.slice(0,1).toUpperCase(),color:'bg-violet-100 text-violet-700'});
+      document.getElementById('newUserName').value=''; document.getElementById('newUserEmail').value='';
+      closeModal('addUserModal'); renderUsers(); toast('User ditambahkan',name+' berhasil dibuat (simulasi).');
+    }
+    function toggleStatus(id){
+      const u=users.find(x=>x.id===id); if(!u) return;
+      u.status = u.status==='Aktif'?'Nonaktif':'Aktif';
+  
+    function renderTokens(){
+      const tbody=document.getElementById('tokenTable');
+      if(!tbody) return;
+      tbody.innerHTML=apiTokens.map(t=>{
+        const statusCls=t.status==='Aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600';
+        const revokeBtn=t.status==='Aktif'
+          ? '<button onclick="revokeToken(\''+t.id+'\')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100">Revoke</button>'
+          : '<span class="text-xs text-muted">-</span>';
+        return '<tr class="hover:bg-brand-50/30">'
+          + '<td class="px-5 py-4"><p class="font-semibold text-sm">'+t.name+'</p><p class="text-xs text-muted font-mono mt-0.5">'+t.tokenHint+'</p></td>'
+          + '<td class="px-4 py-4 text-sm">'+t.owner+'</td>'
+          + '<td class="px-4 py-4"><div class="flex flex-wrap gap-1">'+t.scopes.map(sc=>'<span class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 text-[11px] font-semibold">'+sc+'</span>').join('')+'</div></td>'
+          + '<td class="px-4 py-4 text-sm text-ink/80">'+t.deviceScope+'</td>'
+          + '<td class="px-4 py-4 text-xs text-muted">'+t.lastUsed+'</td>'
+          + '<td class="px-4 py-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold '+statusCls+'">'+t.status+'</span></td>'
+          + '<td class="px-4 py-4"><div class="flex gap-2"><button onclick="copyTokenHint(\''+t.id+'\')" class="px-2.5 py-1.5 rounded-lg bg-orange-50 text-brand-700 text-xs font-semibold">Copy Hint</button>'+revokeBtn+'</div></td>'
+          + '</tr>';
+      }).join('');
+    }
+
+    function openTokenModal(){
+      document.getElementById('tokenName').value='';
+      document.getElementById('generatedTokenWrap').classList.add('hidden');
+      document.getElementById('generatedToken').value='';
+      document.querySelectorAll('.token-scope').forEach((el,i)=>{ el.checked = i < 3; });
+      document.getElementById('tokenModal').classList.add('show');
+    }
+
+    function submitToken(){
+      const name=document.getElementById('tokenName').value.trim();
+      const expiry=document.getElementById('tokenExpiry').value;
+      const scopes=[...document.querySelectorAll('.token-scope:checked')].map(x=>x.value);
+      const deviceScopeSel=document.getElementById('tokenDeviceScope');
+      const deviceScope=deviceScopeSel.options[deviceScopeSel.selectedIndex].text;
+      if(!name){ toast('Nama token wajib','Isi nama token agar mudah dikenali.','error'); return; }
+      if(!scopes.length){ toast('Scope wajib','Pilih minimal satu scope.','error'); return; }
+      const raw='wa_'+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10);
+      document.getElementById('generatedToken').value=raw;
+      document.getElementById('generatedTokenWrap').classList.remove('hidden');
+      const expires = expiry==='30d'?'30 hari':expiry==='90d'?'90 hari':expiry==='1y'?'1 tahun':'Tidak kedaluwarsa';
+      apiTokens.unshift({
+        id:'tok_'+Date.now(), name, owner:'Restu', scopes, deviceScope, lastUsed:'-', expires, status:'Aktif', tokenHint:raw.slice(0,6)+'????'+raw.slice(-4)
+      });
+      renderTokens();
+      toast('Token dibuat','Salin token sekarang. Token tidak akan ditampilkan lagi.');
+    }
+
+    async function copyGeneratedToken(){
+      const v=document.getElementById('generatedToken').value;
+      try{ await navigator.clipboard.writeText(v); toast('Token disalin','Token sudah disalin ke clipboard.'); }
+      catch(e){ toast('Gagal menyalin','Browser tidak mengizinkan clipboard.','error'); }
+    }
+
+    function copyTokenHint(id){
+      const t=apiTokens.find(x=>x.id===id); if(!t) return;
+      appAlert('Token asli hanya ditampilkan sekali saat dibuat. Ini hanya hint: '+t.tokenHint, 'info', 'Hint token');
+    }
+
+    async function revokeToken(id){
+      const t=apiTokens.find(x=>x.id===id); if(!t) return;
+      const ok=await appConfirm({ title:'Revoke token', message:'Revoke token "'+t.name+'"? Integrasi pihak ke-3 yang memakai token ini akan gagal autentikasi.', confirmText:'Ya, revoke', danger:true });
+      if(!ok) return;
+      t.status='Revoked'; t.expires='Dicabut';
+      renderTokens();
+      toast('Token dicabut',t.name+' sudah di-revoke.');
+    }
+
+    renderTokens();
+        renderUsers(); toast('Status diubah',u.name+' sekarang '+u.status+'.');
+    }
+    function saveAll(){ toast('Tersimpan','Semua perubahan pengaturan disimpan (simulasi).'); }
+    function toast(title,msg,type){ appAlert(msg, type || 'success', title); }
+
+    renderUsers();
+  </script>
+</body>
+</html>

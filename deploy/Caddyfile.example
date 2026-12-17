@@ -1,0 +1,28 @@
+# Caddyfile — alternatif Nginx, HTTPS otomatis (Let's Encrypt).
+#
+# Caddy mengurus sertifikat otomatis, jadi cukup ganti domain.
+# Pakai:
+#   sudo cp deploy/Caddyfile.example /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+#
+# Asumsi:
+#   - frontend build ada di /var/www/wa-manager/web
+#   - controller jalan di http://127.0.0.1:3000
+
+wa.example.com {
+    encode gzip
+
+    handle /api/* {
+        reverse_proxy 127.0.0.1:3000 {
+            # SSE: matikan buffering
+            flush_interval -1
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    handle {
+        root * /var/www/wa-manager/web
+        try_files {path} /index.html
+        file_server
+    }
+}

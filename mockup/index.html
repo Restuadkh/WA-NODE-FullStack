@@ -1,0 +1,907 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WA Manager - Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Plus Jakarta Sans', 'ui-sans-serif', 'system-ui'] },
+          colors: {
+            brand: {
+              50: '#FFF7F1',
+              100: '#FFEBDD',
+              200: '#FFD4B8',
+              300: '#FFB985',
+              400: '#FF9A52',
+              500: '#F97316',
+              600: '#EA6A0A',
+              700: '#C25107',
+              800: '#9A4010',
+              900: '#7C3610',
+            },
+            ink: '#2B2B2B',
+            muted: '#7A7A7A',
+            surface: '#FFFDFC',
+          },
+          boxShadow: {
+            soft: '0 8px 24px rgba(255, 140, 50, 0.08)',
+            card: '0 2px 10px rgba(43, 43, 43, 0.04)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background: #FFF8F3; }
+    .scrollbar-thin::-webkit-scrollbar { height: 8px; width: 8px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #F3D7C3; border-radius: 999px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .modal { display: none; }
+    .modal.show { display: flex; }
+    .tab-active { background: #F97316; color: white; box-shadow: 0 6px 16px rgba(249,115,22,0.25); }
+    .tab-inactive { color: #7A7A7A; }
+    .tab-inactive:hover { background: #FFF1E8; color: #C25107; }
+  </style>
+</head>
+<body class="font-sans text-ink min-h-screen">
+  <div class="min-h-screen flex">
+    <!-- Sidebar -->
+    <aside class="w-[260px] bg-white/80 backdrop-blur border-r border-orange-100/80 px-5 py-6 flex flex-col sticky top-0 h-screen">
+      <div class="flex items-center gap-3 px-2 mb-10">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 text-white flex items-center justify-center shadow-soft">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <div>
+          <p class="font-extrabold text-lg leading-tight tracking-tight">WA Manager</p>
+          <p class="text-xs text-muted">Node Controller</p>
+        </div>
+      </div>
+
+      <p class="px-3 text-[11px] font-bold tracking-[0.18em] text-orange-300 mb-3">MENU</p>
+      <nav class="space-y-1.5 flex-1">
+        <a href="messages.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-brand-50 text-brand-700 font-semibold">
+          <span class="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center shadow-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          </span>
+          Dashboard
+        </a>
+        <a href="logs.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20v-6M6 20V10M18 20V4"/></svg>
+          </span>
+          Riwayat Pesan
+        </a>
+        <a href="settings.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>
+          </span>
+          Logs
+        </a>
+        <a href="api-docs.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+          </span>
+          API Docs
+        </a>
+        <a href="#" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 1-2.1-.27l-.13-.13a2 2 0 0 0-2.83 0l-.31.31a2 2 0 0 0 0 2.83l.13.13a2 2 0 0 1 .27 2.1l-.09.15a2 2 0 0 1-1.74 1H2a2 2 0 0 0-2 2v.44a2 2 0 0 0 2 2h.18a2 2 0 0 1 1.74 1l.09.15a2 2 0 0 1-.27 2.1l-.13.13a2 2 0 0 0 0 2.83l.31.31a2 2 0 0 0 2.83 0l.13-.13a2 2 0 0 1 2.1-.27l.15.09a2 2 0 0 1 1 1.74V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 1 2.1.27l.13.13a2 2 0 0 0 2.83 0l.31-.31a2 2 0 0 0 0-2.83l-.13-.13a2 2 0 0 1-.27-2.1l.09-.15a2 2 0 0 1 1.74-1H22a2 2 0 0 0 2-2v-.44a2 2 0 0 0-2-2h-.18a2 2 0 0 1-1.74-1l-.09-.15a2 2 0 0 1 .27-2.1l.13-.13a2 2 0 0 0 0-2.83l-.31-.31a2 2 0 0 0-2.83 0l-.13.13a2 2 0 0 1-2.1.27l-.15-.09a2 2 0 0 1-1-1.74V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </span>
+          Pengaturan
+        </a>
+      </nav>
+
+      <div class="mt-6 p-4 rounded-3xl bg-gradient-to-br from-brand-50 to-orange-100/70 border border-orange-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-white flex items-center justify-center text-brand-600 font-bold shadow-sm">R</div>
+          <div class="min-w-0">
+            <p class="font-semibold text-sm truncate">Restu</p>
+            <p class="text-xs text-muted truncate">restu@workspace.local</p>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-xs">
+          <span class="px-2.5 py-1 rounded-full bg-white text-brand-700 font-semibold">Admin</span>
+          <span class="text-muted">v0.1 mockup</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="flex-1 min-w-0">
+      <!-- Top bar -->
+      <header class="px-8 py-5 flex items-center justify-between gap-4">
+        <div>
+          <p class="text-sm text-muted">Selamat datang kembali ??</p>
+          <h1 class="text-3xl font-extrabold tracking-tight text-ink mt-1">Device Dashboard</h1>
+          <p class="text-sm text-muted mt-1">Kelola node WhatsApp, status proses, dan sharing akses user.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="hidden md:flex items-center gap-2 bg-white border border-orange-100 rounded-2xl px-4 py-3 shadow-card min-w-[280px]">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-orange-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="searchInput" oninput="renderTable()" type="text" placeholder="Cari device, nomor, port..." class="w-full outline-none text-sm bg-transparent placeholder:text-orange-200" />
+          </div>
+          <button onclick="openModal('addModal')" class="inline-flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold px-5 py-3 rounded-2xl shadow-soft transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            Add Device
+          </button>
+        </div>
+      </header>
+
+      <div class="px-8 pb-10 space-y-6">
+        <!-- Stats -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-sm text-muted font-medium">Total Device</p>
+                <p class="text-3xl font-extrabold mt-2" id="statTotal">6</p>
+                <p class="text-xs text-emerald-600 mt-2 font-medium">+2 device bulan ini</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-sm text-muted font-medium">Running</p>
+                <p class="text-3xl font-extrabold mt-2 text-emerald-600" id="statRunning">4</p>
+                <p class="text-xs text-muted mt-2">Proses aktif di PM2</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-sm text-muted font-medium">Stopped / Error</p>
+                <p class="text-3xl font-extrabold mt-2 text-brand-600" id="statStopped">2</p>
+                <p class="text-xs text-muted mt-2">Perlu dicek</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-sm text-muted font-medium">Total Resource</p>
+                <p class="text-3xl font-extrabold mt-2">23%</p>
+                <p class="text-xs text-muted mt-2">CPU avg ? 1.2 GB RAM</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-orange-50 text-brand-600 flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12A10 10 0 1 1 12 2"/><path d="M22 2 12 12M16 2h6v6"/></svg>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Main card -->
+        <section class="bg-white rounded-[28px] border border-orange-100 shadow-card overflow-hidden">
+          <div class="px-6 py-5 border-b border-orange-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="flex items-center gap-2 bg-brand-50/70 p-1.5 rounded-2xl w-fit">
+              <button id="tabAll" onclick="setTab('all')" class="tab-active px-4 py-2.5 rounded-xl text-sm font-semibold transition">Semua</button>
+              <button id="tabMine" onclick="setTab('mine')" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Milik saya</button>
+              <button id="tabShared" onclick="setTab('shared')" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Dibagikan ke saya</button>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="flex items-center gap-2 text-sm text-muted">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> PM2 terhubung
+              </div>
+              <select id="statusFilter" onchange="renderTable()" class="bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-brand-200">
+                <option value="all">Semua status</option>
+                <option value="running">Running</option>
+                <option value="stopped">Stopped</option>
+                <option value="error">Error</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto scrollbar-thin">
+            <table class="w-full min-w-[1260px]">
+              <thead>
+                <tr class="text-left text-xs font-bold tracking-wider text-muted uppercase bg-[#FFFBF8]">
+                  <th class="px-6 py-4">Device</th>
+                  <th class="px-4 py-4">Nomor WA</th>
+                  <th class="px-4 py-4">Port</th>
+                  <th class="px-4 py-4">Proses</th>
+                  <th class="px-4 py-4">Koneksi WA</th>
+                  <th class="px-4 py-4">Resource</th>
+                  <th class="px-4 py-4">Akses</th>
+                  <th class="px-4 py-4">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="deviceTable" class="divide-y divide-orange-50">
+                <!-- rows injected by JS -->
+              </tbody>
+            </table>
+          </div>
+          <div class="px-6 py-4 border-t border-orange-100 flex items-center justify-between text-sm text-muted bg-[#FFFCFA]">
+            <p id="tableInfo">Menampilkan 6 device</p>
+            <p class="text-xs">Mockup data dummy ? Aksi disimulasikan</p>
+          </div>
+        </section>
+
+        <!-- Bottom grid -->
+        <section class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <div class="xl:col-span-2 bg-white rounded-[28px] border border-orange-100 shadow-card p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-bold text-lg">Log Aktivitas Terbaru</h3>
+                <p class="text-sm text-muted">Ringkasan aksi controller & proses</p>
+              </div>
+              <span class="text-xs font-semibold text-brand-700 bg-brand-50 px-3 py-1.5 rounded-full">Live preview</span>
+            </div>
+            <div class="space-y-3" id="activityList"></div>
+          </div>
+          <div class="bg-white rounded-[28px] border border-orange-100 shadow-card p-6">
+            <h3 class="font-bold text-lg">Aturan Sharing</h3>
+            <p class="text-sm text-muted mt-1 mb-5">Sesuai kebutuhan akses device.</p>
+            <div class="space-y-3">
+              <div class="flex gap-3 p-3 rounded-2xl bg-brand-50/60">
+                <div class="w-9 h-9 rounded-xl bg-white text-brand-600 flex items-center justify-center font-bold shadow-sm">1</div>
+                <p class="text-sm text-ink/80">1 user bisa memiliki <span class="font-semibold text-ink">lebih dari 1 device</span>.</p>
+              </div>
+              <div class="flex gap-3 p-3 rounded-2xl bg-brand-50/60">
+                <div class="w-9 h-9 rounded-xl bg-white text-brand-600 flex items-center justify-center font-bold shadow-sm">2</div>
+                <p class="text-sm text-ink/80">1 device bisa diakses maksimal <span class="font-semibold text-ink">2 user</span> (owner + 1 user shared).</p>
+              </div>
+              <div class="flex gap-3 p-3 rounded-2xl bg-brand-50/60">
+                <div class="w-9 h-9 rounded-xl bg-white text-brand-600 flex items-center justify-center font-bold shadow-sm">3</div>
+                <p class="text-sm text-ink/80">Owner: kontrol penuh. User shared: <span class="font-semibold text-ink">monitor & kontrol dasar</span> (tanpa hapus/share).</p>
+              </div>
+            </div>
+            <div class="mt-5 p-4 rounded-2xl border border-dashed border-orange-200 bg-[#FFFBF8]">
+              <p class="text-xs font-semibold text-brand-700 mb-1">Catatan implementasi</p>
+              <p class="text-xs text-muted leading-relaxed">Frontend hanya tampilan. Auth, izin akses, dan eksekusi PM2 tetap divalidasi di backend.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Add Device Modal -->
+  <div id="addModal" class="modal fixed inset-0 z-50 items-center justify-center p-4 bg-black/30 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-3xl rounded-[28px] border border-orange-100 shadow-2xl overflow-hidden">
+      <div class="px-6 py-5 border-b border-orange-100 flex items-center justify-between bg-[#FFFCFA]">
+        <div>
+          <h3 class="text-xl font-extrabold">Add Device</h3>
+          <p class="text-sm text-muted mt-0.5">Buat node WA baru. Data akan dikirim ke backend lalu dijalankan via PM2.</p>
+        </div>
+        <button onclick="closeModal('addModal')" class="w-10 h-10 rounded-xl hover:bg-orange-50 text-muted flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <label class="block">
+          <span class="text-sm font-semibold text-ink/80">Nama device</span>
+          <input id="fName" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200" placeholder="contoh: WA-CS-01" />
+        </label>
+        <label class="block">
+          <span class="text-sm font-semibold text-ink/80">Nomor WA</span>
+          <input id="fNumber" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200" placeholder="62812xxxxxxx" />
+        </label>
+        <label class="block">
+          <span class="text-sm font-semibold text-ink/80">Key token (API)</span>
+          <input id="fToken" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200" placeholder="token-aman" />
+        </label>
+        <label class="block">
+          <span class="text-sm font-semibold text-ink/80">Port</span>
+          <input id="fPort" type="number" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200" placeholder="3101" />
+        </label>
+        <label class="block">
+          <span class="text-sm font-semibold text-ink/80">Webhook 1 URL</span>
+          <input id="fW1" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200" placeholder="https://..." />
+        </label>
+        <label class="block">
+          <span class="text-sm font-semibold text-ink/80">Webhook 1 Token</span>
+          <input id="fW1t" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200" placeholder="wbtoken1" />
+        </label>
+        <label class="block">
+          <span class="text-sm font-semibold text-ink/80">Webhook 2 URL</span>
+          <input id="fW2" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200" placeholder="https://... (opsional)" />
+        </label>
+        <label class="block">
+          <span class="text-sm font-semibold text-ink/80">Webhook 2 Token</span>
+          <input id="fW2t" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200" placeholder="wbtoken2" />
+        </label>
+        <div class="md:col-span-2 flex items-center justify-between p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+          <div>
+            <p class="text-sm font-semibold">Auto start saat controller boot</p>
+            <p class="text-xs text-muted">Device akan di-restore dari database saat controller menyala.</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input id="fAuto" type="checkbox" class="sr-only peer" checked>
+            <div class="w-11 h-6 bg-orange-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-500"></div>
+          </label>
+        </div>
+      </div>
+      <div class="px-6 py-5 border-t border-orange-100 flex items-center justify-end gap-3 bg-[#FFFCFA]">
+        <button onclick="closeModal('addModal')" class="px-5 py-3 rounded-xl text-sm font-semibold text-muted hover:bg-orange-50">Batal</button>
+        <button onclick="addDevice()" class="px-5 py-3 rounded-xl text-sm font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-soft">Simpan & Start (Simulasi)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Share Modal -->
+  <div id="shareModal" class="modal fixed inset-0 z-50 items-center justify-center p-4 bg-black/30 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-lg rounded-[28px] border border-orange-100 shadow-2xl overflow-hidden">
+      <div class="px-6 py-5 border-b border-orange-100 flex items-center justify-between bg-[#FFFCFA]">
+        <div>
+          <h3 class="text-xl font-extrabold">Sharing Device</h3>
+          <p class="text-sm text-muted mt-0.5" id="shareSubtitle">Bagikan akses device ke 1 user tambahan.</p>
+        </div>
+        <button onclick="closeModal('shareModal')" class="w-10 h-10 rounded-xl hover:bg-orange-50 text-muted flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+          <p class="text-xs font-semibold text-brand-700 mb-1">Aturan</p>
+          <p class="text-sm text-muted">Maksimal 2 user per device: <span class="font-medium text-ink">1 owner + 1 user shared</span>.</p>
+        </div>
+        <label class="block">
+          <span class="text-sm font-semibold text-ink/80">Pilih user untuk dibagikan</span>
+          <select id="shareUserSelect" class="mt-2 w-full rounded-xl border border-orange-100 bg-white px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200">
+            <option value="">-- Pilih user --</option>
+            <option value="u2">Alya (alya@team.local)</option>
+            <option value="u3">Bima (bima@team.local)</option>
+            <option value="u4">Dina (dina@team.local)</option>
+          </select>
+        </label>
+        <div id="currentShareBox" class="hidden p-4 rounded-2xl border border-orange-100 bg-white">
+          <p class="text-xs text-muted mb-1">Saat ini dibagikan ke</p>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div id="currentShareAvatar" class="w-9 h-9 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-sm">A</div>
+              <div>
+                <p id="currentShareName" class="text-sm font-semibold">-</p>
+                <p id="currentShareEmail" class="text-xs text-muted">-</p>
+              </div>
+            </div>
+            <button onclick="unshareDevice()" class="text-xs font-semibold text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg">Unshare</button>
+          </div>
+        </div>
+      </div>
+      <div class="px-6 py-5 border-t border-orange-100 flex items-center justify-end gap-3 bg-[#FFFCFA]">
+        <button onclick="closeModal('shareModal')" class="px-5 py-3 rounded-xl text-sm font-semibold text-muted hover:bg-orange-50">Batal</button>
+        <button onclick="saveShare()" class="px-5 py-3 rounded-xl text-sm font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-soft">Simpan Sharing</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detail/Logs Modal -->
+  <div id="detailModal" class="modal fixed inset-0 z-50 items-center justify-center p-4 bg-black/30 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-4xl rounded-[28px] border border-orange-100 shadow-2xl overflow-hidden">
+      <div class="px-6 py-5 border-b border-orange-100 flex items-center justify-between bg-[#FFFCFA]">
+        <div>
+          <h3 class="text-xl font-extrabold" id="detailTitle">Detail Device</h3>
+          <p class="text-sm text-muted mt-0.5" id="detailSubtitle">Informasi proses & log.</p>
+        </div>
+        <button onclick="closeModal('detailModal')" class="w-10 h-10 rounded-xl hover:bg-orange-50 text-muted flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="space-y-3">
+          <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+            <p class="text-xs text-muted">Status</p>
+            <p id="dStatus" class="font-bold mt-1">-</p>
+          </div>
+          <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+            <p class="text-xs text-muted">PM2 Name / PID</p>
+            <p id="dPid" class="font-semibold mt-1">-</p>
+          </div>
+          <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+            <p class="text-xs text-muted">Port / Nomor</p>
+            <p id="dPort" class="font-semibold mt-1">-</p>
+          </div>
+          <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+            <p class="text-xs text-muted">CPU / RAM / Uptime</p>
+            <p id="dRes" class="font-semibold mt-1">-</p>
+          </div>
+        </div>
+        <div class="lg:col-span-2">
+          <div class="flex items-center justify-between mb-2">
+            <p class="text-sm font-semibold">Log output (dummy)</p>
+            <span class="text-xs text-muted">stdout/stderr ditangkap PM2</span>
+          </div>
+          <pre id="dLog" class="bg-[#1f1a17] text-[#FBE9DD] rounded-2xl p-4 text-xs leading-relaxed h-[320px] overflow-auto scrollbar-thin border border-[#3a2f28]"></pre>
+        </div>
+      </div>
+      <div class="px-6 py-4 border-t border-orange-100 flex items-center justify-end bg-[#FFFCFA]">
+        <button onclick="closeModal('detailModal')" class="px-5 py-3 rounded-xl text-sm font-semibold bg-white border border-orange-100 hover:bg-orange-50">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WhatsApp Connect Modal -->
+  <div id="connectModal" class="modal fixed inset-0 z-50 items-center justify-center p-4 bg-black/30 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-xl rounded-[28px] border border-orange-100 shadow-2xl overflow-hidden">
+      <div class="px-6 py-5 border-b border-orange-100 flex items-start justify-between bg-[#FFFCFA]">
+        <div>
+          <h3 class="text-xl font-extrabold">Hubungkan WhatsApp</h3>
+          <p class="text-sm text-muted mt-0.5" id="connectSubtitle">Scan QR atau minta pairing code.</p>
+        </div>
+        <button onclick="closeModal('connectModal')" class="w-10 h-10 rounded-xl hover:bg-orange-50 text-muted flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6">
+        <div class="flex items-center gap-2 bg-brand-50/70 p-1.5 rounded-2xl w-fit mb-5">
+          <button id="tabQr" onclick="setConnectMode('qr')" class="tab-active px-4 py-2.5 rounded-xl text-sm font-semibold transition">QR Code</button>
+          <button id="tabPair" onclick="setConnectMode('pair')" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Pairing Code</button>
+        </div>
+
+        <div id="connectQrPanel">
+          <div class="flex flex-col items-center">
+            <div class="p-4 rounded-3xl bg-white border border-orange-100 shadow-soft">
+              <img src="https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=WA-MANAGER-DEVICE-CONNECT-DEMO" alt="QR Code" class="w-[260px] h-[260px]" />
+            </div>
+            <p class="text-sm text-muted mt-4 text-center max-w-sm">Buka WhatsApp ? <b>Perangkat Tertaut</b> ? <b>Tautkan Perangkat</b>, lalu scan QR ini. QR akan otomatis di-refresh oleh Baileys saat kadaluarsa.</p>
+            <div class="mt-4 flex items-center gap-2">
+              <span id="connectStatusDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+              <span id="connectStatusText" class="text-sm font-semibold text-amber-700">Menunggu scan</span>
+            </div>
+            <button onclick="simulateConnect()" class="mt-4 px-5 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-soft">Simulasikan Terhubung</button>
+          </div>
+        </div>
+
+        <div id="connectPairPanel" class="hidden">
+          <label class="block">
+            <span class="text-sm font-semibold text-ink/80">Nomor WhatsApp</span>
+            <input id="pairNumber" type="text" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200" placeholder="62812xxxxxxx" />
+          </label>
+          <button onclick="simulatePairCode()" class="mt-4 w-full rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold py-3 shadow-soft">Minta Pairing Code</button>
+          <div id="pairResult" class="hidden mt-4 p-5 rounded-2xl bg-brand-50/60 border border-orange-100 text-center">
+            <p class="text-xs text-muted">Pairing code</p>
+            <p id="pairCodeText" class="text-2xl font-extrabold tracking-[0.15em] text-brand-700 mt-2">XXXX-XXXX</p>
+            <p class="text-xs text-muted mt-2">Masukkan di WhatsApp ? Perangkat Tertaut ? Tautkan dengan nomor telepon.</p>
+          </div>
+        </div>
+      </div>
+      <div class="px-6 py-4 border-t border-orange-100 flex items-center justify-between gap-3 bg-[#FFFCFA]">
+        <button onclick="disconnectWa()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-rose-600 hover:bg-rose-50">Logout / Disconnect</button>
+        <button onclick="closeModal('connectModal')" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-white border border-orange-100 hover:bg-orange-50">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 z-[60] hidden max-w-sm bg-white border border-orange-100 shadow-2xl rounded-2xl px-4 py-3">
+    <div class="flex items-start gap-3">
+      <div id="toastIcon" class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
+      </div>
+      <div class="min-w-0">
+        <p id="toastTitle" class="text-sm font-semibold">Berhasil</p>
+        <p id="toastMsg" class="text-xs text-muted mt-0.5">Aksi berhasil.</p>
+      </div>
+    </div>
+  </div>
+
+    <script src="ui-alert.js"></script>
+<script>
+    // Dummy current user
+    const currentUser = { id: 'u1', name: 'Restu', email: 'restu@workspace.local' };
+    const users = {
+      u1: { id: 'u1', name: 'Restu', email: 'restu@workspace.local', initials: 'R', color: 'bg-brand-100 text-brand-700' },
+      u2: { id: 'u2', name: 'Alya',  email: 'alya@team.local',      initials: 'A', color: 'bg-rose-100 text-rose-700' },
+      u3: { id: 'u3', name: 'Bima',  email: 'bima@team.local',      initials: 'B', color: 'bg-sky-100 text-sky-700' },
+      u4: { id: 'u4', name: 'Dina',  email: 'dina@team.local',      initials: 'D', color: 'bg-amber-100 text-amber-700' },
+    };
+
+    // Dummy devices (max 2 users: owner + 1 shared)
+    let devices = [
+      { id: 'd1', name: 'WA-CS-01',    pm: 'wa-d1', number: '6281234567001', port: 3101, status: 'running', wa: 'connected',  pid: 18244, cpu: 1.2, ram: 142, uptime: '3j 4h',  owner: 'u1', sharedWith: 'u2', autoStart: true,  log: baseLog('WA-CS-01', 3101) },
+      { id: 'd2', name: 'WA-CS-02',    pm: 'wa-d2', number: '6281234567002', port: 3102, status: 'running', wa: 'connected',  pid: 19310, cpu: 0.8, ram: 128, uptime: '2j 12h', owner: 'u1', sharedWith: null, autoStart: true,  log: baseLog('WA-CS-02', 3102) },
+      { id: 'd3', name: 'WA-Marketing',pm: 'wa-d3', number: '6281234567003', port: 3103, status: 'stopped', wa: 'disconnected', pid: null,  cpu: 0.0, ram: 0,   uptime: '-',      owner: 'u1', sharedWith: 'u3', autoStart: false, log: baseLog('WA-Marketing', 3103, true) },
+      { id: 'd4', name: 'WA-Notif',    pm: 'wa-d4', number: '6281234567004', port: 3104, status: 'running', wa: 'waiting_qr', pid: 22401, cpu: 2.4, ram: 210, uptime: '12h 8m', owner: 'u1', sharedWith: null, autoStart: true,  log: baseLog('WA-Notif', 3104) },
+      { id: 'd5', name: 'WA-Finance',  pm: 'wa-d5', number: '6281234567005', port: 3105, status: 'error',   wa: 'disconnected', pid: 9012,  cpu: 0.1, ram: 96,  uptime: '5m',     owner: 'u2', sharedWith: 'u1', autoStart: true,  log: baseLog('WA-Finance', 3105, false, true) },
+      { id: 'd6', name: 'WA-HRD',      pm: 'wa-d6', number: '6281234567006', port: 3106, status: 'running', wa: 'connected',  pid: 25110, cpu: 0.5, ram: 118, uptime: '6j 1h',  owner: 'u3', sharedWith: 'u1', autoStart: true,  log: baseLog('WA-HRD', 3106) },
+    ];
+
+    const activities = [
+      { color: 'bg-emerald-500', text: '<span class="font-semibold">WA-CS-01</span> berhasil di-restart oleh Restu.', time: '2 menit lalu' },
+      { color: 'bg-brand-500',   text: 'Device <span class="font-semibold">WA-Notif</span> ditambahkan & start via PM2.', time: '35 menit lalu' },
+      { color: 'bg-rose-500',    text: '<span class="font-semibold">WA-Finance</span> error: connection closed. Menunggu aksi.', time: '1 jam lalu' },
+      { color: 'bg-sky-500',     text: 'Akses <span class="font-semibold">WA-HRD</span> dibagikan ke Restu oleh Bima.', time: 'hari ini' },
+    ];
+
+    let activeTab = 'all';
+    let shareTargetId = null;
+
+    function baseLog(name, port, stopped, errored) {
+      const lines = [
+        '[2026-04-15 09:00:01] [PM2] Starting ' + name + ' (src/server.js) ...',
+        '[2026-04-15 09:00:02] [ENV] PORT=' + port + ' TOKEN=*** WEBHOOK_1=***',
+        '[2026-04-15 09:00:03] [Server] Listening on port ' + port,
+        '[2026-04-15 09:00:04] [WA] Initializing instance for device ' + name,
+        '[2026-04-15 09:00:05] [WA] Session restored. Connection: open'
+      ];
+      if (stopped) lines.push('[2026-04-15 10:12:44] [PM2] Process stopped by user (Restu).');
+      if (errored) {
+        lines.push('[2026-04-15 11:30:10] [WA] Connection closed. Reconnecting...');
+        lines.push('[2026-04-15 11:30:25] [ERROR] Max retry reached. Process in error state.');
+      }
+      return lines.join('\n');
+    }
+
+    function waBadge(wa) {
+      const map = {
+        connected: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Connected</span>',
+        waiting_qr: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Menunggu QR</span>',
+        connecting: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700"><span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>Menghubungkan</span>',
+        disconnected: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Disconnected</span>',
+      };
+      return map[wa] || map.disconnected;
+    }
+
+    function statusBadge(status) {
+      const map = {
+        running: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Running</span>',
+        stopped: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Stopped</span>',
+        error:   '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Error</span>',
+      };
+      return map[status] || status;
+    }
+
+    function roleOf(device) {
+      if (device.owner === currentUser.id) return 'owner';
+      if (device.sharedWith === currentUser.id) return 'shared';
+      return 'none';
+    }
+
+    function canControl(device) {
+      const r = roleOf(device);
+      return r === 'owner' || r === 'shared';
+    }
+
+    function setTab(tab) {
+      activeTab = tab;
+      ['all','mine','shared'].forEach(t => {
+        const el = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+        el.className = (t === tab ? 'tab-active' : 'tab-inactive') + ' px-4 py-2.5 rounded-xl text-sm font-semibold transition';
+      });
+      renderTable();
+    }
+
+    function getFiltered() {
+      const q = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+      const sf = document.getElementById('statusFilter').value;
+      return devices.filter(d => {
+        const role = roleOf(d);
+        const tabOk = activeTab === 'all' ? (role !== 'none') : activeTab === 'mine' ? role === 'owner' : role === 'shared';
+        const statusOk = sf === 'all' ? true : d.status === sf;
+        const qOk = !q || [d.name, d.number, String(d.port), d.pm].some(v => (v||'').toLowerCase().includes(q));
+        // show only devices accessible by current user
+        return tabOk && statusOk && qOk && role !== 'none';
+      });
+    }
+
+    function renderTable() {
+      const rows = getFiltered();
+      const tbody = document.getElementById('deviceTable');
+      tbody.innerHTML = rows.map(d => {
+        const role = roleOf(d);
+        const owner = users[d.owner];
+        const shared = d.sharedWith ? users[d.sharedWith] : null;
+        const isOwner = role === 'owner';
+        const isRunning = d.status === 'running';
+        const ramText = d.status === 'stopped' ? '-' : d.ram + ' MB';
+        const cpuText = d.status === 'stopped' ? '-' : d.cpu.toFixed(1) + '%';
+        const pidText = d.pid ? '#' + d.pid : '-';
+
+        const shareCell = d.sharedWith
+          ? '<div class="flex items-center gap-2">' +
+              '<div class="flex -space-x-2">' +
+                avatarMini(owner) + avatarMini(shared) +
+              '</div>' +
+              '<span class="text-xs text-muted">2/2</span>' +
+            '</div>'
+          : '<div class="flex items-center gap-2">' +
+              '<div class="flex -space-x-2">' + avatarMini(owner) + '</div>' +
+              '<span class="text-xs text-orange-500 font-medium">1/2 ? bisa dishare</span>' +
+            '</div>';
+
+        const actionButtons = isOwner
+          ? actionBtn('Start', "startDevice('"+d.id+"')", 'emerald', !isRunning) +
+            actionBtn('Stop', "stopDevice('"+d.id+"')", 'slate', isRunning) +
+            actionBtn('Restart', "restartDevice('"+d.id+"')", 'amber', true) +
+            actionBtn('Log', "openDetail('"+d.id+"')", 'orange', true) +
+            actionBtn('WA', "openConnect('"+d.id+"')", 'sky', true) +
+            actionBtn('Share', "openShare('"+d.id+"')", 'sky', true) +
+            actionBtn('Edit', "editDevice('"+d.id+"')", 'indigo', true) +
+            actionBtn('Hapus', "deleteDevice('"+d.id+"')", 'rose', true)
+          : actionBtn('Start', "startDevice('"+d.id+"')", 'emerald', !isRunning) +
+            actionBtn('Stop', "stopDevice('"+d.id+"')", 'slate', isRunning) +
+            actionBtn('Restart', "restartDevice('"+d.id+"')", 'amber', true) +
+            actionBtn('Log', "openDetail('"+d.id+"')", 'orange', true) +
+            actionBtn('WA', "openConnect('"+d.id+"')", 'sky', true) +
+            '<span class="ml-1 text-[11px] text-muted italic">shared access</span>';
+
+        return '<tr class="hover:bg-brand-50/30 transition">' +
+          '<td class="px-6 py-4">' +
+            '<div class="flex items-center gap-3">' +
+              '<div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-brand-100 to-orange-50 text-brand-700 flex items-center justify-center font-bold text-sm border border-orange-100">' + escapeHtml(d.name.substring(0,2).toUpperCase()) + '</div>' +
+              '<div>' +
+                '<div class="flex items-center gap-2">' +
+                  '<p class="font-semibold text-sm text-ink">' + escapeHtml(d.name) + '</p>' +
+                  (isOwner ? '<span class="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[10px] font-bold">OWNER</span>' : '<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[10px] font-bold">SHARED</span>') +
+                '</div>' +
+                '<p class="text-xs text-muted mt-0.5">' + escapeHtml(d.pm) + ' ? PID ' + pidText + '</p>' +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+          '<td class="px-4 py-4 text-sm text-ink/80">' + escapeHtml(d.number) + '</td>' +
+          '<td class="px-4 py-4"><span class="text-sm font-mono text-ink/80 bg-orange-50/70 px-2 py-1 rounded-lg">:' + d.port + '</span></td>' +
+          '<td class="px-4 py-4">' + statusBadge(d.status) + '<p class="text-[11px] text-muted mt-1.5">Uptime: ' + d.uptime + '</p></td>' +
+          '<td class="px-4 py-4">' + waBadge(d.wa) + (d.wa === 'connected' ? '' : '<div class="mt-1.5">' + actionBtn('Hubungkan', "openConnect('"+d.id+"')", 'orange', true) + '</div>') + '</td>' +
+          '<td class="px-4 py-4">' +
+            '<div class="text-xs text-muted space-y-1">' +
+              '<div class="flex items-center gap-2"><span class="w-10">CPU</span><div class="w-20 h-1.5 bg-orange-100 rounded-full overflow-hidden"><div class="h-full bg-brand-400 rounded-full" style="width:'+Math.min(d.cpu*10,100)+'%"></div></div><span class="text-ink/70 font-medium">' + cpuText + '</span></div>' +
+              '<div class="flex items-center gap-2"><span class="w-10">RAM</span><div class="w-20 h-1.5 bg-orange-100 rounded-full overflow-hidden"><div class="h-full bg-amber-400 rounded-full" style="width:'+Math.min(d.ram/3,100)+'%"></div></div><span class="text-ink/70 font-medium">' + ramText + '</span></div>' +
+            '</div>' +
+          '</td>' +
+          '<td class="px-4 py-4">' + shareCell + '</td>' +
+          '<td class="px-4 py-4"><div class="flex flex-wrap gap-1.5 max-w-[280px]">' + actionButtons + '</div></td>' +
+        '</tr>';
+      }).join('');
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-6 py-14 text-center"><div class="text-muted"><p class="font-semibold text-ink">Tidak ada device</p><p class="text-sm mt-1">Coba ubah filter atau tambahkan device baru.</p></div></td></tr>';
+      }
+      document.getElementById('tableInfo').textContent = 'Menampilkan ' + rows.length + ' device (dari ' + devices.filter(d=>roleOf(d)!=='none').length + ' device yang bisa diakses)';
+
+      // stats
+      const accessible = devices.filter(d => roleOf(d) !== 'none');
+      document.getElementById('statTotal').textContent = accessible.length;
+      document.getElementById('statRunning').textContent = accessible.filter(d=>d.status==='running').length;
+      document.getElementById('statStopped').textContent = accessible.filter(d=>d.status!=='running').length;
+    }
+
+    function avatarMini(u) {
+      if (!u) return '';
+      return '<div title="' + escapeHtml(u.name) + '" class="w-7 h-7 rounded-full ' + u.color + ' border-2 border-white flex items-center justify-center text-[10px] font-bold">' + u.initials + '</div>';
+    }
+
+    function actionBtn(label, onclick, tone, enabled) {
+      const tones = {
+        emerald: 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100',
+        slate:   'text-slate-700 bg-slate-100 hover:bg-slate-200',
+        amber:   'text-amber-700 bg-amber-50 hover:bg-amber-100',
+        orange:  'text-brand-700 bg-orange-50 hover:bg-orange-100',
+        sky:     'text-sky-700 bg-sky-50 hover:bg-sky-100',
+        indigo:  'text-indigo-700 bg-indigo-50 hover:bg-indigo-100',
+        rose:    'text-rose-700 bg-rose-50 hover:bg-rose-100',
+      };
+      const base = 'px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ';
+      if (!enabled) return '<button disabled class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-gray-50 text-gray-300 cursor-not-allowed">' + label + '</button>';
+      return '<button onclick="' + onclick + '" class="' + base + (tones[tone]||tones.slate) + '">' + label + '</button>';
+    }
+
+    function escapeHtml(s) {
+      return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    // Actions (simulated)
+    function startDevice(id) {
+      const d = devices.find(x=>x.id===id); if(!d||!canControl(d)) return;
+      d.status = 'running'; d.pid = Math.floor(10000 + Math.random()*9000); d.cpu = +(Math.random()*2+0.2).toFixed(1); d.ram = Math.floor(110 + Math.random()*120); d.uptime = 'baru saja';
+      d.log += '\n[2026-04-15 12:00:00] [PM2] Process started. PID ' + d.pid;
+      addActivity('bg-emerald-500', 'Device <span class="font-semibold">'+escapeHtml(d.name)+'</span> dijalankan.');
+      toast('Device dijalankan', d.name + ' berhasil di-start via PM2 (simulasi).');
+      renderTable();
+    }
+    function stopDevice(id) {
+      const d = devices.find(x=>x.id===id); if(!d||!canControl(d)) return;
+      d.status = 'stopped'; d.log += '\n[2026-04-15 12:05:00] [PM2] Process stopped by ' + currentUser.name + '.';
+      d.pid = null; d.cpu = 0; d.ram = 0; d.uptime = '-';
+      addActivity('bg-slate-500', 'Device <span class="font-semibold">'+escapeHtml(d.name)+'</span> dihentikan.');
+      toast('Device dihentikan', d.name + ' berhasil di-stop.');
+      renderTable();
+    }
+    function restartDevice(id) {
+      const d = devices.find(x=>x.id===id); if(!d||!canControl(d)) return;
+      d.status = 'running'; d.pid = Math.floor(10000 + Math.random()*9000); d.uptime = 'baru saja';
+      d.log += '\n[2026-04-15 12:10:00] [PM2] Restarting process...';
+      d.log += '\n[2026-04-15 12:10:02] [PM2] Process online. PID ' + d.pid;
+      addActivity('bg-amber-500', 'Device <span class="font-semibold">'+escapeHtml(d.name)+'</span> di-restart.');
+      toast('Device di-restart', d.name + ' berhasil di-restart.');
+      renderTable();
+    }
+    async function deleteDevice(id) {
+      const d = devices.find(x=>x.id===id); if(!d || roleOf(d) !== 'owner') return;
+      const ok = await appConfirm({ title:'Hapus device', message:'Hapus device "' + d.name + '"? (simulasi)', confirmText:'Ya, hapus', danger:true });
+      if (!ok) return;
+      devices = devices.filter(x=>x.id!==id);
+      addActivity('bg-rose-500', 'Device <span class="font-semibold">'+escapeHtml(d.name)+'</span> dihapus.');
+      toast('Device dihapus', d.name + ' dihapus dari daftar (simulasi).', true);
+      renderTable();
+    }
+    function editDevice(id) {
+      const d = devices.find(x=>x.id===id); if(!d || roleOf(d) !== 'owner') return;
+      toast('Edit device', 'Form edit akan membuka data ' + d.name + ' (mockup: belum diimplementasi).');
+    }
+
+    function addDevice() {
+      const name = val('fName'); const number = val('fNumber'); const port = parseInt(val('fPort'),10);
+      const token = val('fToken');
+      if (!name || !number || !port || !token) { toast('Data belum lengkap', 'Nama, nomor, port, dan key token wajib diisi.', false, true); return; }
+      if (devices.some(d=>d.name.toLowerCase()===name.toLowerCase())) { toast('Nama bentrok', 'Nama device sudah digunakan.', false, true); return; }
+      if (devices.some(d=>d.port===port)) { toast('Port bentrok', 'Port sudah dipakai device lain.', false, true); return; }
+      const id = 'd' + (Date.now());
+      const device = {
+        id, name, number, port, status:'running', pid: Math.floor(10000+Math.random()*9000),
+        cpu:+(Math.random()*1.5+0.2).toFixed(1), ram: Math.floor(100+Math.random()*90), uptime:'baru saja',
+        owner: currentUser.id, sharedWith: null, autoStart: document.getElementById('fAuto').checked,
+        pm: 'wa-' + id, tokenMasked: mask(token),
+        log: '[2026-04-15 12:20:00] [PM2] Starting ' + name + ' (src/server.js) ...\n[2026-04-15 12:20:01] [Server] Listening on port ' + port + '\n[2026-04-15 12:20:02] [WA] Instance initialized.'
+      };
+      devices.unshift(device);
+      closeModal('addModal');
+      clearAddForm();
+      addActivity('bg-brand-500', 'Device <span class="font-semibold">'+escapeHtml(name)+'</span> ditambahkan dan dijalankan.');
+      toast('Device ditambahkan', name + ' disimpan & dijalankan via pm2.start() (simulasi).');
+      renderTable();
+    }
+    function clearAddForm(){ ['fName','fNumber','fToken','fPort','fW1','fW1t','fW2','fW2t'].forEach(id=>document.getElementById(id).value=''); document.getElementById('fAuto').checked=true; }
+    function val(id){ return document.getElementById(id).value.trim(); }
+    function mask(s){ if(!s) return '-'; return s.slice(0,3) + '***' + s.slice(-2); }
+
+    // Share
+    function openShare(id) {
+      const d = devices.find(x=>x.id===id); if(!d || roleOf(d) !== 'owner') return;
+      shareTargetId = id;
+      document.getElementById('shareSubtitle').textContent = 'Bagikan akses "' + d.name + '" ke 1 user tambahan (maks 2 user total).';
+      const box = document.getElementById('currentShareBox');
+      const sel = document.getElementById('shareUserSelect');
+      sel.value = d.sharedWith || '';
+      if (d.sharedWith && users[d.sharedWith]) {
+        const u = users[d.sharedWith];
+        box.classList.remove('hidden');
+        document.getElementById('currentShareAvatar').className = 'w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm ' + u.color;
+        document.getElementById('currentShareAvatar').textContent = u.initials;
+        document.getElementById('currentShareName').textContent = u.name;
+        document.getElementById('currentShareEmail').textContent = u.email;
+      } else {
+        box.classList.add('hidden');
+      }
+      openModal('shareModal');
+    }
+    function saveShare() {
+      const d = devices.find(x=>x.id===shareTargetId); if(!d) return;
+      const uid = document.getElementById('shareUserSelect').value;
+      if (!uid) { toast('Pilih user', 'Pilih user yang akan diberi akses.', false, true); return; }
+      if (uid === d.owner) { toast('Tidak valid', 'Owner sudah memiliki akses device ini.', false, true); return; }
+      d.sharedWith = uid;
+      addActivity('bg-sky-500', 'Akses <span class="font-semibold">'+escapeHtml(d.name)+'</span> dibagikan ke ' + escapeHtml(users[uid].name) + '.');
+      toast('Sharing disimpan', d.name + ' sekarang dibagikan ke ' + users[uid].name + '.');
+      closeModal('shareModal');
+      renderTable();
+    }
+    function unshareDevice() {
+      const d = devices.find(x=>x.id===shareTargetId); if(!d) return;
+      const prev = d.sharedWith ? users[d.sharedWith].name : 'user';
+      d.sharedWith = null;
+      addActivity('bg-slate-500', 'Akses shared <span class="font-semibold">'+escapeHtml(d.name)+'</span> dicabut ('+escapeHtml(prev)+').');
+      toast('Sharing dicabut', 'Akses ' + prev + ' untuk ' + d.name + ' telah dicabut.');
+      closeModal('shareModal');
+      renderTable();
+    }
+
+    // Detail
+    function openDetail(id) {
+      const d = devices.find(x=>x.id===id); if(!d || !canControl(d)) return;
+      document.getElementById('detailTitle').textContent = d.name;
+      document.getElementById('detailSubtitle').textContent = d.pm + ' ? detail proses dan log (dummy)';
+      document.getElementById('dStatus').innerHTML = statusBadge(d.status);
+      document.getElementById('dPid').textContent = d.pm + ' / PID ' + (d.pid || '-');
+      document.getElementById('dPort').textContent = ':' + d.port + ' ? ' + d.number;
+      document.getElementById('dRes').textContent = (d.cpu ? d.cpu.toFixed(1)+'% CPU' : '-') + ' ? ' + (d.ram ? d.ram+' MB RAM' : '-') + ' ? ' + d.uptime;
+      document.getElementById('dLog').textContent = d.log || '(belum ada log)';
+      openModal('detailModal');
+    }
+
+    // Modal helpers
+    function openModal(id){ document.getElementById(id).classList.add('show'); }
+    function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+    window.addEventListener('click', (e) => { ['addModal','shareModal','detailModal','connectModal'].forEach(id => { const m=document.getElementById(id); if(e.target===m) closeModal(id); }); });
+
+    // Toast & activity
+    let toastTimer;
+    function toast(title, msg, neutral, isError) {
+      const t = document.getElementById('toast');
+      document.getElementById('toastTitle').textContent = title;
+      document.getElementById('toastMsg').textContent = msg;
+      const icon = document.getElementById('toastIcon');
+      if (isError) { icon.className = 'w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center flex-shrink-0'; icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>'; }
+      else { icon.className = 'w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0'; icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>'; }
+      t.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(()=>t.classList.add('hidden'), 2600);
+    }
+    function addActivity(color, html) {
+      activities.unshift({ color, text: html, time: 'baru saja' });
+      renderActivities();
+    }
+    function renderActivities() {
+      const el = document.getElementById('activityList');
+      el.innerHTML = activities.slice(0,5).map(a => (
+        '<div class="flex items-start gap-3 p-3 rounded-2xl hover:bg-brand-50/40 transition">' +
+          '<span class="mt-1.5 w-2.5 h-2.5 rounded-full ' + a.color + ' flex-shrink-0"></span>' +
+          '<div class="min-w-0 flex-1"><p class="text-sm text-ink/85">' + a.text + '</p><p class="text-xs text-muted mt-1">' + a.time + '</p></div>' +
+        '</div>'
+      )).join('');
+    }
+
+    // WhatsApp connection (dummy)
+    let connectTargetId = null;
+    function openConnect(id) {
+      const d = devices.find(x=>x.id===id); if(!d || !canControl(d)) return;
+      connectTargetId = id;
+      document.getElementById('connectSubtitle').textContent = d.name + ' (' + d.number + ') ? ' + d.pm;
+      document.getElementById('pairNumber').value = d.number || '';
+      document.getElementById('pairResult').classList.add('hidden');
+      setConnectMode('qr');
+      const waiting = d.wa !== 'connected';
+      document.getElementById('connectStatusDot').className = 'w-2 h-2 rounded-full ' + (waiting ? 'bg-amber-500' : 'bg-emerald-500');
+      document.getElementById('connectStatusText').className = 'text-sm font-semibold ' + (waiting ? 'text-amber-700' : 'text-emerald-700');
+      document.getElementById('connectStatusText').textContent = waiting ? 'Menunggu scan' : 'Terhubung';
+      openModal('connectModal');
+    }
+    function setConnectMode(mode) {
+      const isQr = mode === 'qr';
+      document.getElementById('connectQrPanel').classList.toggle('hidden', !isQr);
+      document.getElementById('connectPairPanel').classList.toggle('hidden', isQr);
+      document.getElementById('tabQr').className = (isQr ? 'tab-active' : 'tab-inactive') + ' px-4 py-2.5 rounded-xl text-sm font-semibold transition';
+      document.getElementById('tabPair').className = (!isQr ? 'tab-active' : 'tab-inactive') + ' px-4 py-2.5 rounded-xl text-sm font-semibold transition';
+    }
+    function simulateConnect() {
+      const d = devices.find(x=>x.id===connectTargetId); if(!d) return;
+      d.wa = 'connected';
+      document.getElementById('connectStatusDot').className = 'w-2 h-2 rounded-full bg-emerald-500';
+      document.getElementById('connectStatusText').className = 'text-sm font-semibold text-emerald-700';
+      document.getElementById('connectStatusText').textContent = 'Terhubung';
+      addActivity('bg-emerald-500', 'WhatsApp <span class="font-semibold">'+escapeHtml(d.name)+'</span> berhasil dihubungkan (simulasi).');
+      toast('WhatsApp terhubung', d.name + ' sudah terhubung.');
+      renderTable();
+    }
+    function simulatePairCode() {
+      const d = devices.find(x=>x.id===connectTargetId);
+      const num = document.getElementById('pairNumber').value.trim() || (d ? d.number : '');
+      if (!num) { toast('Nomor wajib', 'Isi nomor WhatsApp untuk pairing code.', false, true); return; }
+      const code = Math.random().toString(36).slice(2,6).toUpperCase() + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
+      document.getElementById('pairCodeText').textContent = code;
+      document.getElementById('pairResult').classList.remove('hidden');
+      toast('Pairing code dibuat', 'Kode: ' + code + ' (simulasi).');
+    }
+    function disconnectWa() {
+      const d = devices.find(x=>x.id===connectTargetId); if(!d) return;
+      d.wa = 'disconnected';
+      document.getElementById('connectStatusDot').className = 'w-2 h-2 rounded-full bg-slate-400';
+      document.getElementById('connectStatusText').className = 'text-sm font-semibold text-slate-600';
+      document.getElementById('connectStatusText').textContent = 'Disconnected';
+      addActivity('bg-slate-500', 'Sesi WhatsApp <span class="font-semibold">'+escapeHtml(d.name)+'</span> diputus (simulasi).');
+      toast('Sesi diputus', d.name + ' perlu scan/pairing ulang.');
+      renderTable();
+    }
+
+    // Init
+    renderActivities();
+    renderTable();
+  </script>
+</body>
+</html>

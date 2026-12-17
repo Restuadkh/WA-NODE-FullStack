@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WA Manager - API Docs</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans:['Plus Jakarta Sans','ui-sans-serif','system-ui'] },
+          colors: {
+            brand:{50:'#FFF7F1',100:'#FFEBDD',200:'#FFD4B8',300:'#FFB985',400:'#FF9A52',500:'#F97316',600:'#EA6A0A',700:'#C25107',800:'#9A4010',900:'#7C3610'},
+            ink:'#2B2B2B', muted:'#7A7A7A', surface:'#FFFDFC'
+          },
+          boxShadow:{ soft:'0 8px 24px rgba(255,140,50,0.08)', card:'0 2px 10px rgba(43,43,43,0.04)' }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background:#FFF8F3; }
+    .scrollbar-thin::-webkit-scrollbar { height:8px; width:8px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background:#F3D7C3; border-radius:999px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background:transparent; }
+    .tab-active { background:#F97316; color:white; box-shadow:0 6px 16px rgba(249,115,22,0.25); }
+    .tab-inactive { color:#7A7A7A; }
+    .tab-inactive:hover { background:#FFF1E8; color:#C25107; }
+    .code { background:#1f1a17; color:#FBE9DD; }
+    .modal { display:none; }
+    .modal.show { display:flex; }
+    .endpoint:hover { background:#FFFBF8; }
+  </style>
+</head>
+<body class="font-sans text-ink min-h-screen">
+  <div class="min-h-screen flex">
+    <!-- Sidebar -->
+    <aside class="w-[260px] bg-white/80 backdrop-blur border-r border-orange-100/80 px-5 py-6 flex flex-col sticky top-0 h-screen">
+      <div class="flex items-center gap-3 px-2 mb-10">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 text-white flex items-center justify-center shadow-soft">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <div>
+          <p class="font-extrabold text-lg leading-tight tracking-tight">WA Manager</p>
+          <p class="text-xs text-muted">Node Controller</p>
+        </div>
+      </div>
+      <p class="px-3 text-[11px] font-bold tracking-[0.18em] text-orange-300 mb-3">MENU</p>
+      <nav class="space-y-1.5 flex-1">
+        <a href="index.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          </span>Dashboard
+        </a>
+        <a href="messages.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 10h8M8 14h5"/></svg>
+          </span>Riwayat Pesan
+        </a>
+        <a href="logs.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>
+          </span>Logs
+        </a>
+        <a href="settings.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl text-muted hover:bg-brand-50 hover:text-brand-700 transition">
+          <span class="w-9 h-9 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68h.09A1.65 1.65 0 0 0 10 3.17V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.32 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>Pengaturan
+        </a>
+        <a href="api-docs.html" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-brand-50 text-brand-700 font-semibold">
+          <span class="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center shadow-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+          </span>API Docs
+        </a>
+      </nav>
+      <div class="mt-6 p-4 rounded-3xl bg-gradient-to-br from-brand-50 to-orange-100/70 border border-orange-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-white flex items-center justify-center text-brand-600 font-bold shadow-sm">R</div>
+          <div class="min-w-0"><p class="font-semibold text-sm truncate">Restu</p><p class="text-xs text-muted truncate">restu@workspace.local</p></div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-xs"><span class="px-2.5 py-1 rounded-full bg-white text-brand-700 font-semibold">Admin</span><span class="text-muted">v0.1 mockup</span></div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="flex-1 min-w-0">
+      <header class="px-8 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <p class="text-sm text-muted">Integrasi REST API & Webhook</p>
+          <h1 class="text-3xl font-extrabold tracking-tight text-ink mt-1">API Documentation</h1>
+          <p class="text-sm text-muted mt-1">Panduan integrasi ke aplikasi pihak ke-3, pengujian endpoint, dan simulasi webhook.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 text-sm font-semibold border border-emerald-100">● API Online</span>
+          <button onclick="openTester()" class="inline-flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold px-5 py-3 rounded-2xl shadow-soft transition text-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+            Buka API Tester
+          </button>
+        </div>
+      </header>
+
+      <div class="px-8 pb-10 space-y-5">
+        <!-- Getting started -->
+        <section class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card xl:col-span-2">
+            <h3 class="font-bold text-lg">Mulai Cepat</h3>
+            <p class="text-sm text-muted mt-1 mb-4">Semua request dikirim ke base URL controller dengan header token.</p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><p class="text-xs font-bold text-muted uppercase">Base URL</p><p class="font-mono text-sm mt-2">http://localhost:3000/api/v1</p></div>
+              <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><p class="text-xs font-bold text-muted uppercase">Auth</p><p class="font-mono text-sm mt-2">Authorization: Bearer KEY</p></div>
+              <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><p class="text-xs font-bold text-muted uppercase">Format</p><p class="font-mono text-sm mt-2">application/json</p></div>
+            </div>
+            <div class="mt-4 p-4 rounded-2xl code overflow-x-auto scrollbar-thin">
+              <pre class="text-xs whitespace-pre-wrap">curl -X POST "http://localhost:3000/api/v1/messages/text" \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"deviceId":"d1","number":"6281234567890","text":"Halo dari API"}'</pre>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+            <h3 class="font-bold text-lg">Alur Integrasi</h3>
+            <div class="mt-4 space-y-3">
+              <div class="flex gap-3"><div class="w-8 h-8 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-sm">1</div><p class="text-sm text-ink/80">Buat API token di halaman Pengaturan.</p></div>
+              <div class="flex gap-3"><div class="w-8 h-8 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-sm">2</div><p class="text-sm text-ink/80">Pastikan device WhatsApp statusnya <b>Connected</b>.</p></div>
+              <div class="flex gap-3"><div class="w-8 h-8 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-sm">3</div><p class="text-sm text-ink/80">Kirim pesan lewat endpoint REST API.</p></div>
+              <div class="flex gap-3"><div class="w-8 h-8 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-sm">4</div><p class="text-sm text-ink/80">Terima event status/webhook di aplikasi Anda.</p></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tabs -->
+        <section class="bg-white rounded-[28px] border border-orange-100 shadow-card overflow-hidden">
+          <div class="px-5 py-4 border-b border-orange-100 bg-[#FFFCFA] overflow-x-auto scrollbar-thin">
+            <div class="flex items-center gap-2 w-max bg-brand-50/70 p-1.5 rounded-2xl">
+              <button onclick="setTab('endpoints')" id="tab-endpoints" class="tab-active px-4 py-2.5 rounded-xl text-sm font-semibold transition">Endpoints</button>
+              <button onclick="setTab('webhook')" id="tab-webhook" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Webhook Guide</button>
+              <button onclick="setTab('examples')" id="tab-examples" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Contoh Kode</button>
+              <button onclick="setTab('errors')" id="tab-errors" class="tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold transition">Error Codes</button>
+            </div>
+          </div>
+
+          <div class="p-6">
+            <!-- ENDPOINTS -->
+            <div id="panel-endpoints" class="doc-panel">
+              <div class="flex items-center justify-between mb-4">
+                <div><h3 class="font-bold text-lg">Daftar Endpoint</h3><p class="text-sm text-muted">Klik endpoint untuk melihat detail & contoh request/response.</p></div>
+                <select id="endpointFilter" onchange="renderEndpoints()" class="bg-brand-50/60 border border-orange-100 text-sm rounded-xl px-3 py-2.5 outline-none">
+                  <option value="all">Semua grup</option><option value="message">Messages</option><option value="device">Devices</option><option value="status">Status</option>
+                </select>
+              </div>
+              <div class="overflow-x-auto scrollbar-thin">
+                <table class="w-full min-w-[900px]">
+                  <thead><tr class="text-left text-xs font-bold text-muted uppercase bg-[#FFFBF8]"><th class="px-5 py-4">Method</th><th class="px-4 py-4">Endpoint</th><th class="px-4 py-4">Grup</th><th class="px-4 py-4">Deskripsi</th><th class="px-4 py-4">Aksi</th></tr></thead>
+                  <tbody id="endpointTable" class="divide-y divide-orange-50"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- WEBHOOK -->
+            <div id="panel-webhook" class="doc-panel hidden">
+              <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                <div class="p-5 rounded-3xl bg-brand-50/50 border border-orange-100">
+                  <h3 class="font-bold text-lg">Cara Kerja Webhook</h3>
+                  <ol class="list-decimal list-inside text-sm text-ink/80 mt-3 space-y-2">
+                    <li>Daftarkan URL webhook di Pengaturan (global) atau di Add Device (per device).</li>
+                    <li>Controller mengirim POST JSON saat event terjadi.</li>
+                    <li>Header <code class="px-1.5 py-0.5 rounded bg-white border border-orange-100">X-WA-Signature</code> berisi HMAC SHA-256 dari body.</li>
+                    <li>Backend Anda wajib membalas status 2xx; jika tidak, controller retry sesuai konfigurasi.</li>
+                  </ol>
+                  <div class="mt-4 p-4 rounded-2xl bg-white border border-orange-100">
+                    <p class="text-sm font-semibold">Event tersedia</p>
+                    <div class="flex flex-wrap gap-2 mt-2 text-xs">
+                      <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">messages.upsert</span>
+                      <span class="px-2.5 py-1 rounded-full bg-sky-50 text-sky-700">message.status</span>
+                      <span class="px-2.5 py-1 rounded-full bg-violet-50 text-violet-700">connection.open</span>
+                      <span class="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700">connection.close</span>
+                      <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700">device.error</span>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex items-center justify-between mb-2"><p class="text-sm font-semibold">Contoh payload webhook</p><button onclick="copyText('webhookPayload')" class="text-xs font-semibold text-brand-700">Copy</button></div>
+                  <pre id="webhookPayload" class="code rounded-2xl p-4 text-xs overflow-x-auto scrollbar-thin">{
+  "event": "message.status",
+  "timestamp": "2026-04-15T12:39:59Z",
+  "deviceId": "d1",
+  "data": {
+    "id": "msg_9f2",
+    "waMessageId": "3EB0ABC123",
+    "status": "delivered",
+    "number": "62812•••001"
+  }
+}</pre>
+                  <div class="mt-4 p-4 rounded-2xl bg-white border border-orange-100">
+                    <p class="text-sm font-semibold">Verifikasi signature (Node.js)</p>
+                    <pre class="code rounded-xl p-3 text-[11px] mt-2 overflow-x-auto scrollbar-thin">const crypto = require('crypto');
+const sig = crypto.createHmac('sha256', WEBHOOK_TOKEN)
+  .update(JSON.stringify(req.body))
+  .digest('hex');
+if (sig !== req.headers['x-wa-signature']) return res.status(401).end();</pre>
+                  </div>
+                  <button onclick="openWebhookSim()" class="mt-4 w-full px-5 py-3 rounded-xl bg-brand-500 text-white text-sm font-semibold shadow-soft">Simulasi Terima Webhook</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- EXAMPLES -->
+            <div id="panel-examples" class="doc-panel hidden">
+              <div class="flex items-center gap-2 bg-brand-50/70 p-1.5 rounded-2xl w-fit mb-4">
+                <button onclick="setCode('curl')" id="code-curl" class="tab-active px-4 py-2 rounded-xl text-sm font-semibold">cURL</button>
+                <button onclick="setCode('node')" id="code-node" class="tab-inactive px-4 py-2 rounded-xl text-sm font-semibold">Node.js</button>
+                <button onclick="setCode('php')" id="code-php" class="tab-inactive px-4 py-2 rounded-xl text-sm font-semibold">PHP</button>
+              </div>
+              <div class="flex items-center justify-between mb-2"><p class="text-sm text-muted">Contoh kirim pesan teks</p><button onclick="copyText('codeBlock')" class="text-xs font-semibold text-brand-700">Copy</button></div>
+              <pre id="codeBlock" class="code rounded-2xl p-5 text-xs overflow-x-auto scrollbar-thin"></pre>
+              <div class="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><p class="font-semibold text-sm">Tips 1</p><p class="text-xs text-muted mt-1">Simpan `waMessageId` untuk mencocokkan status ACK.</p></div>
+                <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><p class="font-semibold text-sm">Tips 2</p><p class="text-xs text-muted mt-1">Gunakan idempotency key agar retry tidak dobel kirim.</p></div>
+                <div class="p-4 rounded-2xl bg-brand-50/60 border border-orange-100"><p class="font-semibold text-sm">Tips 3</p><p class="text-xs text-muted mt-1">Jangan simpan token API di frontend publik.</p></div>
+              </div>
+            </div>
+
+            <!-- ERRORS -->
+            <div id="panel-errors" class="doc-panel hidden">
+              <div class="overflow-x-auto scrollbar-thin">
+                <table class="w-full min-w-[700px]">
+                  <thead><tr class="text-left text-xs font-bold text-muted uppercase bg-[#FFFBF8]"><th class="px-5 py-4">HTTP</th><th class="px-4 py-4">Code</th><th class="px-4 py-4">Arti</th><th class="px-4 py-4">Penanganan</th></tr></thead>
+                  <tbody class="divide-y divide-orange-50">
+                    <tr class="hover:bg-brand-50/30"><td class="px-5 py-4 text-sm">400</td><td class="px-4 py-4 font-mono text-xs">INVALID_PAYLOAD</td><td class="px-4 py-4 text-sm">Format body salah.</td><td class="px-4 py-4 text-sm text-muted">Cek field wajib & tipe data.</td></tr>
+                    <tr class="hover:bg-brand-50/30"><td class="px-5 py-4 text-sm">401</td><td class="px-4 py-4 font-mono text-xs">UNAUTHORIZED</td><td class="px-4 py-4 text-sm">Token tidak valid.</td><td class="px-4 py-4 text-sm text-muted">Perbarui Bearer token.</td></tr>
+                    <tr class="hover:bg-brand-50/30"><td class="px-5 py-4 text-sm">403</td><td class="px-4 py-4 font-mono text-xs">DEVICE_FORBIDDEN</td><td class="px-4 py-4 text-sm">User tidak punya akses device.</td><td class="px-4 py-4 text-sm text-muted">Cek owner/shared device.</td></tr>
+                    <tr class="hover:bg-brand-50/30"><td class="px-5 py-4 text-sm">409</td><td class="px-4 py-4 font-mono text-xs">DEVICE_NOT_CONNECTED</td><td class="px-4 py-4 text-sm">Sesi WA belum connect.</td><td class="px-4 py-4 text-sm text-muted">Scan QR / pairing dulu.</td></tr>
+                    <tr class="hover:bg-brand-50/30"><td class="px-5 py-4 text-sm">422</td><td class="px-4 py-4 font-mono text-xs">INVALID_NUMBER</td><td class="px-4 py-4 text-sm">Nomor tidak valid.</td><td class="px-4 py-4 text-sm text-muted">Gunakan format 62xxxx.</td></tr>
+                    <tr class="hover:bg-brand-50/30"><td class="px-5 py-4 text-sm">500</td><td class="px-4 py-4 font-mono text-xs">INTERNAL_ERROR</td><td class="px-4 py-4 text-sm">Error server/controller.</td><td class="px-4 py-4 text-sm text-muted">Cek halaman Logs.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- API Tester Modal -->
+  <div id="testerModal" class="modal fixed inset-0 z-50 items-center justify-center p-4 bg-black/30 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-4xl rounded-[28px] border border-orange-100 shadow-2xl overflow-hidden">
+      <div class="px-6 py-5 border-b border-orange-100 flex items-center justify-between bg-[#FFFCFA]">
+        <div><h3 class="text-xl font-extrabold">API Tester</h3><p class="text-sm text-muted mt-0.5">Simulasi request REST API (dummy response).</p></div>
+        <button onclick="closeModal('testerModal')" class="w-10 h-10 rounded-xl hover:bg-orange-50 text-muted flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-6 grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 space-y-3">
+          <div class="flex gap-2">
+            <select id="testMethod" class="bg-brand-50 border border-orange-100 rounded-xl px-3 py-3 text-sm font-semibold"><option>POST</option><option>GET</option></select>
+            <input id="testUrl" value="/api/v1/messages/text" class="flex-1 rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm font-mono outline-none">
+          </div>
+          <label class="block"><span class="text-sm font-semibold">Headers</span><textarea id="testHeaders" rows="3" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-xs font-mono">Authorization: Bearer YOUR_API_TOKEN
+Content-Type: application/json</textarea></label>
+          <label class="block"><span class="text-sm font-semibold">Body</span><textarea id="testBody" rows="8" class="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-xs font-mono">{
+  "deviceId": "d1",
+  "number": "6281234567890",
+  "text": "Halo dari API tester"
+}</textarea></label>
+        </div>
+        <div>
+          <button onclick="runTest()" class="w-full px-5 py-3 rounded-xl bg-brand-500 text-white text-sm font-semibold shadow-soft">Kirim Request</button>
+          <div class="mt-4"><p class="text-sm font-semibold">Response</p><pre id="testResponse" class="code rounded-xl p-4 text-[11px] mt-2 h-64 overflow-auto scrollbar-thin">// response akan muncul di sini</pre></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Webhook Sim Modal -->
+  <div id="webhookModal" class="modal fixed inset-0 z-50 items-center justify-center p-4 bg-black/30 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-2xl rounded-[28px] border border-orange-100 shadow-2xl overflow-hidden">
+      <div class="px-6 py-5 border-b border-orange-100 flex items-center justify-between bg-[#FFFCFA]">
+        <div><h3 class="text-xl font-extrabold">Simulasi Webhook</h3><p class="text-sm text-muted mt-0.5">Payload dummy yang dikirim controller ke aplikasi pihak ke-3.</p></div>
+        <button onclick="closeModal('webhookModal')" class="w-10 h-10 rounded-xl hover:bg-orange-50 text-muted flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-6">
+        <pre class="code rounded-2xl p-4 text-xs overflow-x-auto scrollbar-thin">{
+  "event": "messages.upsert",
+  "timestamp": "2026-04-15T12:38:10Z",
+  "deviceId": "d2",
+  "data": {
+    "id": "in_v01",
+    "type": "video",
+    "from": "62812•••002",
+    "caption": "Ini video kendala produknya.",
+    "media": { "fileName": "kendala.mp4", "size": "4.2MB" }
+  }
+}</pre>
+        <div class="mt-4 p-4 rounded-2xl bg-emerald-50 border border-emerald-100 text-sm text-emerald-800">Simulasi terkirim: <b>200 OK</b> • signature <code>X-WA-Signature</code> valid.</div>
+      </div>
+      <div class="px-6 py-4 border-t border-orange-100 bg-[#FFFCFA] flex justify-end"><button onclick="closeModal('webhookModal')" class="px-5 py-3 rounded-xl bg-white border border-orange-100 text-sm font-semibold">Tutup</button></div>
+    </div>
+  </div>
+
+    <script src="ui-alert.js"></script>
+<script>
+    const endpoints = [
+      { method:'POST', path:'/api/v1/messages/text', group:'message', desc:'Kirim pesan teks.', detail:{ body:['deviceId','number','text'], response:'{ id, status:"pending", waMessageId }' } },
+      { method:'POST', path:'/api/v1/messages/image', group:'message', desc:'Kirim gambar + caption.', detail:{ body:['deviceId','number','imageUrl/base64','caption'], response:'{ id, status:"pending" }' } },
+      { method:'POST', path:'/api/v1/messages/file', group:'message', desc:'Kirim dokumen/file.', detail:{ body:['deviceId','number','fileUrl/base64','fileName'], response:'{ id, status:"pending" }' } },
+      { method:'GET',  path:'/api/v1/messages/:id', group:'message', desc:'Cek status pesan & ACK.', detail:{ response:'{ id, status:"delivered", updatedAt }' } },
+      { method:'GET',  path:'/api/v1/devices', group:'device', desc:'Daftar device yang bisa diakses token.', detail:{ response:'[{ id, name, number, status, waStatus }]' } },
+      { method:'POST', path:'/api/v1/devices/:id/start', group:'device', desc:'Start proses PM2 device.', detail:{ response:'{ ok:true, pmId, pid }' } },
+      { method:'POST', path:'/api/v1/devices/:id/stop', group:'device', desc:'Stop proses PM2 device.', detail:{ response:'{ ok:true }' } },
+      { method:'GET',  path:'/api/v1/status/:deviceId', group:'status', desc:'Status PM2 + koneksi WA + resource.', detail:{ response:'{ pm2:"online", wa:"connected", cpu, ram }' } },
+    ];
+
+    function setTab(tab){
+      ['endpoints','webhook','examples','errors'].forEach(t=>{
+        document.getElementById('panel-'+t).classList.toggle('hidden', t!==tab);
+        const el=document.getElementById('tab-'+t);
+        el.className=(t===tab?'tab-active':'tab-inactive')+' px-4 py-2.5 rounded-xl text-sm font-semibold transition';
+      });
+      if(tab==='examples') setCode('curl');
+    }
+
+    function renderEndpoints(){
+      const f=document.getElementById('endpointFilter').value;
+      const rows=endpoints.filter(e=>f==='all'||e.group===f);
+      document.getElementById('endpointTable').innerHTML=rows.map(e=>{
+        const color=e.method==='POST'?'bg-emerald-50 text-emerald-700':'bg-sky-50 text-sky-700';
+        return '<tr class="endpoint hover:bg-brand-50/30 cursor-pointer" onclick="showEndpoint(\''+e.path+'\')">'+
+          '<td class="px-5 py-4"><span class="px-2.5 py-1 rounded-lg text-xs font-bold '+color+'">'+e.method+'</span></td>'+
+          '<td class="px-4 py-4 font-mono text-xs">'+e.path+'</td>'+
+          '<td class="px-4 py-4 text-sm text-muted">'+e.group+'</td>'+
+          '<td class="px-4 py-4 text-sm">'+e.desc+'</td>'+
+          '<td class="px-4 py-4"><span class="text-xs font-semibold text-brand-700">Lihat ▸</span></td>'+
+        '</tr>';
+      }).join('');
+    }
+
+    function showEndpoint(path){
+      const e=endpoints.find(x=>x.path===path); if(!e) return;
+      const body=(e.detail.body||[]).join(', ') || '-';
+      appAlert('Endpoint: '+e.method+' '+path+'\n\nBody: '+body+'\nResponse: '+e.detail.response+'\n\nGunakan tombol API Tester untuk mencoba request.', 'info', 'Detail endpoint');
+    }
+
+    const codeSamples = {
+      curl:`curl -X POST "http://localhost:3000/api/v1/messages/text" \\\n  -H "Authorization: Bearer YOUR_API_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d '{"deviceId":"d1","number":"6281234567890","text":"Halo dari API"}'`,
+      node:`const res = await fetch("http://localhost:3000/api/v1/messages/text", {
+  method: "POST",
+  headers: {
+    "Authorization": "Bearer YOUR_API_TOKEN",
+    "Content-Type": "application/json"
+  },
+  body: JSON.stringify({
+    deviceId: "d1",
+    number: "6281234567890",
+    text: "Halo dari API"
+  })
+});
+const data = await res.json();
+console.log(data);`,
+      php:`$ch = curl_init("http://localhost:3000/api/v1/messages/text");
+curl_setopt_array($ch, [
+  CURLOPT_POST => true,
+  CURLOPT_HTTPHEADER => [
+    "Authorization: Bearer YOUR_API_TOKEN",
+    "Content-Type: application/json"
+  ],
+  CURLOPT_POSTFIELDS => json_encode([
+    "deviceId" => "d1",
+    "number" => "6281234567890",
+    "text" => "Halo dari API"
+  ]),
+  CURLOPT_RETURNTRANSFER => true
+]);
+$response = curl_exec($ch);
+curl_close($ch);`
+    };
+    function setCode(kind){
+      document.getElementById('codeBlock').textContent=codeSamples[kind];
+      ['curl','node','php'].forEach(k=>{
+        const el=document.getElementById('code-'+k);
+        el.className=(k===kind?'tab-active':'tab-inactive')+' px-4 py-2 rounded-xl text-sm font-semibold';
+      });
+    }
+
+    function openTester(){ document.getElementById('testerModal').classList.add('show'); }
+    function openWebhookSim(){ document.getElementById('webhookModal').classList.add('show'); }
+    function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+    window.addEventListener('click',e=>{ ['testerModal','webhookModal'].forEach(id=>{ const m=document.getElementById(id); if(e.target===m) closeModal(id); }); });
+
+    function runTest(){
+      const url=document.getElementById('testUrl').value;
+      const body=document.getElementById('testBody').value;
+      let payload;
+      try{ payload=JSON.parse(body); }catch(e){ payload={error:'Invalid JSON'}; }
+      const ok=payload.deviceId && payload.number && (payload.text||payload.caption||payload.fileName);
+      const res=ok ? {
+        status:202,
+        body:{ ok:true, id:'msg_'+Date.now(), deviceId:payload.deviceId, number:payload.number, status:'pending', waMessageId:null, note:'Simulasi: status akan update via webhook/ACK' }
+      } : {
+        status:400,
+        body:{ ok:false, error:'INVALID_PAYLOAD', message:'deviceId, number, dan isi pesan wajib diisi.' }
+      };
+      document.getElementById('testResponse').textContent='HTTP '+res.status+'\n'+JSON.stringify(res.body,null,2);
+    }
+
+    function copyText(id){
+      const text=document.getElementById(id).textContent;
+      navigator.clipboard?.writeText(text);
+      appAlert('Disalin ke clipboard.', 'success', 'Tersalin');
+    }
+
+    renderEndpoints();
+    setCode('curl');
+  </script>
+</body>
+</html>
