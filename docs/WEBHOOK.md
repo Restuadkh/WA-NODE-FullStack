@@ -337,7 +337,11 @@ Webhook ini hanya dipicu oleh laporan proses device
   memicu webhook. Karena itu penerima webhook sebaiknya tetap idempoten.
 - Pesan yang dikirim dari HP/WA Web (bukan lewat API) **akan** memicu
   `messages.upsert` dengan `direction=out`, `source=pesan_murni`,
-  `status=sent`.
+  `status=sent` — **kecuali** pesan tanpa isi tampil (tanpa teks, caption, dan
+  bukan media; mis. reaction/poll/protocol atau tipe belum didukung). Pesan
+  seperti itu tidak disimpan dan tidak dikirim ke webhook.
+- Status/Story (`status@broadcast`) diabaikan di level socket, jadi tidak
+  pernah memicu `messages.upsert` maupun error dekripsi.
 
 ### 4.2 `message.status`
 
@@ -575,7 +579,7 @@ token slot tersebut.
 | Event terlewat saat penerima down | Tidak ada antrean persisten; hanya 3 attempt. | Penerima harus idempoten dan menyediakan endpoint cepat; rekonsiliasi lewat `GET /api/v1/messages`. |
 | Status terlihat “mundur” | Update status tidak monoton. | Simpan status tertinggi yang pernah diterima, jangan menimpa dengan yang lebih rendah. |
 | Media tidak bisa diunduh dari `media_path` | Path lokal server, bukan URL. | Ambil lewat `GET /api/v1/media/:id` dengan token. |
-| Pesan tipe lain datang sebagai teks kosong | Tipe yang tidak dikenali (reaction, poll, dll.) dipetakan ke `type=text`, `body=""`. | Abaikan atau tangani berdasarkan `type` dan `wa_message_id`. |
+| Pesan tipe lain datang sebagai teks kosong | Tipe yang tidak dikenali (reaction, poll, dll.) dipetakan ke `type=text`, `body=""`. Sejak perbaikan filter kosong, pesan seperti ini **tidak disimpan dan tidak dikirim** ke `messages.upsert`. | — |
 | Token webhook terlihat oleh user shared | `presentDevice()` tidak menyembunyikan `wbtoken1/2`. | Batasi sharing device; gunakan secret khusus; tunggu perbaikan. |
 
 ## 9. Batasan yang diketahui

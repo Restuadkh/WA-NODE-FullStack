@@ -555,6 +555,37 @@ test('internal: pesan masuk device + ACK status', async () => {
   assert.ok(item);
   assert.equal(item.status, 'read');
 
+  // Pesan tanpa isi (tanpa teks/caption/media) tidak tampil di daftar maupun
+  // percakapan. Bisa dimunculkan untuk debugging dengan ?includeEmpty=1.
+  const emptyIn = await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      number: '628111',
+      chatId: '628111@s.whatsapp.net',
+      waMessageId: 'WA-EMPTY-1',
+      type: 'text',
+      body: '   ',
+    },
+  });
+  assert.equal(emptyIn.status, 201);
+
+  const afterEmpty = await req('GET', `/api/v1/messages?deviceId=${deviceId}`, { token: adminToken });
+  assert.equal(afterEmpty.json.items.some((m) => m.wa_message_id === 'WA-EMPTY-1'), false);
+  const lastConv = await req('GET', `/api/v1/messages/conversations?deviceId=${deviceId}`, {
+    token: adminToken,
+  });
+  const chat = lastConv.json.items.find((c) => c.chatId === '628111@s.whatsapp.net');
+  assert.ok(chat);
+  assert.notEqual(chat.last.wa_message_id, 'WA-EMPTY-1');
+
+  const withEmpty = await req(
+    'GET',
+    `/api/v1/messages?deviceId=${deviceId}&includeEmpty=1`,
+    { token: adminToken }
+  );
+  assert.equal(withEmpty.json.items.some((m) => m.wa_message_id === 'WA-EMPTY-1'), true);
+
   await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
 });
 

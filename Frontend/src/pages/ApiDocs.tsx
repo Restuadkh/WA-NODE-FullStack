@@ -443,7 +443,7 @@ const endpoints: EndpointDoc[] = [
   {
     method: 'GET',
     path: '/api/v1/messages',
-    desc: 'Daftar pesan dengan filter. Hasil menyertakan display_number & display_name (nama kontak/grup).',
+    desc: 'Daftar pesan dengan filter. Hasil menyertakan display_number & display_name (nama kontak/grup). Pesan tanpa isi (tanpa teks, caption, dan media) tidak ditampilkan secara default.',
     group: 'Pesan',
     auth: 'JWT atau API Token',
     scope: 'messages:read',
@@ -455,6 +455,7 @@ const endpoints: EndpointDoc[] = [
       { name: 'page', in: 'query', desc: 'Default 1.' },
       { name: 'limit', in: 'query', desc: 'Default 20, max 500.' },
       { name: 'order', in: 'query', desc: 'asc atau desc (default desc).' },
+      { name: 'includeEmpty', in: 'query', desc: 'Isi 1 untuk ikut menampilkan pesan kosong (debug).' },
     ],
     request: `curl "${BASE_URL}/api/v1/messages?deviceId=d_mxoxk9knciepsu&chatId=6281234567890%40s.whatsapp.net&limit=50&order=asc" \\
   -H "Authorization: Bearer $API_TOKEN"`,
@@ -491,6 +492,7 @@ const endpoints: EndpointDoc[] = [
     params: [
       { name: 'deviceId', in: 'query', desc: 'Filter device.' },
       { name: 'limit', in: 'query', desc: 'Default 200, max 500.' },
+      { name: 'includeEmpty', in: 'query', desc: 'Isi 1 untuk ikut menghitung pesan kosong (debug).' },
     ],
     request: `curl "${BASE_URL}/api/v1/messages/conversations?deviceId=d_mxoxk9knciepsu" \\
   -H "Authorization: Bearer $API_TOKEN"`,
@@ -515,7 +517,10 @@ const endpoints: EndpointDoc[] = [
     group: 'Pesan',
     auth: 'JWT atau API Token',
     scope: 'messages:read',
-    params: [{ name: 'deviceId', in: 'query', desc: 'Filter device.' }],
+    params: [
+      { name: 'deviceId', in: 'query', desc: 'Filter device.' },
+      { name: 'includeEmpty', in: 'query', desc: 'Isi 1 untuk ikut menghitung pesan kosong (debug).' },
+    ],
     request: `curl "${BASE_URL}/api/v1/messages/summary?deviceId=d_mxoxk9knciepsu" \\
   -H "Authorization: Bearer $API_TOKEN"`,
     response: `{ "total": 42, "masuk": 20, "keluar": 22, "pending": 0, "gagal": 1 }`,

@@ -60,6 +60,11 @@ Header `X-Device-Token` (sama dengan `TOKEN`):
 - `POST /api/v1/internal/messages/status` — ACK (`waMessageId`, status Baileys).
 - `POST /api/v1/internal/events` — event koneksi (`connection.open`, `connection.close`, `device.error`).
 
+Pesan yang tidak punya isi tampil (bukan teks, tanpa caption, dan bukan media —
+mis. reaction/protocol/poll yang belum didukung) **tidak dilaporkan**. Status
+(`status@broadcast`) diabaikan di level socket (`shouldIgnoreJid`) supaya tidak
+memicu error `no sender key record` berulang.
+
 Webhook (webhook1/webhook2) **dikirim controller**, bukan proses device, supaya
 retry, signature `X-WA-Signature`, dan audit tetap satu tempat. Detail event
 dan payload ada di [`WEBHOOK.md`](WEBHOOK.md).

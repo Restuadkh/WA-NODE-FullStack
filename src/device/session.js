@@ -465,6 +465,16 @@ async function handleIncoming(message, socket) {
     const number = identity.number;
     const lid = identity.lid;
     const content = extractContent(message);
+    // Jangan simpan pesan yang tidak punya isi tampil sama sekali (bukan teks,
+    // tanpa caption, dan bukan media). Tipe seperti reaction/protocol/poll yang
+    // belum didukung jatuh ke sini. Baris kosong hanya membuat bubble kosong.
+    if (
+      content.type === 'text' &&
+      !String(content.body || '').trim() &&
+      !String(content.caption || '').trim()
+    ) {
+      return;
+    }
     const media = await saveIncomingMedia(message, content.type, content.mime);
 
     await controller.reportIncoming({
@@ -784,6 +794,11 @@ async function ensureSocket() {
     defaultQueryTimeoutMs: Number(process.env.WA_QUERY_TIMEOUT_MS || 60000),
     connectTimeoutMs: Number(process.env.WA_CONNECT_TIMEOUT_MS || 60000),
     keepAliveIntervalMs: Number(process.env.WA_KEEPALIVE_MS || 30000),
+    // Status/Story (`status@broadcast`) tidak dipakai di dashboard. Kunci
+    // pengirim status (sender key) sering tidak tersedia sehingga Baileys
+    // mencatat error "no sender key record" berulang. `shouldIgnoreJid`
+    // membuat node dari JID ini di-ACK lalu dibuang SEBELUM didekripsi.
+    shouldIgnoreJid: (jid) => jid === 'status@broadcast',
     // Baileys 7 memakai getMessage untuk retry/decrypt pesan. Tanpa ini, pesan
     // retry (termasuk yang masuk) gagal didekripsi ("error in handling message").
     getMessage: async (key) => sentMessages.get(key.id) || undefined,

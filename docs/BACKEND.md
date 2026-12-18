@@ -317,6 +317,18 @@ idempotencyKey: optional
 file
 ```
 
+Daftar & riwayat pesan:
+
+```http
+GET /api/v1/messages?deviceId=<id>&chatId=<jid>&page=1&limit=50
+GET /api/v1/messages/conversations?deviceId=<id>
+GET /api/v1/messages/summary?deviceId=<id>
+```
+
+Secara default pesan tanpa isi — tidak ada teks, caption, maupun media (mis.
+reaction, protocol, atau tipe yang belum didukung) — **tidak ditampilkan** di
+ketiga endpoint ini. Tambahkan `includeEmpty=1` untuk debugging.
+
 ### Media
 
 ```http

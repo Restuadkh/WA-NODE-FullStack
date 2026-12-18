@@ -194,7 +194,20 @@ function decorateMessageRows(rows) {
   return Array.isArray(rows) ? decorated : decorated[0];
 }
 
-function buildMessageWhere(req, { deviceId, status, number, chatId } = {}) {
+/**
+ * Syarat SQL untuk "pesan punya isi": ada teks, caption, file media, atau
+ * tipenya memang media (walau unduhan file gagal). Pesan yang tidak punya
+ * isi apa pun (mis. reaction/protocol/tipe yang belum didukung) disembunyikan
+ * supaya tidak muncul sebagai bubble kosong.
+ */
+const HAS_CONTENT_SQL = `(
+  TRIM(COALESCE(body, ''), ' ' || char(9) || char(10) || char(13)) <> ''
+  OR TRIM(COALESCE(caption, ''), ' ' || char(9) || char(10) || char(13)) <> ''
+  OR TRIM(COALESCE(media_path, '')) <> ''
+  OR type IN ('image', 'video', 'audio', 'document')
+)`;
+
+function buildMessageWhere(req, { deviceId, status, number, chatId, includeEmpty } = {}) {
   if (deviceId) {
     ensureDeviceAccess(req, deviceId);
   }
@@ -237,6 +250,10 @@ function buildMessageWhere(req, { deviceId, status, number, chatId } = {}) {
     where.push("COALESCE(NULLIF(chat_id, ''), number) = ?");
     params.push(normalized || String(chatId).trim());
   }
+  // Default: sembunyikan pesan tanpa isi. `?includeEmpty=1` untuk debugging.
+  if (String(includeEmpty || '') !== '1') {
+    where.push(HAS_CONTENT_SQL);
+  }
   return { whereSql: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
 }
 
@@ -252,6 +269,7 @@ router.get(
       status: req.query.status,
       number: req.query.number,
       chatId: req.query.chatId,
+      includeEmpty: req.query.includeEmpty,
     });
     const order = String(req.query.order || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 
@@ -276,6 +294,7 @@ router.get(
     const limit = Math.min(500, Math.max(1, Number(req.query.limit || 200)));
     const { whereSql, params } = buildMessageWhere(req, {
       deviceId: req.query.deviceId,
+      includeEmpty: req.query.includeEmpty,
     });
     const chatKey = "COALESCE(NULLIF(m.chat_id, ''), m.number)";
     const rows = db
@@ -310,6 +329,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const { whereSql, params } = buildMessageWhere(req, {
       deviceId: req.query.deviceId,
+      includeEmpty: req.query.includeEmpty,
     });
     const row = db
       .prepare(
