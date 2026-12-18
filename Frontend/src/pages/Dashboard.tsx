@@ -103,6 +103,7 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [busy, setBusy] = useState<{ id: string; action: string } | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [viewTab, setViewTab] = useState<'all' | 'mine' | 'shared'>('all');
   const [search, setSearch] = useState('');
@@ -201,10 +202,19 @@ export default function Dashboard() {
     setEditing(null);
     setShowForm(true);
   }
-
   function openEdit(d: Device) {
     setEditing(d);
     setShowForm(true);
+  }
+
+  async function copyId(id: string) {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+    } catch {
+      setError('Gagal copy device ID');
+    }
   }
 
   const all = data?.items || [];
@@ -231,7 +241,7 @@ export default function Dashboard() {
     if (viewTab === 'shared' && d.shared_with_user_id !== user?.id) return false;
     if (statusFilter !== 'all' && procKey(d) !== statusFilter) return false;
     if (search) {
-      const hay = `${d.name} ${d.number} ${d.port} ${d.pm_name}`.toLowerCase();
+      const hay = `${d.id} ${d.name} ${d.number} ${d.port} ${d.pm_name}`.toLowerCase();
       if (!hay.includes(search.toLowerCase())) return false;
     }
     return true;
@@ -384,10 +394,11 @@ export default function Dashboard() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1260px]">
+            <table className="w-full min-w-[1400px]">
               <thead>
                 <tr className="text-left text-xs font-bold tracking-wider text-muted uppercase bg-[#FFFBF8]">
                   <th className="px-6 py-4">Device</th>
+                  <th className="px-4 py-4">Device ID</th>
                   <th className="px-4 py-4">Nomor WA</th>
                   <th className="px-4 py-4">Port</th>
                   <th className="px-4 py-4">Proses</th>
@@ -400,7 +411,7 @@ export default function Dashboard() {
               <tbody className="divide-y divide-orange-50">
                 {loading && (
                   <tr>
-                    <td colSpan={8} className="px-6 py-14 text-center text-muted">
+                    <td colSpan={9} className="px-6 py-14 text-center text-muted">
                       Memuat...
                     </td>
                   </tr>
@@ -408,7 +419,7 @@ export default function Dashboard() {
 
                 {!loading && filtered.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-6 py-14 text-center">
+                    <td colSpan={9} className="px-6 py-14 text-center">
                       <div className="text-muted">
                         <p className="font-semibold text-ink">Tidak ada device</p>
                         <p className="text-sm mt-1">Coba ubah filter atau tambahkan device baru.</p>
@@ -456,6 +467,20 @@ export default function Dashboard() {
                                 {d.pm_name} • PID {status?.pid ? `#${status.pid}` : '-'}
                               </p>
                             </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-4">
+                          <div className="flex items-center gap-1.5">
+                            <code className="text-xs font-mono text-ink/80 bg-orange-50/70 px-2 py-1 rounded-lg">
+                              {d.id}
+                            </code>
+                            <button
+                              onClick={() => copyId(d.id)}
+                              title="Copy device ID"
+                              className="text-[11px] text-muted hover:text-brand-600 px-1.5 py-1 rounded-md hover:bg-brand-50"
+                            >
+                              {copiedId === d.id ? '✓' : 'Copy'}
+                            </button>
                           </div>
                         </td>
                         <td className="px-4 py-4 text-sm text-ink/80">{d.number}</td>

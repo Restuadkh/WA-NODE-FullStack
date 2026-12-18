@@ -88,6 +88,10 @@ export default function DeviceDetailModal({ open, deviceId, deviceName, port, nu
               <p className="font-semibold mt-1">{status?.process?.pid || '-'}</p>
             </div>
             <div className="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
+              <p className="text-xs text-muted">Device ID</p>
+              <p className="font-mono text-xs font-semibold mt-1 break-all">{deviceId || '-'}</p>
+            </div>
+            <div className="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
               <p className="text-xs text-muted">Port / Nomor</p>
               <p className="font-semibold mt-1">{port} / {number}</p>
             </div>
