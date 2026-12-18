@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react';
+import { API_BASE_URL } from '../lib/api';
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
@@ -23,7 +24,7 @@ type EndpointDoc = {
   errors?: string[];
 };
 
-const BASE_URL = 'http://localhost:3000';
+const BASE_URL = API_BASE_URL || 'http://localhost:3000';
 
 const endpoints: EndpointDoc[] = [
   // ================= AUTH =================

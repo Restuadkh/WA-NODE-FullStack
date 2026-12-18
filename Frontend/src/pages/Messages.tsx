@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, getToken } from '../lib/api';
+import { api, apiUrl, getToken } from '../lib/api';
 import { dayMeta, fmtClock, fmtListTime, fmtTime } from '../lib/time';
 
 type Device = { id: string; name: string };
@@ -530,7 +530,7 @@ export default function Messages() {
   }
 
   function mediaUrl(m: Message) {
-    return `/api/v1/media/${m.id}?token=${getToken()}`;
+    return apiUrl(`/api/v1/media/${m.id}?token=${getToken()}`);
   }
 
   const filteredConversations = useMemo(() => {
@@ -1289,7 +1289,7 @@ export default function Messages() {
             <div className="p-6 grid place-items-center">
               {preview.media_mime?.startsWith('image/') && (
                 <img
-                  src={`/api/v1/media/${preview.id}?token=${getToken()}`}
+                  src={apiUrl(`/api/v1/media/${preview.id}?token=${getToken()}`)}
                   alt={preview.caption || 'Media'}
                   className="max-h-[60vh] rounded-xl border border-orange-100"
                 />
@@ -1298,13 +1298,13 @@ export default function Messages() {
                 <video
                   controls
                   className="max-h-[60vh] rounded-xl border border-orange-100"
-                  src={`/api/v1/media/${preview.id}?token=${getToken()}`}
+                  src={apiUrl(`/api/v1/media/${preview.id}?token=${getToken()}`)}
                 />
               )}
               {preview.media_mime?.startsWith('audio/') && (
                 <audio controls className="w-full">
                   <source
-                    src={`/api/v1/media/${preview.id}?token=${getToken()}`}
+                    src={apiUrl(`/api/v1/media/${preview.id}?token=${getToken()}`)}
                     type={preview.media_mime || 'audio/mpeg'}
                   />
                 </audio>
@@ -1314,7 +1314,7 @@ export default function Messages() {
                   <p className="text-sm font-semibold">Dokumen</p>
                   <p className="text-xs text-muted mt-1">{preview.media_path?.split('/').pop()}</p>
                   <a
-                    href={`/api/v1/media/${preview.id}?token=${getToken()}`}
+                    href={apiUrl(`/api/v1/media/${preview.id}?token=${getToken()}`)}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-block mt-3 px-4 py-2.5 rounded-xl bg-brand-500 text-white text-sm font-semibold shadow-soft"

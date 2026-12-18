@@ -118,6 +118,20 @@ Frontend jalan di:
 http://localhost:5173
 ```
 
+Alamat backend bisa diubah lewat `Frontend/.env` (lihat `Frontend/.env.example`):
+
+```dotenv
+# Dipakai saat dev: target proxy `/api` (default http://localhost:3000)
+VITE_PROXY_TARGET=http://192.168.1.10:3000
+
+# Dipakai saat build/runtime browser: alamat absolut backend.
+# Kosongkan jika frontend & backend satu origin / di-proxy reverse proxy.
+VITE_API_BASE_URL=http://192.168.1.10:3000
+```
+
+Setelah mengubah `VITE_API_BASE_URL`, restart `npm run dev` atau build ulang
+(`npm run build`) karena nilainya ditanam saat build.
+
 Build production:
 
 ```bash
@@ -363,7 +377,7 @@ npm run build
 npm run preview
 ```
 
-Kalau ingin dipakai di server, frontend hasil build biasanya di-serve lewat Nginx/Caddy dan API backend di-proxy ke `http://localhost:3000`.
+Kalau ingin dipakai di server, frontend hasil build biasanya di-serve lewat Nginx/Caddy dan API backend di-proxy ke `http://localhost:3000`. Alternatif tanpa reverse proxy: isi `VITE_API_BASE_URL=http://host-backend:3000` di `Frontend/.env` sebelum `npm run build` (backend sudah mengaktifkan CORS).
 
 Panduan deploy produksi lengkap (PM2 + Nginx/Caddy + HTTPS + backup):
 `docs/DEPLOY.md`, dengan contoh config di `deploy/`.

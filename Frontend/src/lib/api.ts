@@ -1,5 +1,20 @@
 const TOKEN_KEY = 'wa-manager-token';
 
+/**
+ * Alamat backend API. Kosongkan (default) untuk memakai origin yang sama
+ * (cocok saat frontend di-proxy ke backend). Isi `VITE_API_BASE_URL` di
+ * Frontend/.env kalau backend ada di host/port lain, mis.
+ * `VITE_API_BASE_URL=http://192.168.1.10:3000`.
+ */
+export const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
+/** Gabungkan path API dengan base URL backend yang dikonfigurasi. */
+export function apiUrl(path: string) {
+  if (!API_BASE_URL) return path;
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 export type AuthUser = {
   id: string;
   name: string;
@@ -27,7 +42,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   }
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(apiUrl(path), { ...options, headers });
   console.log('API Request:', path, options, 'Response:', res.status, res.statusText);
   if (!res.ok) {
     let message = `Request gagal (${res.status})`;

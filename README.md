@@ -83,7 +83,8 @@ http://localhost:5173
 ```
 
 Frontend sudah proxy `/api` ke `http://localhost:3000`. Atau dari root:
-`npm run dev:web`.
+`npm run dev:web`. Alamat backend bisa diganti lewat `Frontend/.env`
+(`VITE_PROXY_TARGET` untuk dev, `VITE_API_BASE_URL` untuk build).
 
 ### 3. WhatsApp per-device (Baileys)
 
