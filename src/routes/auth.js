@@ -20,7 +20,7 @@ router.post(
     if (!email || !password) {
       throw new ApiError(400, 'INVALID_PAYLOAD', 'Email dan password wajib diisi.');
     }
-    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(String(email).toLowerCase().trim());
+    const user = await db.prepare('SELECT * FROM users WHERE email = ?').get(String(email).toLowerCase().trim());
     if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
       throw new ApiError(401, 'UNAUTHORIZED', 'Email atau password salah.');
     }
@@ -53,17 +53,19 @@ router.post(
       throw new ApiError(400, 'INVALID_PAYLOAD', 'Nama, email, dan password (min 6 karakter) wajib diisi.');
     }
 
-    const exists = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    const exists = await db.prepare('SELECT id FROM users WHERE email = ?').get(email);
     if (exists) throw new ApiError(409, 'EMAIL_CONFLICT', 'Email sudah terdaftar.');
 
     const id = newId('u');
     const hash = bcrypt.hashSync(password, 10);
     // Self-registration selalu member + pending. Admin yang menyetujui & mengubah role.
-    db.prepare(
-      "INSERT INTO users (id, name, email, password_hash, role, status) VALUES (?, ?, ?, ?, 'member', 'pending')"
-    ).run(id, name, email, hash);
+    await db
+      .prepare(
+        "INSERT INTO users (id, name, email, password_hash, role, status) VALUES (?, ?, ?, ?, 'member', 'pending')"
+      )
+      .run(id, name, email, hash);
 
-    logAudit({
+    await logAudit({
       userId: null,
       action: 'user.register',
       detail: { newUserId: id, email },

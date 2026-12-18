@@ -66,7 +66,15 @@ Isi `.env` produksi:
 ```text
 PORT=3000
 APP_SECRET=<64+ karakter acak, JANGAN pakai contoh>
+DB_CLIENT=sqlite
 DB_PATH=storage/controller.db
+# Atau pakai MySQL 8.0.13+ / MariaDB 10.4+:
+# DB_CLIENT=mysql
+# DB_HOST=127.0.0.1
+# DB_PORT=3306
+# DB_USER=wa_manager
+# DB_PASSWORD=rahasia
+# DB_NAME=wa_manager
 
 SUPERADMIN_EMAIL=admin@domainanda.com
 SUPERADMIN_PASSWORD=<password kuat>

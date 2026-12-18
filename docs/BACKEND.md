@@ -30,7 +30,7 @@ contoh verifikasi) ada di [`docs/WEBHOOK.md`](WEBHOOK.md).
 |---|---|
 | Runtime | Node.js |
 | Framework | Express |
-| Database | SQLite (`better-sqlite3`) |
+| Database | SQLite (`better-sqlite3`, default) atau MySQL/MariaDB (`mysql2`) |
 | Auth | JWT + bcrypt |
 | Device process | PM2 programmatic |
 | WhatsApp | Baileys |
@@ -43,7 +43,7 @@ contoh verifikasi) ada di [`docs/WEBHOOK.md`](WEBHOOK.md).
 backend root/
   src/
     server.js                     # entrypoint Express
-    db/index.js                   # SQLite schema + seed admin
+    db/index.js                   # adapter database (SQLite/MySQL) + schema + seed admin
     routes/
       health.js                   # health endpoint
       auth.js                     # login/logout/me
@@ -88,7 +88,14 @@ cp .env.example .env
 |---|---|
 | `PORT` | Port backend, default `3000`. |
 | `APP_SECRET` | Secret untuk JWT + enkripsi token device. Wajib kuat. |
-| `DB_PATH` | Lokasi SQLite, default `storage/controller.db`. |
+| `DB_CLIENT` | Pilihan database: `sqlite` (default) atau `mysql` (MariaDB juga bisa). |
+| `DB_PATH` | Lokasi file SQLite (dipakai saat `DB_CLIENT=sqlite`), default `storage/controller.db`. |
+| `DB_HOST` | Host MySQL (default `127.0.0.1`). Alias: `MYSQL_HOST`. |
+| `DB_PORT` | Port MySQL (default `3306`). Alias: `MYSQL_PORT`. |
+| `DB_USER` | User MySQL. Alias: `MYSQL_USER`. |
+| `DB_PASSWORD` | Password MySQL. Alias: `MYSQL_PASSWORD`. |
+| `DB_NAME` | Nama database MySQL (default `wa_manager`, dibuat otomatis bila belum ada). Alias: `MYSQL_DATABASE`. |
+| `DB_CONNECTION_LIMIT` | Jumlah koneksi pool MySQL (default `10`). |
 | `SUPERADMIN_EMAIL` | Email superadmin yang di-seed saat controller start. |
 | `SUPERADMIN_PASSWORD` | Password superadmin yang di-seed. |
 | `SUPERADMIN_NAME` | Nama superadmin (default `Super Admin`). |

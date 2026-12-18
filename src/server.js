@@ -74,36 +74,43 @@ if (require.main === module) {
     console.error('[controller] uncaughtException:', err);
   });
 
-  initDb();
-  startMessageWorker(2000);
-  startRetentionScheduler();
-
-  // Restore device yang ditandai auto_start (setelah server listen).
-  setImmediate(() => {
-    require('./services/pm2/deviceProcess')
-      .restoreAutoStart()
-      .then((results) => {
-        if (results.length) {
-          const ok = results.filter((r) => r.ok).length;
-          console.log(`[controller] restore auto_start: ${ok}/${results.length} device berhasil di-start`);
-        }
-      })
-      .catch((e) => console.error('[controller] restore auto_start gagal:', e.message));
-  });
-  const app = createApp();
-  const port = Number(process.env.PORT || 3000);
-  const server = app.listen(port, () => {
-    console.log(`[controller] listening on http://localhost:${port}`);
-    console.log(`[controller] health: http://localhost:${port}/api/v1/health`);
-  });
-  server.on('error', (err) => {
-    if (err.code === 'EADDRINUSE') {
-      console.error(`[controller] Port ${port} sudah dipakai proses lain. Set PORT lain atau hentikan proses itu.`);
-    } else {
-      console.error('[controller] Gagal listen:', err);
+  (async () => {
+    try {
+      await initDb();
+    } catch (e) {
+      console.error(`[controller] gagal inisialisasi database (${process.env.DB_CLIENT || 'sqlite'}):`, e.message || e);
+      process.exit(1);
     }
-    process.exit(1);
-  });
+    startMessageWorker(2000);
+    startRetentionScheduler();
+
+    // Restore device yang ditandai auto_start (setelah server listen).
+    setImmediate(() => {
+      require('./services/pm2/deviceProcess')
+        .restoreAutoStart()
+        .then((results) => {
+          if (results.length) {
+            const ok = results.filter((r) => r.ok).length;
+            console.log(`[controller] restore auto_start: ${ok}/${results.length} device berhasil di-start`);
+          }
+        })
+        .catch((e) => console.error('[controller] restore auto_start gagal:', e.message));
+    });
+    const app = createApp();
+    const port = Number(process.env.PORT || 3000);
+    const server = app.listen(port, () => {
+      console.log(`[controller] listening on http://localhost:${port}`);
+      console.log(`[controller] health: http://localhost:${port}/api/v1/health`);
+    });
+    server.on('error', (err) => {
+      if (err.code === 'EADDRINUSE') {
+        console.error(`[controller] Port ${port} sudah dipakai proses lain. Set PORT lain atau hentikan proses itu.`);
+      } else {
+        console.error('[controller] Gagal listen:', err);
+      }
+      process.exit(1);
+    });
+  })();
 }
 
 module.exports = { createApp };

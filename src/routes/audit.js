@@ -41,8 +41,8 @@ router.get(
     }
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const total = db.prepare(`SELECT COUNT(*) as c FROM audit_logs a ${whereSql}`).get(...params).c;
-    const rows = db
+    const total = (await db.prepare(`SELECT COUNT(*) as c FROM audit_logs a ${whereSql}`).get(...params)).c;
+    const rows = await db
       .prepare(
         `SELECT a.*, u.name AS userName, d.name AS deviceName
          FROM audit_logs a

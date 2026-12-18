@@ -12,6 +12,15 @@ function stamp() {
 }
 
 async function createBackup() {
+  if (db.dialect !== 'sqlite') {
+    // eslint-disable-next-line global-require
+    const { ApiError } = require('../../utils/errors');
+    throw new ApiError(
+      501,
+      'BACKUP_UNSUPPORTED',
+      'Backup file .db hanya untuk DB_CLIENT=sqlite. Untuk MySQL gunakan mysqldump di server database.'
+    );
+  }
   await fs.mkdir(BACKUP_DIR, { recursive: true });
   const file = path.join(BACKUP_DIR, `controller-backup-${stamp()}.db`);
 

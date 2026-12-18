@@ -157,7 +157,7 @@ async function removeDevice(device) {
 async function restoreAutoStart() {
   // eslint-disable-next-line global-require
   const { db } = require('../../db');
-  const devices = db.prepare('SELECT * FROM devices WHERE auto_start = 1').all();
+  const devices = await db.prepare('SELECT * FROM devices WHERE auto_start = 1').all();
   const results = [];
   for (const device of devices) {
     try {

@@ -91,18 +91,20 @@ router.get(
       params.push(number);
     }
     if (q) {
-      const like = `%${q.replace(/[%_]/g, '\\$&')}%`;
+      const like = `%${String(q).replace(/[!%_\\]/g, '!$&')}%`;
       where +=
-        " AND (lid LIKE ? ESCAPE '\\' OR number LIKE ? ESCAPE '\\' OR notify_name LIKE ? ESCAPE '\\' OR contact_name LIKE ? ESCAPE '\\')";
+        " AND (lid LIKE ? ESCAPE '!' OR number LIKE ? ESCAPE '!' OR notify_name LIKE ? ESCAPE '!' OR contact_name LIKE ? ESCAPE '!')";
       params.push(like, like, like, like);
     }
-    const items = db
+    const items = await db
       .prepare(`${base}${where} ORDER BY updated_at DESC, id DESC LIMIT ?`)
       .all(...params, limit);
 
-    const total = db
-      .prepare(`SELECT COUNT(*) AS n FROM lid_map WHERE device_id = ?${where}`)
-      .get(...params).n;
+    const total = (
+      await db
+        .prepare(`SELECT COUNT(*) AS n FROM lid_map WHERE device_id = ?${where}`)
+        .get(...params)
+    ).n;
 
     res.json({
       total,

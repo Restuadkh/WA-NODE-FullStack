@@ -2,7 +2,7 @@
 
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { db } = require('../db');
+const { db, NOW_SQL } = require('../db');
 const { requireAuthOrToken, requireAdmin } = require('../middleware/auth');
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { newId } = require('../utils/crypto');
@@ -28,7 +28,7 @@ router.get(
   requireAuthOrToken,
   requireAdmin,
   asyncHandler(async (req, res) => {
-    const rows = db.prepare('SELECT * FROM users ORDER BY created_at ASC').all();
+    const rows = await db.prepare('SELECT * FROM users ORDER BY created_at ASC').all();
     res.json({ items: rows.map(sanitizeUser), total: rows.length });
   })
 );
@@ -38,7 +38,7 @@ router.get(
   requireAuthOrToken,
   asyncHandler(async (req, res) => {
     // Untuk sharing device: hanya user aktif selain user yang sedang login.
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT id, name, email, role, status
          FROM users
@@ -68,12 +68,12 @@ router.post(
       throw new ApiError(400, 'INVALID_PAYLOAD', 'Nama, email, dan password (min 6 karakter) wajib diisi.');
     }
 
-    const exists = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    const exists = await db.prepare('SELECT id FROM users WHERE email = ?').get(email);
     if (exists) throw new ApiError(409, 'EMAIL_CONFLICT', 'Email sudah dipakai user lain.');
 
     const id = newId('u');
     const hash = bcrypt.hashSync(password, 10);
-    db.prepare('INSERT INTO users (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)').run(
+    await db.prepare('INSERT INTO users (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)').run(
       id,
       name,
       email,
@@ -81,14 +81,16 @@ router.post(
       role
     );
 
-    logAudit({
+    await logAudit({
       userId: req.user.id,
       action: 'user.create',
       detail: { newUserId: id, name, email, role },
       ip: req.ip,
     });
 
-    res.status(201).json({ item: sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)) });
+    res.status(201).json({
+      item: sanitizeUser(await db.prepare('SELECT * FROM users WHERE id = ?').get(id)),
+    });
   })
 );
 
@@ -97,7 +99,7 @@ router.patch(
   requireAuthOrToken,
   requireAdmin,
   asyncHandler(async (req, res) => {
-    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+    const row = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
     if (!row) throw new ApiError(404, 'USER_NOT_FOUND', 'User tidak ditemukan.');
 
     const body = req.body || {};
@@ -114,26 +116,30 @@ router.patch(
       throw new ApiError(400, 'INVALID_PAYLOAD', 'Password minimal 6 karakter.');
     }
     if (email !== row.email) {
-      const exists = db.prepare('SELECT id FROM users WHERE email = ? AND id != ?').get(email, row.id);
+      const exists = await db.prepare('SELECT id FROM users WHERE email = ? AND id != ?').get(email, row.id);
       if (exists) throw new ApiError(409, 'EMAIL_CONFLICT', 'Email sudah dipakai user lain.');
     }
 
-    db.prepare(
-      `UPDATE users
-       SET name = ?, email = ?, role = ?, status = ?,
-           password_hash = CASE WHEN ? THEN ? ELSE password_hash END,
-           updated_at = datetime('now')
-       WHERE id = ?`
-    ).run(name, email, role, status, password ? 1 : 0, password ? bcrypt.hashSync(password, 10) : '', row.id);
+    await db
+      .prepare(
+        `UPDATE users
+         SET name = ?, email = ?, role = ?, status = ?,
+             password_hash = CASE WHEN ? THEN ? ELSE password_hash END,
+             updated_at = ${NOW_SQL}
+         WHERE id = ?`
+      )
+      .run(name, email, role, status, password ? 1 : 0, password ? bcrypt.hashSync(password, 10) : '', row.id);
 
-    logAudit({
+    await logAudit({
       userId: req.user.id,
       action: 'user.update',
       detail: { targetUserId: row.id, name, email, role, status, passwordChanged: Boolean(password) },
       ip: req.ip,
     });
 
-    res.json({ item: sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(row.id)) });
+    res.json({
+      item: sanitizeUser(await db.prepare('SELECT * FROM users WHERE id = ?').get(row.id)),
+    });
   })
 );
 
@@ -143,17 +149,17 @@ router.post(
   requireAuthOrToken,
   requireAdmin,
   asyncHandler(async (req, res) => {
-    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+    const row = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
     if (!row) throw new ApiError(404, 'USER_NOT_FOUND', 'User tidak ditemukan.');
 
-    db.prepare("UPDATE users SET status = 'active', updated_at = datetime('now') WHERE id = ?").run(row.id);
-    logAudit({
+    await db.prepare(`UPDATE users SET status = 'active', updated_at = ${NOW_SQL} WHERE id = ?`).run(row.id);
+    await logAudit({
       userId: req.user.id,
       action: 'user.approve',
       detail: { targetUserId: row.id, email: row.email },
       ip: req.ip,
     });
-    res.json({ item: sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(row.id)) });
+    res.json({ item: sanitizeUser(await db.prepare('SELECT * FROM users WHERE id = ?').get(row.id)) });
   })
 );
 
@@ -163,17 +169,17 @@ router.post(
   requireAuthOrToken,
   requireAdmin,
   asyncHandler(async (req, res) => {
-    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+    const row = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
     if (!row) throw new ApiError(404, 'USER_NOT_FOUND', 'User tidak ditemukan.');
 
-    db.prepare("UPDATE users SET status = 'inactive', updated_at = datetime('now') WHERE id = ?").run(row.id);
-    logAudit({
+    await db.prepare(`UPDATE users SET status = 'inactive', updated_at = ${NOW_SQL} WHERE id = ?`).run(row.id);
+    await logAudit({
       userId: req.user.id,
       action: 'user.reject',
       detail: { targetUserId: row.id, email: row.email },
       ip: req.ip,
     });
-    res.json({ item: sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(row.id)) });
+    res.json({ item: sanitizeUser(await db.prepare('SELECT * FROM users WHERE id = ?').get(row.id)) });
   })
 );
 

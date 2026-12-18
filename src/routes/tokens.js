@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { db } = require('../db');
+const { db, NOW_SQL } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { randomToken, sha256 } = require('../utils/crypto');
@@ -23,8 +23,8 @@ router.get(
   asyncHandler(async (req, res) => {
     const onlyOwn = req.user.role !== 'admin';
     const rows = onlyOwn
-      ? db.prepare('SELECT * FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id)
-      : db.prepare('SELECT * FROM api_tokens ORDER BY created_at DESC').all();
+      ? await db.prepare('SELECT * FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id)
+      : await db.prepare('SELECT * FROM api_tokens ORDER BY created_at DESC').all();
     res.json({ items: rows, total: rows.length });
   })
 );
@@ -51,14 +51,14 @@ router.post(
     const id = `tok_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const hint = `${raw.slice(0, 8)}••••${raw.slice(-4)}`;
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO api_tokens
        (id, user_id, name, token_hint, token_hash, scopes, device_scope, expires_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(id, req.user.id, name, hint, sha256(raw), JSON.stringify(scopes), deviceScope, expiresAt);
 
     res.status(201).json({
-      item: db.prepare('SELECT * FROM api_tokens WHERE id = ?').get(id),
+      item: await db.prepare('SELECT * FROM api_tokens WHERE id = ?').get(id),
       rawToken: raw,
       note: 'Token hanya ditampilkan sekali. Simpan di backend pihak ke-3.',
     });
@@ -69,12 +69,12 @@ router.delete(
   '/:id',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const row = db.prepare('SELECT * FROM api_tokens WHERE id = ?').get(req.params.id);
+    const row = await db.prepare('SELECT * FROM api_tokens WHERE id = ?').get(req.params.id);
     if (!row) throw new ApiError(404, 'TOKEN_NOT_FOUND', 'Token tidak ditemukan.');
     if (req.user.role !== 'admin' && row.user_id !== req.user.id) {
       throw new ApiError(403, 'FORBIDDEN', 'Tidak boleh revoke token milik user lain.');
     }
-    db.prepare('UPDATE api_tokens SET revoked_at = datetime(\'now\') WHERE id = ?').run(row.id);
+    await db.prepare(`UPDATE api_tokens SET revoked_at = ${NOW_SQL} WHERE id = ?`).run(row.id);
     res.json({ ok: true });
   })
 );

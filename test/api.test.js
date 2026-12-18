@@ -56,7 +56,7 @@ async function req(method, p, { token, body, headers: extraHeaders } = {}) {
 }
 
 test.before(async () => {
-  initDb();
+  await initDb();
   const app = createApp();
   await new Promise((resolve) => {
     server = app.listen(0, '127.0.0.1', () => {
@@ -827,17 +827,17 @@ test('message queue: device offline -> job tetap pending, attempts tidak habis',
   });
   assert.equal(device.status, 201);
   const deviceId = device.json.item.id;
-  const row = db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
+  const row = await db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
 
   const { enqueueMessage, processPending } = require('../src/services/messages/messageQueue');
-  const msg = enqueueMessage({ device: row, number: '628123000777', type: 'text', body: 'halo' });
+  const msg = await enqueueMessage({ device: row, number: '628123000777', type: 'text', body: 'halo' });
   assert.equal(msg.status, 'pending');
 
   // Device tidak jalan -> DEVICE_OFFLINE -> job tetap pending tanpa menambah attempts.
   const sent = await processPending(10);
   assert.equal(sent.length, 0);
 
-  const job = db.prepare('SELECT * FROM message_jobs WHERE id = ?').get(msg.id);
+  const job = await db.prepare('SELECT * FROM message_jobs WHERE id = ?').get(msg.id);
   assert.equal(job.status, 'pending');
   assert.equal(job.attempts, 0);
 
@@ -861,13 +861,13 @@ test('logs: endpoint mengembalikan array', async () => {
 
 test('logs: filter level/sumber/kategori + summary & facets', async () => {
   const db2 = require('../src/db').db;
-  db2
+  await db2
     .prepare(
       `INSERT INTO logs (id, device_id, level, source, category, message, detail)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
     .run('log_test_error_1', null, 'ERROR', 'controller', 'test', 'error uji filter', '{"a":1}');
-  db2
+  await db2
     .prepare(
       `INSERT INTO logs (id, device_id, level, source, category, message, detail)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -895,7 +895,7 @@ test('logs: filter level/sumber/kategori + summary & facets', async () => {
 });
 
 test('db: audit tercatat untuk aksi device', async () => {
-  const count = db.prepare("SELECT COUNT(*) AS c FROM audit_logs WHERE action = 'device.create'").get().c;
+  const count = (await db.prepare("SELECT COUNT(*) AS c FROM audit_logs WHERE action = 'device.create'").get()).c;
   assert.ok(count > 0);
 });
 

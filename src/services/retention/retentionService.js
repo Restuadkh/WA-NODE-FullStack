@@ -55,26 +55,26 @@ async function purgeOldMedia(mediaDays) {
   return removed;
 }
 
-function purgeOldLogs(logDays) {
+async function purgeOldLogs(logDays) {
   if (!logDays || logDays <= 0) return { removed: 0 };
   const cutoff = isoDaysAgo(logDays);
-  const result = db.prepare('DELETE FROM logs WHERE created_at < ?').run(cutoff);
+  const result = await db.prepare('DELETE FROM logs WHERE created_at < ?').run(cutoff);
   return { removed: result.changes };
 }
 
-function purgeOldAudit(auditDays) {
+async function purgeOldAudit(auditDays) {
   if (!auditDays || auditDays <= 0) return { removed: 0 };
   const cutoff = isoDaysAgo(auditDays);
-  const result = db.prepare('DELETE FROM audit_logs WHERE created_at < ?').run(cutoff);
+  const result = await db.prepare('DELETE FROM audit_logs WHERE created_at < ?').run(cutoff);
   return { removed: result.changes };
 }
 
 async function runRetention({ logDays, mediaDays, auditDays } = {}) {
-  const logs = purgeOldLogs(logDays ?? Number(process.env.RETENTION_LOG_DAYS || 30));
-  const audit = purgeOldAudit(auditDays ?? Number(process.env.RETENTION_AUDIT_DAYS || 90));
+  const logs = await purgeOldLogs(logDays ?? Number(process.env.RETENTION_LOG_DAYS || 30));
+  const audit = await purgeOldAudit(auditDays ?? Number(process.env.RETENTION_AUDIT_DAYS || 90));
   const media = await purgeOldMedia(mediaDays ?? Number(process.env.RETENTION_MEDIA_DAYS || 30));
 
-  logEvent({
+  await logEvent({
     deviceId: null,
     level: 'INFO',
     source: 'controller',

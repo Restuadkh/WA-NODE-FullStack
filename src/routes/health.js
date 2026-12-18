@@ -12,7 +12,7 @@ router.get(
   asyncHandler(async (req, res) => {
     let dbOk = false;
     try {
-      db.prepare('SELECT 1').get();
+      await db.prepare('SELECT 1').get();
       dbOk = true;
     } catch (e) {
       dbOk = false;

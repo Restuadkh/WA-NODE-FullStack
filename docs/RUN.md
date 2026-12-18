@@ -57,7 +57,15 @@ Isi minimal:
 ```text
 PORT=3000
 APP_SECRET=ganti-dengan-secret-yang-panjang-dan-acak
+# Database: pilih salah satu.
+DB_CLIENT=sqlite
 DB_PATH=storage/controller.db
+# DB_CLIENT=mysql
+# DB_HOST=127.0.0.1
+# DB_PORT=3306
+# DB_USER=wa_manager
+# DB_PASSWORD=rahasia
+# DB_NAME=wa_manager
 SUPERADMIN_EMAIL=admin@wa.local
 SUPERADMIN_PASSWORD=rahasia123
 WA_PROJECT_PATH=.
@@ -78,6 +86,35 @@ Jalankan backend:
 ```bash
 npm run dev
 ```
+
+### Opsi database: SQLite atau MySQL
+
+Controller mendukung dua database lewat `DB_CLIENT` di `.env`:
+
+- **SQLite (default)** — `DB_CLIENT=sqlite`, data di file `DB_PATH`
+  (default `storage/controller.db`). Cocok untuk single-server, tanpa install
+  database tambahan. Endpoint `/api/v1/system/backup` hanya untuk mode ini.
+- **MySQL / MariaDB** — `DB_CLIENT=mysql`, butuh **MySQL 8.0.13+** atau
+  **MariaDB 10.4+**. Isi `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`,
+  `DB_NAME` (alias `MYSQL_*` juga diterima). Database `DB_NAME` dibuat otomatis
+  bila belum ada; skema & superadmin di-seed saat start. Backup memakai
+  `mysqldump` di server database (endpoint backup file `.db` akan menolak
+  dengan `BACKUP_UNSUPPORTED`).
+
+Contoh `.env` MySQL:
+
+```dotenv
+DB_CLIENT=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=wa_manager
+DB_PASSWORD=rahasia
+DB_NAME=wa_manager
+```
+
+Skema & data tidak dipindah otomatis antar database. Untuk pindah dari SQLite
+ke MySQL, buat database MySQL baru lalu migrasikan datanya sendiri (mis. lewat
+skrip/ETL) sebelum mengganti `DB_CLIENT`.
 
 Atau production:
 

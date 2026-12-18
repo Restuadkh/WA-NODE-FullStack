@@ -10,7 +10,7 @@ const router = express.Router();
 
 const LEVELS = ['DEBUG', 'INFO', 'WARN', 'ERROR'];
 
-function accessibleDevices(user) {
+async function accessibleDevices(user) {
   if (user.role === 'admin') {
     return db.prepare('SELECT id, name FROM devices ORDER BY name ASC').all();
   }
@@ -23,8 +23,8 @@ function accessibleDevices(user) {
     .all(user.id, user.id);
 }
 
-function ensureDeviceAccess(req, deviceId) {
-  const device = db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
+async function ensureDeviceAccess(req, deviceId) {
+  const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
   if (!device) throw new ApiError(404, 'DEVICE_NOT_FOUND', 'Device tidak ditemukan.');
   const allowed =
     req.user.role === 'admin' ||
@@ -56,7 +56,7 @@ function toSqlTime(value) {
 }
 
 function likeParam(value) {
-  return `%${String(value).replace(/[%_\\]/g, '\\$&')}%`;
+  return `%${String(value).replace(/[!%_\\]/g, '!$&')}%`;
 }
 
 router.get(
@@ -90,10 +90,10 @@ router.get(
       q: { sql: [], params: [] },
     };
 
-    const devices = accessibleDevices(req.user);
+    const devices = await accessibleDevices(req.user);
 
     if (deviceId) {
-      const device = ensureDeviceAccess(req, String(deviceId));
+      const device = await ensureDeviceAccess(req, String(deviceId));
       groups.device.sql.push('l.device_id = ?');
       groups.device.params.push(device.id);
     } else if (req.user.role !== 'admin') {
@@ -141,7 +141,7 @@ router.get(
     }
 
     if (q) {
-      groups.q.sql.push("(l.message LIKE ? ESCAPE '\\' OR l.detail LIKE ? ESCAPE '\\')");
+      groups.q.sql.push("(l.message LIKE ? ESCAPE '!' OR l.detail LIKE ? ESCAPE '!')");
       groups.q.params.push(likeParam(q), likeParam(q));
     }
 
@@ -157,11 +157,11 @@ router.get(
     };
 
     const main = build();
-    const total = db
-      .prepare(`SELECT COUNT(*) AS c FROM logs l ${main.where}`)
-      .get(...main.params).c;
+    const total = (
+      await db.prepare(`SELECT COUNT(*) AS c FROM logs l ${main.where}`).get(...main.params)
+    ).c;
 
-    const items = db
+    const items = await db
       .prepare(
         `SELECT l.*, d.name AS deviceName
          FROM logs l
@@ -174,7 +174,7 @@ router.get(
 
     const summary = { total: 0, DEBUG: 0, INFO: 0, WARN: 0, ERROR: 0 };
     const summaryQuery = build(['level']);
-    const levelRows = db
+    const levelRows = await db
       .prepare(
         `SELECT l.level AS level, COUNT(*) AS c
          FROM logs l
@@ -188,9 +188,9 @@ router.get(
       summary.total += row.c;
     }
 
-    const facetFor = (skipped, column) => {
+    const facetFor = async (skipped, column) => {
       const scope = build([skipped]);
-      return db
+      const rows = await db
         .prepare(
           `SELECT ${column} AS value, COUNT(*) AS count
            FROM logs l
@@ -199,8 +199,8 @@ router.get(
            ORDER BY count DESC, value ASC
            LIMIT 40`
         )
-        .all(...scope.params)
-        .map((row) => ({ value: row.value, count: row.count }));
+        .all(...scope.params);
+      return rows.map((row) => ({ value: row.value, count: row.count }));
     };
 
     res.json({
@@ -215,8 +215,8 @@ router.get(
           value,
           count: summary[value] || 0,
         })),
-        sources: facetFor('source', 'l.source'),
-        categories: facetFor('category', 'l.category'),
+        sources: await facetFor('source', 'l.source'),
+        categories: await facetFor('category', 'l.category'),
         devices,
       },
     });
@@ -227,7 +227,12 @@ router.get(
   '/stream',
   requireAuthOrToken,
   requireScope('logs:read'),
-  (req, res) => {
+  asyncHandler(async (req, res) => {
+    const ids =
+      req.user.role === 'admin'
+        ? null
+        : (await accessibleDevices(req.user)).map((d) => d.id);
+
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
@@ -237,7 +242,6 @@ router.get(
 
     res.write(`event: ready\ndata: ${JSON.stringify({ ok: true })}\n\n`);
 
-    const ids = req.user.role === 'admin' ? null : accessibleDevices(req.user).map((d) => d.id);
     const { deviceId, level, source, category, q } = req.query;
     const levels = listOf(level).map((s) => s.toUpperCase());
     const sources = listOf(source);
@@ -263,7 +267,7 @@ router.get(
       clearInterval(heartbeat);
       unsubscribe();
     });
-  }
+  })
 );
 
 module.exports = router;

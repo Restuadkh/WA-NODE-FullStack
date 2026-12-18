@@ -1,13 +1,13 @@
 'use strict';
 
-const { db } = require('../../db');
+const { db, NOW_SQL } = require('../../db');
 const { newId } = require('../../utils/crypto');
 const { normalizeChatId, numberFromTarget } = require('../../utils/chatId');
 const deviceClient = require('../deviceClient');
 
 const MAX_ATTEMPTS = 5;
 
-/** Format waktu UTC yang cocok dengan SQLite `datetime('now')`. */
+/** Format waktu UTC yang cocok dengan format timestamp SQLite/MySQL. */
 function sqliteNow(offsetMs = 0) {
   return new Date(Date.now() + offsetMs).toISOString().slice(0, 19).replace('T', ' ');
 }
@@ -42,7 +42,7 @@ function isPermanent(e) {
   return PERMANENT_CODES.includes(e?.code);
 }
 
-function enqueueMessage({ device, number, chatId = null, type = 'text', body = '', caption = '', mediaPath = null, mediaMime = null, mediaSize = null, fileName = null, source = 'rest_api', idempotencyKey = null }) {
+async function enqueueMessage({ device, number, chatId = null, type = 'text', body = '', caption = '', mediaPath = null, mediaMime = null, mediaSize = null, fileName = null, source = 'rest_api', idempotencyKey = null }) {
   const messageId = newId('m');
   const targetChatId = normalizeChatId(chatId, number);
   const targetNumber = numberFromTarget(targetChatId, number);
@@ -53,66 +53,76 @@ function enqueueMessage({ device, number, chatId = null, type = 'text', body = '
 
   // Idempotency: kalau key sama sudah ada, kembalikan pesan lama, jangan dobel kirim.
   if (idempotencyKey) {
-    const existingJob = db.prepare('SELECT * FROM message_jobs WHERE idempotency_key = ?').get(idempotencyKey);
+    const existingJob = await db
+      .prepare('SELECT * FROM message_jobs WHERE idempotency_key = ?')
+      .get(idempotencyKey);
     if (existingJob) {
-      const existingMessage = db.prepare('SELECT * FROM messages WHERE id = ?').get(existingJob.id);
+      const existingMessage = await db.prepare('SELECT * FROM messages WHERE id = ?').get(existingJob.id);
       if (existingMessage) return existingMessage;
     }
   }
 
   const now = sqliteNow();
 
-  db.prepare(
-    `INSERT INTO messages
-     (id, device_id, number, chat_id, direction, source, type, body, media_path, media_mime, media_size, caption, status)
-     VALUES (?, ?, ?, ?, 'out', ?, ?, ?, ?, ?, ?, ?, 'pending')`
-  ).run(messageId, device.id, targetNumber, targetChatId, source, type, body, mediaPath, mediaMime, mediaSize, caption);
+  await db
+    .prepare(
+      `INSERT INTO messages
+       (id, device_id, number, chat_id, direction, source, type, body, media_path, media_mime, media_size, caption, status)
+       VALUES (?, ?, ?, ?, 'out', ?, ?, ?, ?, ?, ?, ?, 'pending')`
+    )
+    .run(messageId, device.id, targetNumber, targetChatId, source, type, body, mediaPath, mediaMime, mediaSize, caption);
 
-  db.prepare(
-    `INSERT INTO message_jobs
-     (id, device_id, number, chat_id, type, payload, idempotency_key, status, attempts, next_run_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)`
-  ).run(
-    messageId,
-    device.id,
-    targetNumber,
-    targetChatId,
-    type,
-    JSON.stringify({ body, caption, mediaPath, mediaMime, mediaSize, fileName, chatId: targetChatId, number: targetNumber }),
-    idempotencyKey,
-    now
-  );
+  await db
+    .prepare(
+      `INSERT INTO message_jobs
+       (id, device_id, number, chat_id, type, payload, idempotency_key, status, attempts, next_run_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)`
+    )
+    .run(
+      messageId,
+      device.id,
+      targetNumber,
+      targetChatId,
+      type,
+      JSON.stringify({ body, caption, mediaPath, mediaMime, mediaSize, fileName, chatId: targetChatId, number: targetNumber }),
+      idempotencyKey,
+      now
+    );
 
   return db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId);
 }
 
-function markJob(messageId, status, patch = {}) {
-  const job = db.prepare('SELECT * FROM message_jobs WHERE id = ?').get(messageId);
+async function markJob(messageId, status, patch = {}) {
+  const job = await db.prepare('SELECT * FROM message_jobs WHERE id = ?').get(messageId);
   if (!job) return null;
-  db.prepare(
-    `UPDATE message_jobs
-     SET status = ?, attempts = ?, next_run_at = ?, error = ?, updated_at = datetime('now')
-     WHERE id = ?`
-  ).run(status, patch.attempts ?? job.attempts, patch.nextRunAt ?? job.next_run_at, patch.error ?? job.error, messageId);
+  await db
+    .prepare(
+      `UPDATE message_jobs
+       SET status = ?, attempts = ?, next_run_at = ?, error = ?, updated_at = ${NOW_SQL}
+       WHERE id = ?`
+    )
+    .run(status, patch.attempts ?? job.attempts, patch.nextRunAt ?? job.next_run_at, patch.error ?? job.error, messageId);
   return db.prepare('SELECT * FROM message_jobs WHERE id = ?').get(messageId);
 }
 
-function updateMessageStatus(messageId, status, patch = {}) {
+async function updateMessageStatus(messageId, status, patch = {}) {
   const waMessageId = patch.waMessageId ?? null;
-  db.prepare(
-    `UPDATE messages
-     SET status = ?, wa_message_id = COALESCE(?, wa_message_id), ack_at = CASE WHEN ? THEN datetime('now') ELSE ack_at END
-     WHERE id = ?`
-  ).run(status, waMessageId, status === 'read' || status === 'failed' ? 1 : 0, messageId);
+  await db
+    .prepare(
+      `UPDATE messages
+       SET status = ?, wa_message_id = COALESCE(?, wa_message_id), ack_at = CASE WHEN ? THEN ${NOW_SQL} ELSE ack_at END
+       WHERE id = ?`
+    )
+    .run(status, waMessageId, status === 'read' || status === 'failed' ? 1 : 0, messageId);
   return db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId);
 }
 
 async function processPending(limit = 10) {
-  const jobs = db
+  const jobs = await db
     .prepare(
       `SELECT * FROM message_jobs
        WHERE status = 'pending'
-         AND (next_run_at IS NULL OR replace(replace(next_run_at, 'T', ' '), 'Z', '') <= datetime('now'))
+         AND (next_run_at IS NULL OR REPLACE(REPLACE(next_run_at, 'T', ' '), 'Z', '') <= ${NOW_SQL})
        ORDER BY created_at ASC LIMIT ?`
     )
     .all(limit);
@@ -122,10 +132,10 @@ async function processPending(limit = 10) {
   for (const job of jobs) {
     try {
       const payload = JSON.parse(job.payload || '{}');
-      const device = db.prepare('SELECT * FROM devices WHERE id = ?').get(job.device_id);
+      const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(job.device_id);
       if (!device) {
-        markJob(job.id, 'failed', { attempts: job.attempts + 1, error: 'Device tidak ditemukan.' });
-        updateMessageStatus(job.id, 'failed');
+        await markJob(job.id, 'failed', { attempts: job.attempts + 1, error: 'Device tidak ditemukan.' });
+        await updateMessageStatus(job.id, 'failed');
         continue;
       }
 
@@ -140,8 +150,8 @@ async function processPending(limit = 10) {
       if (job.type && job.type !== 'text') {
         const mediaPath = payload.mediaPath;
         if (!mediaPath) {
-          markJob(job.id, 'failed', { attempts: job.attempts + 1, error: 'File media belum tersimpan.' });
-          updateMessageStatus(job.id, 'failed');
+          await markJob(job.id, 'failed', { attempts: job.attempts + 1, error: 'File media belum tersimpan.' });
+          await updateMessageStatus(job.id, 'failed');
           continue;
         }
         try {
@@ -149,11 +159,11 @@ async function processPending(limit = 10) {
           const stat = await fs.stat(mediaPath);
           if (!stat.isFile() || stat.size === 0) throw new Error('file kosong');
         } catch (e) {
-          markJob(job.id, 'failed', {
+          await markJob(job.id, 'failed', {
             attempts: job.attempts + 1,
             error: `File media tidak ditemukan/kosong: ${e.message}`,
           });
-          updateMessageStatus(job.id, 'failed');
+          await updateMessageStatus(job.id, 'failed');
           continue;
         }
       }
@@ -169,14 +179,14 @@ async function processPending(limit = 10) {
         fileName: payload.fileName,
         type: job.type,
       });
-      markJob(job.id, 'sent', { attempts: job.attempts + 1 });
-      const message = updateMessageStatus(job.id, 'sent', { waMessageId: sent.waMessageId });
+      await markJob(job.id, 'sent', { attempts: job.attempts + 1 });
+      const message = await updateMessageStatus(job.id, 'sent', { waMessageId: sent.waMessageId });
       results.push(message);
     } catch (e) {
       if (isPermanent(e)) {
         // Ditolak WhatsApp (mis. nomor/konten tidak valid) — percuma diulang.
-        markJob(job.id, 'failed', { attempts: job.attempts + 1, error: e.message || 'Ditolak WhatsApp' });
-        updateMessageStatus(job.id, 'failed');
+        await markJob(job.id, 'failed', { attempts: job.attempts + 1, error: e.message || 'Ditolak WhatsApp' });
+        await updateMessageStatus(job.id, 'failed');
         continue;
       }
 
@@ -186,7 +196,7 @@ async function processPending(limit = 10) {
         // proses device tidak di-spam.
         const attempts = job.attempts + 1;
         const backoffMs = Math.min(60000, 5000 * attempts);
-        markJob(job.id, 'pending', {
+        await markJob(job.id, 'pending', {
           attempts,
           nextRunAt: sqliteNow(backoffMs),
           error: e.message || 'Device belum siap.',
@@ -196,10 +206,10 @@ async function processPending(limit = 10) {
 
       const attempts = job.attempts + 1;
       if (attempts >= MAX_ATTEMPTS) {
-        markJob(job.id, 'failed', { attempts, error: e.message || 'Gagal kirim' });
-        updateMessageStatus(job.id, 'failed');
+        await markJob(job.id, 'failed', { attempts, error: e.message || 'Gagal kirim' });
+        await updateMessageStatus(job.id, 'failed');
       } else {
-        markJob(job.id, 'pending', { attempts, nextRunAt: sqliteNow(5000), error: e.message || 'Gagal kirim' });
+        await markJob(job.id, 'pending', { attempts, nextRunAt: sqliteNow(5000), error: e.message || 'Gagal kirim' });
       }
     }
   }

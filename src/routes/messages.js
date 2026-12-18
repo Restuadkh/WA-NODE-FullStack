@@ -20,8 +20,8 @@ function getDevice(id) {
   return db.prepare('SELECT * FROM devices WHERE id = ?').get(id);
 }
 
-function ensureDeviceAccess(req, deviceId) {
-  const device = getDevice(deviceId);
+async function ensureDeviceAccess(req, deviceId) {
+  const device = await getDevice(deviceId);
   if (!device) throw new ApiError(404, 'DEVICE_NOT_FOUND', 'Device tidak ditemukan.');
   if (!canAccessDevice(device, req.user)) {
     throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke device ini.');
@@ -44,8 +44,8 @@ router.post(
     if (!deviceId || !rawTarget || !chatId || !text) {
       throw new ApiError(400, 'INVALID_PAYLOAD', 'deviceId, chatId/number, dan text wajib diisi.');
     }
-    const device = ensureDeviceAccess(req, deviceId);
-    const message = enqueueMessage({
+    const device = await ensureDeviceAccess(req, deviceId);
+    const message = await enqueueMessage({
       device,
       number: String(body.number || numberFromTarget(chatId)).trim(),
       chatId,
@@ -81,9 +81,9 @@ router.post(
     if (!deviceId || !rawTarget || !chatId || !type) {
       throw new ApiError(400, 'INVALID_PAYLOAD', 'deviceId, chatId/number, dan type wajib diisi.');
     }
-    const device = ensureDeviceAccess(req, deviceId);
+    const device = await ensureDeviceAccess(req, deviceId);
     const media = await saveMedia({ deviceId, type, file: req.file });
-    const message = enqueueMessage({
+    const message = await enqueueMessage({
       device,
       number: String(number || numberFromTarget(chatId)).trim(),
       chatId,
@@ -117,18 +117,27 @@ router.post(
  * Semua data diambil live dari DB supaya update kontak/grup dari notifikasi
  * Meta langsung terlihat di daftar percakapan.
  */
-function decorateMessageRows(rows) {
+async function decorateMessageRows(rows) {
   const list = Array.isArray(rows) ? rows : [rows];
   const cache = new Map();
-  const findLidByLid = db.prepare(
-    'SELECT number, notify_name, contact_name FROM lid_map WHERE device_id = ? AND lid = ?'
-  );
-  const findLidByNumber = db.prepare(
-    `SELECT number, notify_name, contact_name FROM lid_map
-     WHERE device_id = ? AND number = ?
-     ORDER BY updated_at DESC LIMIT 1`
-  );
-  const findGroup = db.prepare('SELECT subject FROM wa_groups WHERE device_id = ? AND group_id = ?');
+  const cached = async (key, loader) => {
+    if (!cache.has(key)) cache.set(key, await loader());
+    return cache.get(key);
+  };
+  const findLidByLid = (deviceId, lid) =>
+    db
+      .prepare('SELECT number, notify_name, contact_name FROM lid_map WHERE device_id = ? AND lid = ?')
+      .get(deviceId, lid);
+  const findLidByNumber = (deviceId, number) =>
+    db
+      .prepare(
+        `SELECT number, notify_name, contact_name FROM lid_map
+         WHERE device_id = ? AND number = ?
+         ORDER BY updated_at DESC LIMIT 1`
+      )
+      .get(deviceId, number);
+  const findGroup = (deviceId, groupId) =>
+    db.prepare('SELECT subject FROM wa_groups WHERE device_id = ? AND group_id = ?').get(deviceId, groupId);
 
   const contactFrom = (mapped) => {
     if (!mapped) return { number: null, name: null };
@@ -138,8 +147,12 @@ function decorateMessageRows(rows) {
     };
   };
 
-  const decorated = list.map((row) => {
-    if (!row) return row;
+  const decorated = [];
+  for (const row of list) {
+    if (!row) {
+      decorated.push(row);
+      continue;
+    }
     const server = chatServer(row.chat_id || '');
     let displayNumber = row.number;
     let displayName = null;
@@ -150,14 +163,14 @@ function decorateMessageRows(rows) {
       const groupId = row.chat_id || (row.number ? `${row.number}@${server}` : '');
       if (groupId) {
         const key = `g:${row.device_id}:${groupId}`;
-        if (!cache.has(key)) {
-          let found = findGroup.get(row.device_id, groupId);
-          if (!found && row.number) {
-            found = findGroup.get(row.device_id, `${row.number}@${server}`);
+        const found = await cached(key, async () => {
+          let group = await findGroup(row.device_id, groupId);
+          if (!group && row.number) {
+            group = await findGroup(row.device_id, `${row.number}@${server}`);
           }
-          cache.set(key, found || null);
-        }
-        displayName = cache.get(key)?.subject || null;
+          return group || null;
+        });
+        displayName = found?.subject || null;
       }
       displayNumber = row.number || chatUser(groupId);
 
@@ -172,13 +185,11 @@ function decorateMessageRows(rows) {
       let mapped = null;
       if (senderLid) {
         const key = `l:${row.device_id}:${senderLid}`;
-        if (!cache.has(key)) cache.set(key, findLidByLid.get(row.device_id, senderLid) || null);
-        mapped = cache.get(key);
+        mapped = await cached(key, () => findLidByLid(row.device_id, senderLid));
       }
       if (!mapped && senderNumber) {
         const key = `n:${row.device_id}:${senderNumber}`;
-        if (!cache.has(key)) cache.set(key, findLidByNumber.get(row.device_id, senderNumber) || null);
-        mapped = cache.get(key);
+        mapped = await cached(key, () => findLidByNumber(row.device_id, senderNumber));
       }
       const info = contactFrom(mapped);
       if (!senderNumber && info.number) senderNumber = info.number;
@@ -191,13 +202,11 @@ function decorateMessageRows(rows) {
       let mapped = null;
       if (lid) {
         const key = `l:${row.device_id}:${lid}`;
-        if (!cache.has(key)) cache.set(key, findLidByLid.get(row.device_id, lid) || null);
-        mapped = cache.get(key);
+        mapped = await cached(key, () => findLidByLid(row.device_id, lid));
       }
       if (!mapped && row.number && row.number !== lid) {
         const key = `n:${row.device_id}:${row.number}`;
-        if (!cache.has(key)) cache.set(key, findLidByNumber.get(row.device_id, row.number) || null);
-        mapped = cache.get(key);
+        mapped = await cached(key, () => findLidByNumber(row.device_id, row.number));
       }
       const info = contactFrom(mapped);
       if (info.number) displayNumber = info.number;
@@ -206,21 +215,21 @@ function decorateMessageRows(rows) {
       const number = row.number || chatUser(row.chat_id);
       if (number) {
         const key = `n:${row.device_id}:${number}`;
-        if (!cache.has(key)) cache.set(key, findLidByNumber.get(row.device_id, number) || null);
-        const info = contactFrom(cache.get(key));
+        const mapped = await cached(key, () => findLidByNumber(row.device_id, number));
+        const info = contactFrom(mapped);
         if (info.name) displayName = info.name;
         if (info.number) displayNumber = info.number;
       }
     }
 
-    return {
+    decorated.push({
       ...row,
       display_number: displayNumber || row.number,
       display_name: displayName,
       sender_display_number: senderDisplayNumber,
       sender_display_name: senderDisplayName,
-    };
-  });
+    });
+  }
   return Array.isArray(rows) ? decorated : decorated[0];
 }
 
@@ -229,26 +238,28 @@ function decorateMessageRows(rows) {
  * tipenya memang media (walau unduhan file gagal). Pesan yang tidak punya
  * isi apa pun (mis. reaction/protocol/tipe yang belum didukung) disembunyikan
  * supaya tidak muncul sebagai bubble kosong.
+ * Ekspresi ini kompatibel SQLite & MySQL (REPLACE + TRIM satu argumen).
  */
 const HAS_CONTENT_SQL = `(
-  TRIM(COALESCE(body, ''), ' ' || char(9) || char(10) || char(13)) <> ''
-  OR TRIM(COALESCE(caption, ''), ' ' || char(9) || char(10) || char(13)) <> ''
+  TRIM(REPLACE(REPLACE(REPLACE(COALESCE(body, ''), CHAR(9), ' '), CHAR(10), ' '), CHAR(13), ' ')) <> ''
+  OR TRIM(REPLACE(REPLACE(REPLACE(COALESCE(caption, ''), CHAR(9), ' '), CHAR(10), ' '), CHAR(13), ' ')) <> ''
   OR TRIM(COALESCE(media_path, '')) <> ''
   OR type IN ('image', 'video', 'audio', 'document')
 )`;
 
-function buildMessageWhere(req, { deviceId, status, number, chatId, includeEmpty } = {}) {
+async function buildMessageWhere(req, { deviceId, status, number, chatId, includeEmpty } = {}) {
   if (deviceId) {
-    ensureDeviceAccess(req, deviceId);
+    await ensureDeviceAccess(req, deviceId);
   }
 
-  const accessibleDevices = db
-    .prepare(
-      `SELECT id FROM devices
-       WHERE owner_user_id = ? OR shared_with_user_id = ?`
-    )
-    .all(req.user.id, req.user.id)
-    .map((d) => d.id);
+  const accessibleDevices = (
+    await db
+      .prepare(
+        `SELECT id FROM devices
+         WHERE owner_user_id = ? OR shared_with_user_id = ?`
+      )
+      .all(req.user.id, req.user.id)
+  ).map((d) => d.id);
 
   const where = [];
   const params = [];
@@ -294,7 +305,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const page = Math.max(1, Number(req.query.page || 1));
     const limit = Math.min(500, Math.max(1, Number(req.query.limit || 20)));
-    const { whereSql, params } = buildMessageWhere(req, {
+    const { whereSql, params } = await buildMessageWhere(req, {
       deviceId: req.query.deviceId,
       status: req.query.status,
       number: req.query.number,
@@ -303,11 +314,11 @@ router.get(
     });
     const order = String(req.query.order || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 
-    const total = db.prepare(`SELECT COUNT(*) as c FROM messages ${whereSql}`).get(...params).c;
-    const rows = db
+    const total = (await db.prepare(`SELECT COUNT(*) as c FROM messages ${whereSql}`).get(...params)).c;
+    const rows = await db
       .prepare(`SELECT * FROM messages ${whereSql} ORDER BY created_at ${order}, id ${order} LIMIT ? OFFSET ?`)
       .all(...params, limit, (page - 1) * limit);
-    const items = decorateMessageRows(rows);
+    const items = await decorateMessageRows(rows);
 
     res.json({ items, total, page, limit });
   })
@@ -322,24 +333,24 @@ router.get(
   requireScope('messages:read'),
   asyncHandler(async (req, res) => {
     const limit = Math.min(500, Math.max(1, Number(req.query.limit || 200)));
-    const { whereSql, params } = buildMessageWhere(req, {
+    const { whereSql, params } = await buildMessageWhere(req, {
       deviceId: req.query.deviceId,
       includeEmpty: req.query.includeEmpty,
     });
     const chatKey = "COALESCE(NULLIF(m.chat_id, ''), m.number)";
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT * FROM (
            SELECT m.*,
              ROW_NUMBER() OVER (PARTITION BY ${chatKey} ORDER BY m.created_at DESC, m.id DESC) AS rn,
              COUNT(*) OVER (PARTITION BY ${chatKey}) AS message_count
            FROM messages m ${whereSql}
-         ) WHERE rn = 1
+         ) t WHERE rn = 1
          ORDER BY created_at DESC, id DESC
          LIMIT ?`
       )
       .all(...params, limit);
-    const enriched = decorateMessageRows(rows);
+    const enriched = await decorateMessageRows(rows);
     const items = enriched.map((r) => ({
       chatId: r.chat_id || r.number,
       number: r.number,
@@ -357,11 +368,11 @@ router.get(
   requireAuthOrToken,
   requireScope('messages:read'),
   asyncHandler(async (req, res) => {
-    const { whereSql, params } = buildMessageWhere(req, {
+    const { whereSql, params } = await buildMessageWhere(req, {
       deviceId: req.query.deviceId,
       includeEmpty: req.query.includeEmpty,
     });
-    const row = db
+    const row = await db
       .prepare(
         `SELECT
            COUNT(*) AS total,
@@ -373,11 +384,11 @@ router.get(
       )
       .get(...params);
     res.json({
-      total: row.total || 0,
-      masuk: row.masuk || 0,
-      keluar: row.keluar || 0,
-      pending: row.pending || 0,
-      gagal: row.gagal || 0,
+      total: Number(row.total || 0),
+      masuk: Number(row.masuk || 0),
+      keluar: Number(row.keluar || 0),
+      pending: Number(row.pending || 0),
+      gagal: Number(row.gagal || 0),
     });
   })
 );
@@ -387,13 +398,13 @@ router.get(
   requireAuthOrToken,
   requireScope('messages:read'),
   asyncHandler(async (req, res) => {
-    const message = db.prepare('SELECT * FROM messages WHERE id = ?').get(req.params.id);
+    const message = await db.prepare('SELECT * FROM messages WHERE id = ?').get(req.params.id);
     if (!message) throw new ApiError(404, 'MESSAGE_NOT_FOUND', 'Pesan tidak ditemukan.');
-    const device = getDevice(message.device_id);
+    const device = await getDevice(message.device_id);
     if (!canAccessDevice(device, req.user)) {
       throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke pesan ini.');
     }
-    res.json({ item: decorateMessageRows(message) });
+    res.json({ item: await decorateMessageRows(message) });
   })
 );
 

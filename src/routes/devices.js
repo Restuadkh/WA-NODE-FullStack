@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { db } = require('../db');
+const { db, NOW_SQL } = require('../db');
 const { requireAuth, deviceGuard } = require('../middleware/auth');
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { encrypt, decrypt, randomToken } = require('../utils/crypto');
@@ -10,7 +10,7 @@ const { logAudit, logEvent } = require('../services/logs/logger');
 
 const router = express.Router();
 
-function listDevices(req) {
+async function listDevices(req) {
   if (req.user.role === 'admin') {
     return db.prepare('SELECT * FROM devices ORDER BY created_at DESC').all();
   }
@@ -49,16 +49,16 @@ function presentDevice(device, req) {
   return rest;
 }
 
-function assertUnique({ name, port, pmName, id }) {
-  const nameDup = db
+async function assertUnique({ name, port, pmName, id }) {
+  const nameDup = await db
     .prepare('SELECT id FROM devices WHERE lower(name) = lower(?) AND id != ?')
     .get(name, id || '');
   if (nameDup) throw new ApiError(409, 'NAME_CONFLICT', 'Nama device sudah dipakai.');
-  const portDup = db
+  const portDup = await db
     .prepare('SELECT id FROM devices WHERE port = ? AND id != ?')
     .get(port, id || '');
   if (portDup) throw new ApiError(409, 'PORT_CONFLICT', 'Port sudah dipakai device lain.');
-  const pmDup = db
+  const pmDup = await db
     .prepare('SELECT id FROM devices WHERE pm_name = ? AND id != ?')
     .get(pmName, id || '');
   if (pmDup) throw new ApiError(409, 'PM_NAME_CONFLICT', 'Nama proses PM2 sudah dipakai.');
@@ -70,7 +70,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const page = Math.max(1, Number(req.query.page || 1));
     const limit = Math.min(100, Math.max(1, Number(req.query.limit || 20)));
-    const devices = listDevices(req);
+    const devices = await listDevices(req);
     const total = devices.length;
     const items = devices
       .slice((page - 1) * limit, page * limit)
@@ -112,46 +112,48 @@ router.post(
       throw new ApiError(400, 'INVALID_PORT', 'Port harus 1024-65535.');
     }
     const pmName = body.pmName ? String(body.pmName).trim() : `wa-${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
-    assertUnique({ name, port, pmName });
+    await assertUnique({ name, port, pmName });
 
     if (sharedWithUserId) {
       if (sharedWithUserId === ownerUserId) {
         throw new ApiError(400, 'INVALID_SHARE', 'Shared user tidak boleh sama dengan owner.');
       }
-      const user = db.prepare('SELECT id FROM users WHERE id = ?').get(sharedWithUserId);
+      const user = await db.prepare('SELECT id FROM users WHERE id = ?').get(sharedWithUserId);
       if (!user) throw new ApiError(400, 'INVALID_SHARE', 'Shared user tidak ditemukan.');
     }
 
     const id = `d_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-    db.prepare(
-      `INSERT INTO devices
-       (id, name, pm_name, number, token_encrypted, port, webhook1, wbtoken1, webhook2, wbtoken2, auto_start, owner_user_id, shared_with_user_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      id,
-      name,
-      pmName,
-      number,
-      encrypt(token, process.env.APP_SECRET),
-      port,
-      webhook1,
-      body.wbtoken1 || null,
-      webhook2,
-      body.wbtoken2 || null,
-      autoStart,
-      ownerUserId,
-      sharedWithUserId
-    );
+    await db
+      .prepare(
+        `INSERT INTO devices
+         (id, name, pm_name, number, token_encrypted, port, webhook1, wbtoken1, webhook2, wbtoken2, auto_start, owner_user_id, shared_with_user_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        name,
+        pmName,
+        number,
+        encrypt(token, process.env.APP_SECRET),
+        port,
+        webhook1,
+        body.wbtoken1 || null,
+        webhook2,
+        body.wbtoken2 || null,
+        autoStart,
+        ownerUserId,
+        sharedWithUserId
+      );
 
-    const created = findDevice(id);
-    logAudit({
+    const created = await findDevice(id);
+    await logAudit({
       userId: req.user.id,
       deviceId: id,
       action: 'device.create',
       detail: { name: created.name, pmName: created.pm_name, port: created.port, ownerUserId: created.owner_user_id, sharedWithUserId: created.shared_with_user_id },
       ip: req.ip,
     });
-    logEvent({
+    await logEvent({
       deviceId: id,
       source: 'controller',
       category: 'audit',
@@ -167,7 +169,7 @@ router.patch(
   '/:id',
   requireAuth,
   deviceGuard((req) => findDevice(req.params.id)),
-  (req, res) => {
+  asyncHandler(async (req, res) => {
     const device = req.device;
     if (req.user.role !== 'admin' && device.owner_user_id !== req.user.id) {
       throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Hanya owner yang boleh edit device.');
@@ -183,48 +185,50 @@ router.patch(
     if (!Number.isInteger(port) || port < 1024 || port > 65535) {
       throw new ApiError(400, 'INVALID_PORT', 'Port harus 1024-65535.');
     }
-    assertUnique({ name, port, pmName, id: device.id });
+    await assertUnique({ name, port, pmName, id: device.id });
     if (sharedWithUserId) {
       if (sharedWithUserId === device.owner_user_id) {
         throw new ApiError(400, 'INVALID_SHARE', 'Shared user tidak boleh sama dengan owner.');
       }
-      const user = db.prepare('SELECT id FROM users WHERE id = ?').get(sharedWithUserId);
+      const user = await db.prepare('SELECT id FROM users WHERE id = ?').get(sharedWithUserId);
       if (!user) throw new ApiError(400, 'INVALID_SHARE', 'Shared user tidak ditemukan.');
     }
 
-    db.prepare(
-      `UPDATE devices SET
-        name = ?, pm_name = ?, number = ?, port = ?,
-        token_encrypted = CASE WHEN ? THEN ? ELSE token_encrypted END,
-        webhook1 = ?, wbtoken1 = ?, webhook2 = ?, wbtoken2 = ?,
-        auto_start = ?, shared_with_user_id = ?,
-        updated_at = datetime('now')
-       WHERE id = ?`
-    ).run(
-      name,
-      pmName,
-      number,
-      port,
-      token ? 1 : 0,
-      token ? encrypt(token, process.env.APP_SECRET) : '',
-      body.webhook1 !== undefined ? body.webhook1 : device.webhook1,
-      body.wbtoken1 !== undefined ? body.wbtoken1 : device.wbtoken1,
-      body.webhook2 !== undefined ? body.webhook2 : device.webhook2,
-      body.wbtoken2 !== undefined ? body.wbtoken2 : device.wbtoken2,
-      body.autoStart !== undefined ? (body.autoStart ? 1 : 0) : device.auto_start,
-      sharedWithUserId,
-      device.id
-    );
+    await db
+      .prepare(
+        `UPDATE devices SET
+          name = ?, pm_name = ?, number = ?, port = ?,
+          token_encrypted = CASE WHEN ? THEN ? ELSE token_encrypted END,
+          webhook1 = ?, wbtoken1 = ?, webhook2 = ?, wbtoken2 = ?,
+          auto_start = ?, shared_with_user_id = ?,
+          updated_at = ${NOW_SQL}
+         WHERE id = ?`
+      )
+      .run(
+        name,
+        pmName,
+        number,
+        port,
+        token ? 1 : 0,
+        token ? encrypt(token, process.env.APP_SECRET) : '',
+        body.webhook1 !== undefined ? body.webhook1 : device.webhook1,
+        body.wbtoken1 !== undefined ? body.wbtoken1 : device.wbtoken1,
+        body.webhook2 !== undefined ? body.webhook2 : device.webhook2,
+        body.wbtoken2 !== undefined ? body.wbtoken2 : device.wbtoken2,
+        body.autoStart !== undefined ? (body.autoStart ? 1 : 0) : device.auto_start,
+        sharedWithUserId,
+        device.id
+      );
 
-    const updated = findDevice(device.id);
-    logAudit({
+    const updated = await findDevice(device.id);
+    await logAudit({
       userId: req.user.id,
       deviceId: device.id,
       action: 'device.update',
       detail: { name: updated.name, pmName: updated.pm_name, port: updated.port, sharedWithUserId: updated.shared_with_user_id },
       ip: req.ip,
     });
-    logEvent({
+    await logEvent({
       deviceId: device.id,
       source: 'controller',
       category: 'audit',
@@ -233,7 +237,7 @@ router.patch(
     });
 
     res.json({ item: presentDevice(updated, req) });
-  }
+  })
 );
 
 router.delete(
@@ -247,17 +251,17 @@ router.delete(
     }
     await deviceProcess.removeDevice(device);
     // Hapus data turunan dulu supaya tidak melanggar foreign key.
-    db.prepare('DELETE FROM message_jobs WHERE device_id = ?').run(device.id);
-    db.prepare('DELETE FROM messages WHERE device_id = ?').run(device.id);
-    db.prepare('DELETE FROM devices WHERE id = ?').run(device.id);
-    logAudit({
+    await db.prepare('DELETE FROM message_jobs WHERE device_id = ?').run(device.id);
+    await db.prepare('DELETE FROM messages WHERE device_id = ?').run(device.id);
+    await db.prepare('DELETE FROM devices WHERE id = ?').run(device.id);
+    await logAudit({
       userId: req.user.id,
       deviceId: device.id,
       action: 'device.delete',
       detail: { name: device.name, pmName: device.pm_name, port: device.port },
       ip: req.ip,
     });
-    logEvent({
+    await logEvent({
       deviceId: null,
       source: 'controller',
       category: 'audit',
@@ -274,14 +278,14 @@ router.post(
   deviceGuard((req) => findDevice(req.params.id)),
   asyncHandler(async (req, res) => {
     const status = await deviceProcess.startDevice(req.device);
-    logAudit({
+    await logAudit({
       userId: req.user.id,
       deviceId: req.device.id,
       action: 'device.start',
       detail: { name: req.device.name, status },
       ip: req.ip,
     });
-    logEvent({
+    await logEvent({
       deviceId: req.device.id,
       source: 'pm2',
       category: 'audit',
@@ -298,14 +302,14 @@ router.post(
   deviceGuard((req) => findDevice(req.params.id)),
   asyncHandler(async (req, res) => {
     const status = await deviceProcess.stopDevice(req.device);
-    logAudit({
+    await logAudit({
       userId: req.user.id,
       deviceId: req.device.id,
       action: 'device.stop',
       detail: { name: req.device.name, status },
       ip: req.ip,
     });
-    logEvent({
+    await logEvent({
       deviceId: req.device.id,
       source: 'pm2',
       category: 'audit',
@@ -322,14 +326,14 @@ router.post(
   deviceGuard((req) => findDevice(req.params.id)),
   asyncHandler(async (req, res) => {
     const status = await deviceProcess.restartDevice(req.device);
-    logAudit({
+    await logAudit({
       userId: req.user.id,
       deviceId: req.device.id,
       action: 'device.restart',
       detail: { name: req.device.name, status },
       ip: req.ip,
     });
-    logEvent({
+    await logEvent({
       deviceId: req.device.id,
       source: 'pm2',
       category: 'audit',

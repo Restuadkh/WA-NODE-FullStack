@@ -1,22 +1,311 @@
 'use strict';
 
+/**
+ * Lapisan database controller.
+ *
+ * Mendukung dua pilihan lewat env `DB_CLIENT`:
+ *   - `sqlite` (default) : better-sqlite3, file di `DB_PATH` (default storage/controller.db)
+ *   - `mysql`            : mysql2 (MySQL 8.0.13+ / MariaDB 10.4+), koneksi lewat
+ *                          DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME
+ *                          (alias MYSQL_* juga diterima)
+ *
+ * Bentuk API `db` sama untuk keduanya:
+ *   await db.prepare(sql).get(...params)
+ *   await db.prepare(sql).all(...params)
+ *   await db.prepare(sql).run(...params) -> { changes, lastInsertRowid }
+ *   await db.exec(sql)
+ *   await db.transaction(async (tx) => { ... tx.prepare(...) ... })
+ *
+ * Driver SQLite aslinya sinkron; `await` pada nilai sinkron tetap valid jadi
+ * seluruh kode pemanggil aman untuk kedua driver.
+ */
+
 const path = require('path');
 const fs = require('fs');
-const Database = require('better-sqlite3');
 const { STORAGE_ROOT, resolveFromController } = require('../config/paths');
+
+const DB_CLIENT_RAW = String(process.env.DB_CLIENT || process.env.DB_TYPE || 'sqlite')
+  .trim()
+  .toLowerCase();
+const IS_MYSQL = ['mysql', 'mysql2', 'mariadb'].includes(DB_CLIENT_RAW);
+const DIALECT = IS_MYSQL ? 'mysql' : 'sqlite';
 
 const DB_PATH = process.env.DB_PATH
   ? resolveFromController(process.env.DB_PATH)
   : path.join(STORAGE_ROOT, 'controller.db');
 
-fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+/** Ekspresi SQL waktu UTC dengan format `YYYY-MM-DD HH:MM:SS` untuk dialek aktif. */
+const NOW_SQL = IS_MYSQL
+  ? "DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:%i:%s')"
+  : "datetime('now')";
 
-const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+// ---------------------------------------------------------------------------
+// SQLite setup
+// ---------------------------------------------------------------------------
 
-function ensureSchema() {
-  db.exec(`
+let rawSqlite = null;
+const sqliteStatements = new Map();
+
+if (!IS_MYSQL) {
+  // eslint-disable-next-line global-require
+  const Database = require('better-sqlite3');
+  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+  rawSqlite = new Database(DB_PATH);
+  rawSqlite.pragma('journal_mode = WAL');
+  rawSqlite.pragma('foreign_keys = ON');
+  rawSqlite.pragma('busy_timeout = 5000');
+}
+
+function normalizeParams(params) {
+  return params.map((p) => (p === undefined ? null : p));
+}
+
+function sqliteStatement(sql) {
+  let stmt = sqliteStatements.get(sql);
+  if (!stmt) {
+    stmt = rawSqlite.prepare(sql);
+    sqliteStatements.set(sql, stmt);
+  }
+  return stmt;
+}
+
+function sqlitePrepare(sql) {
+  return {
+    get(...params) {
+      return sqliteStatement(sql).get(...normalizeParams(params)) ?? null;
+    },
+    all(...params) {
+      return sqliteStatement(sql).all(...normalizeParams(params));
+    },
+    run(...params) {
+      return sqliteStatement(sql).run(...normalizeParams(params));
+    },
+  };
+}
+
+function sqliteExec(sql) {
+  rawSqlite.exec(sql);
+}
+
+// ---------------------------------------------------------------------------
+// MySQL setup
+// ---------------------------------------------------------------------------
+
+let mysql = null;
+let mysqlPool = null;
+
+function mysqlConfig() {
+  const host = process.env.DB_HOST || process.env.MYSQL_HOST || '127.0.0.1';
+  const port = Number(process.env.DB_PORT || process.env.MYSQL_PORT || 3306);
+  const user = process.env.DB_USER || process.env.MYSQL_USER || 'root';
+  const password =
+    process.env.DB_PASSWORD !== undefined
+      ? process.env.DB_PASSWORD
+      : process.env.MYSQL_PASSWORD !== undefined
+        ? process.env.MYSQL_PASSWORD
+        : '';
+  const database =
+    process.env.DB_NAME ||
+    process.env.DB_DATABASE ||
+    process.env.MYSQL_DATABASE ||
+    process.env.MYSQL_DB ||
+    'wa_manager';
+  const connectionLimit = Number(process.env.DB_CONNECTION_LIMIT || 10);
+  return { host, port, user, password, database, connectionLimit };
+}
+
+function assertMysqlConfig(cfg) {
+  if (!cfg.host) throw new Error('DB_HOST wajib diisi untuk DB_CLIENT=mysql.');
+  if (!Number.isInteger(cfg.port) || cfg.port < 1 || cfg.port > 65535) {
+    throw new Error('DB_PORT MySQL tidak valid (1-65535).');
+  }
+  if (!cfg.user) throw new Error('DB_USER wajib diisi untuk DB_CLIENT=mysql.');
+  if (!cfg.database) throw new Error('DB_NAME wajib diisi untuk DB_CLIENT=mysql.');
+  if (!/^[A-Za-z0-9_$]+$/.test(cfg.database)) {
+    throw new Error('DB_NAME hanya boleh berisi huruf, angka, underscore, atau $.');
+  }
+}
+
+async function ensureMysqlPool() {
+  if (mysqlPool) return;
+  const cfg = mysqlConfig();
+  assertMysqlConfig(cfg);
+  // eslint-disable-next-line global-require
+  mysql = require('mysql2/promise');
+
+  // Buat database bila belum ada (butuh koneksi tanpa database).
+  const admin = await mysql.createConnection({
+    host: cfg.host,
+    port: cfg.port,
+    user: cfg.user,
+    password: cfg.password,
+    connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT_MS || 10000),
+  });
+  try {
+    await admin.query(
+      `CREATE DATABASE IF NOT EXISTS \`${cfg.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+    );
+  } finally {
+    await admin.end().catch(() => {});
+  }
+
+  mysqlPool = mysql.createPool({
+    host: cfg.host,
+    port: cfg.port,
+    user: cfg.user,
+    password: cfg.password,
+    database: cfg.database,
+    waitForConnections: true,
+    connectionLimit: Number.isFinite(cfg.connectionLimit) && cfg.connectionLimit > 0 ? cfg.connectionLimit : 10,
+    queueLimit: 0,
+    charset: 'utf8mb4',
+    timezone: 'Z',
+    dateStrings: true,
+    decimalNumbers: true,
+    supportBigNumbers: true,
+  });
+}
+
+async function mysqlPoolQuery(sql, params = []) {
+  const [rows] = await mysqlPool.query(sql, params);
+  return rows;
+}
+
+function mysqlPrepare(runQuery, sql) {
+  return {
+    async get(...params) {
+      const rows = await runQuery(sql, normalizeParams(params));
+      return Array.isArray(rows) ? rows[0] || null : null;
+    },
+    async all(...params) {
+      const rows = await runQuery(sql, normalizeParams(params));
+      return Array.isArray(rows) ? rows : [];
+    },
+    async run(...params) {
+      const result = await runQuery(sql, normalizeParams(params));
+      if (Array.isArray(result)) return { changes: 0, lastInsertRowid: 0 };
+      return {
+        changes: result?.affectedRows || 0,
+        lastInsertRowid: result?.insertId || 0,
+      };
+    },
+  };
+}
+
+function splitSqlStatements(sql) {
+  return sql
+    .split(';')
+    .map((s) => s.trim())
+    .filter((s) => s.replace(/^\s*--.*$/gm, '').trim().length > 0);
+}
+
+async function mysqlExec(sql) {
+  for (const stmt of splitSqlStatements(sql)) {
+    await mysqlPoolQuery(stmt, []);
+  }
+}
+
+function mysqlTransactionHandle(conn) {
+  const runQuery = async (sql, params = []) => {
+    const [rows] = await conn.query(sql, params);
+    return rows;
+  };
+  return {
+    dialect: 'mysql',
+    prepare: (sql) => mysqlPrepare(runQuery, sql),
+    exec: async (sql) => {
+      for (const stmt of splitSqlStatements(sql)) {
+        await conn.query(stmt);
+      }
+    },
+  };
+}
+
+async function mysqlTransaction(fn) {
+  const conn = await mysqlPool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await fn(mysqlTransactionHandle(conn));
+    await conn.commit();
+    return result;
+  } catch (e) {
+    try {
+      await conn.rollback();
+    } catch {
+      // ignore rollback error
+    }
+    throw e;
+  } finally {
+    conn.release();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Adapter `db`
+// ---------------------------------------------------------------------------
+
+const sqliteHandle = {
+  dialect: 'sqlite',
+  prepare: sqlitePrepare,
+  exec: sqliteExec,
+};
+
+const db = {
+  dialect: DIALECT,
+  isMysql: IS_MYSQL,
+  prepare(sql) {
+    return IS_MYSQL ? mysqlPrepare(mysqlPoolQuery, sql) : sqlitePrepare(sql);
+  },
+  exec(sql) {
+    return IS_MYSQL ? mysqlExec(sql) : sqliteExec(sql);
+  },
+  transaction(fn) {
+    if (!IS_MYSQL) {
+      return (async () => {
+        rawSqlite.exec('BEGIN IMMEDIATE');
+        try {
+          const result = await fn(sqliteHandle);
+          rawSqlite.exec('COMMIT');
+          return result;
+        } catch (e) {
+          try {
+            rawSqlite.exec('ROLLBACK');
+          } catch {
+            // ignore rollback error
+          }
+          throw e;
+        }
+      })();
+    }
+    return mysqlTransaction(fn);
+  },
+  /**
+   * Snapshot konsisten untuk SQLite (dipakai endpoint /system/backup).
+   * MySQL tidak memakai file backup .db; pemanggil harus cek `db.dialect`.
+   */
+  backup(file) {
+    if (IS_MYSQL) {
+      return Promise.reject(new Error('Backup file .db hanya tersedia untuk DB_CLIENT=sqlite.'));
+    }
+    return rawSqlite.backup(file);
+  },
+  async close() {
+    if (!IS_MYSQL) {
+      if (rawSqlite) rawSqlite.close();
+      return;
+    }
+    if (mysqlPool) {
+      await mysqlPool.end();
+      mysqlPool = null;
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Skema & migrasi
+// ---------------------------------------------------------------------------
+
+const SQLITE_SCHEMA_SQL = `
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -167,13 +456,177 @@ function ensureSchema() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (device_id, group_id)
     );
-  `);
+`;
+
+// MySQL: TEXT tidak bisa dipakai untuk PRIMARY KEY / UNIQUE tanpa panjang,
+// jadi kolom ID, email, token, dan kunci unik memakai VARCHAR. Timestamp
+// disimpan sebagai VARCHAR dengan format UTC `YYYY-MM-DD HH:MM:SS` yang sama
+// dengan SQLite supaya kode & frontend tidak perlu konversi khusus.
+const MYSQL_TS_DEFAULT = `DEFAULT (DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:%i:%s'))`;
+
+const MYSQL_SCHEMA_SQL = `
+    CREATE TABLE IF NOT EXISTS users (
+      id VARCHAR(64) PRIMARY KEY,
+      name VARCHAR(191) NOT NULL,
+      email VARCHAR(191) NOT NULL UNIQUE,
+      password_hash VARCHAR(255) NOT NULL,
+      role VARCHAR(16) NOT NULL DEFAULT 'member',
+      status VARCHAR(16) NOT NULL DEFAULT 'active',
+      created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      updated_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      CONSTRAINT chk_users_role CHECK (role IN ('admin','member')),
+      CONSTRAINT chk_users_status CHECK (status IN ('active','inactive','pending'))
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS devices (
+      id VARCHAR(64) PRIMARY KEY,
+      name VARCHAR(191) NOT NULL UNIQUE,
+      pm_name VARCHAR(191) NOT NULL UNIQUE,
+      number VARCHAR(64) NOT NULL,
+      token_encrypted TEXT NOT NULL,
+      port INT NOT NULL UNIQUE,
+      webhook1 TEXT NULL,
+      wbtoken1 VARCHAR(255) NULL,
+      webhook2 TEXT NULL,
+      wbtoken2 VARCHAR(255) NULL,
+      auto_start TINYINT NOT NULL DEFAULT 0,
+      owner_user_id VARCHAR(64) NOT NULL,
+      shared_with_user_id VARCHAR(64) NULL,
+      created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      updated_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      KEY idx_devices_owner (owner_user_id),
+      KEY idx_devices_shared (shared_with_user_id),
+      CONSTRAINT fk_devices_owner FOREIGN KEY (owner_user_id) REFERENCES users(id),
+      CONSTRAINT fk_devices_shared FOREIGN KEY (shared_with_user_id) REFERENCES users(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS api_tokens (
+      id VARCHAR(64) PRIMARY KEY,
+      user_id VARCHAR(64) NOT NULL,
+      name VARCHAR(191) NOT NULL,
+      token_hint VARCHAR(64) NOT NULL,
+      token_hash VARCHAR(64) NOT NULL UNIQUE,
+      scopes TEXT NOT NULL,
+      device_scope VARCHAR(64) NULL,
+      expires_at VARCHAR(40) NULL,
+      last_used_at VARCHAR(32) NULL,
+      revoked_at VARCHAR(32) NULL,
+      created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      KEY idx_api_tokens_user (user_id),
+      CONSTRAINT fk_api_tokens_user FOREIGN KEY (user_id) REFERENCES users(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS message_jobs (
+      id VARCHAR(64) PRIMARY KEY,
+      device_id VARCHAR(64) NOT NULL,
+      wa_message_id VARCHAR(191) NULL,
+      number VARCHAR(64) NOT NULL,
+      chat_id VARCHAR(191) NULL,
+      type VARCHAR(32) NOT NULL DEFAULT 'text',
+      payload LONGTEXT NOT NULL,
+      idempotency_key VARCHAR(191) NULL UNIQUE,
+      status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      attempts INT NOT NULL DEFAULT 0,
+      next_run_at VARCHAR(40) NULL,
+      error TEXT NULL,
+      created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      updated_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      KEY idx_jobs_device_status (device_id, status),
+      CONSTRAINT fk_message_jobs_device FOREIGN KEY (device_id) REFERENCES devices(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS messages (
+      id VARCHAR(64) PRIMARY KEY,
+      device_id VARCHAR(64) NOT NULL,
+      wa_message_id VARCHAR(191) NULL,
+      number VARCHAR(64) NOT NULL,
+      chat_id VARCHAR(191) NULL,
+      sender_jid VARCHAR(191) NULL,
+      sender_number VARCHAR(64) NULL,
+      sender_lid VARCHAR(64) NULL,
+      sender_name VARCHAR(255) NULL,
+      direction VARCHAR(8) NOT NULL,
+      source VARCHAR(32) NOT NULL,
+      type VARCHAR(32) NOT NULL DEFAULT 'text',
+      body LONGTEXT NULL,
+      media_path VARCHAR(512) NULL,
+      media_mime VARCHAR(191) NULL,
+      media_size BIGINT NULL,
+      caption TEXT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      ack_at VARCHAR(32) NULL,
+      created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      KEY idx_messages_device_time (device_id, created_at),
+      KEY idx_messages_device_chat (device_id, chat_id, created_at),
+      CONSTRAINT chk_messages_direction CHECK (direction IN ('in','out')),
+      CONSTRAINT chk_messages_source CHECK (source IN ('rest_api','pesan_murni')),
+      CONSTRAINT fk_messages_device FOREIGN KEY (device_id) REFERENCES devices(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS logs (
+      id VARCHAR(64) PRIMARY KEY,
+      device_id VARCHAR(64) NULL,
+      level VARCHAR(16) NOT NULL DEFAULT 'INFO',
+      source VARCHAR(64) NOT NULL,
+      category VARCHAR(64) NOT NULL,
+      message TEXT NOT NULL,
+      detail LONGTEXT NULL,
+      created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      KEY idx_logs_device_time (device_id, created_at),
+      KEY idx_logs_created (created_at),
+      KEY idx_logs_level_time (level, created_at),
+      KEY idx_logs_source_time (source, created_at),
+      KEY idx_logs_category_time (category, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id VARCHAR(64) PRIMARY KEY,
+      user_id VARCHAR(64) NULL,
+      device_id VARCHAR(64) NULL,
+      action VARCHAR(191) NOT NULL,
+      detail LONGTEXT NULL,
+      ip VARCHAR(64) NULL,
+      created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT}
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      \`key\` VARCHAR(191) PRIMARY KEY,
+      value TEXT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS lid_map (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      device_id VARCHAR(64) NOT NULL,
+      lid VARCHAR(64) NULL,
+      number VARCHAR(64) NULL,
+      notify_name VARCHAR(255) NULL,
+      contact_name VARCHAR(255) NULL,
+      updated_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      UNIQUE KEY idx_lid_map_device_lid (device_id, lid),
+      KEY idx_lid_map_device_number (device_id, number)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS wa_groups (
+      device_id VARCHAR(64) NOT NULL,
+      group_id VARCHAR(191) NOT NULL,
+      subject VARCHAR(255) NULL,
+      updated_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      PRIMARY KEY (device_id, group_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+`;
+
+async function ensureSchema() {
+  if (IS_MYSQL) {
+    await db.exec(MYSQL_SCHEMA_SQL);
+    return;
+  }
+  db.exec(SQLITE_SCHEMA_SQL);
 }
 
 function migrateLidMap() {
-  // Schema lama: (device_id, lid NOT NULL, number NOT NULL) tanpa kolom nama.
-  // Rebuild supaya bisa menyimpan kontak yang baru diketahui LID atau nomornya
-  // saja, plus nama notify & nama kontak dari HP.
+  // SQLite legacy: schema lama (device_id, lid NOT NULL, number NOT NULL) tanpa
+  // kolom nama. Rebuild supaya bisa menyimpan kontak yang baru diketahui LID
+  // atau nomornya saja, plus nama notify & nama kontak dari HP.
   const cols = db.prepare('PRAGMA table_info(lid_map)').all();
   if (!cols.length) return;
   const hasId = cols.some((c) => c.name === 'id');
@@ -183,8 +636,7 @@ function migrateLidMap() {
   const lidNullable = cols.find((c) => c.name === 'lid')?.notnull === 0;
   if (hasId && hasNotify && hasContact && numberNullable && lidNullable) return;
 
-  const rebuild = db.transaction(() => {
-    db.exec(`
+  db.exec(`
       DROP INDEX IF EXISTS idx_lid_map_number;
       DROP INDEX IF EXISTS idx_lid_map_device_lid;
       DROP INDEX IF EXISTS idx_lid_map_device_number;
@@ -206,21 +658,19 @@ function migrateLidMap() {
       CREATE INDEX idx_lid_map_device_number
         ON lid_map(device_id, number) WHERE number IS NOT NULL;
     `);
-  });
-  rebuild();
   console.log('[db] migrated lid_map to support contact names (notify + contact)');
 }
 
 function migrateUsersStatus() {
-  // DB lama punya CHECK (status IN ('active','inactive')). Tambahkan 'pending'
-  // untuk alur registrasi + approval admin. Rebuild tabel hanya kalau perlu.
+  // DB SQLite lama punya CHECK (status IN ('active','inactive')). Tambahkan
+  // 'pending' untuk alur registrasi + approval admin. Rebuild tabel hanya kalau perlu.
   const row = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
     .get();
   if (!row || /'pending'/.test(row.sql)) return;
 
-  db.pragma('foreign_keys = OFF');
-  const rebuild = db.transaction(() => {
+  rawSqlite.pragma('foreign_keys = OFF');
+  try {
     db.exec(`
       CREATE TABLE users_new (
         id TEXT PRIMARY KEY,
@@ -237,13 +687,22 @@ function migrateUsersStatus() {
       DROP TABLE users;
       ALTER TABLE users_new RENAME TO users;
     `);
-  });
-  rebuild();
-  db.pragma('foreign_keys = ON');
+  } finally {
+    rawSqlite.pragma('foreign_keys = ON');
+  }
   console.log('[db] migrated users.status to support pending approval');
 }
 
-function hasColumn(table, column) {
+async function hasColumn(table, column) {
+  if (IS_MYSQL) {
+    const rows = await db
+      .prepare(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`
+      )
+      .all(table, column);
+    return rows.length > 0;
+  }
   return db
     .prepare(`PRAGMA table_info(${table})`)
     .all()
@@ -252,10 +711,8 @@ function hasColumn(table, column) {
 
 /**
  * Dukungan chatId / JID penuh (PN, @lid, @g.us, @newsletter) di messages dan
- * message_jobs. DB lama ditambah kolom `chat_id` lalu diisi dari data yang ada:
- *   - grup lama (120363...@g.us) dikenali dari prefix id grup
- *   - LID lama yang sudah punya mapping di lid_map -> @lid
- *   - sisanya dianggap chat pribadi PN -> @s.whatsapp.net
+ * message_jobs. Khusus migrasi DB SQLite lama; DB MySQL selalu dibuat dengan
+ * skema terbaru.
  */
 function migrateChatId() {
   let changed = false;
@@ -321,24 +778,24 @@ function migrateChatId() {
  * Kolom pengirim pesan grup: `sender_jid` (participant asli), `sender_number`
  * (PN hasil resolve LID), `sender_lid`, dan `sender_name` (pushName saat kirim).
  */
-function migrateMessageSender() {
+async function migrateMessageSender() {
   const columns = [
-    ['sender_jid', 'TEXT NULL'],
-    ['sender_number', 'TEXT NULL'],
-    ['sender_lid', 'TEXT NULL'],
-    ['sender_name', 'TEXT NULL'],
+    ['sender_jid', 'VARCHAR(191) NULL'],
+    ['sender_number', 'VARCHAR(64) NULL'],
+    ['sender_lid', 'VARCHAR(64) NULL'],
+    ['sender_name', 'VARCHAR(255) NULL'],
   ];
   let changed = false;
   for (const [name, type] of columns) {
-    if (!hasColumn('messages', name)) {
-      db.exec(`ALTER TABLE messages ADD COLUMN ${name} ${type}`);
+    if (!(await hasColumn('messages', name))) {
+      await db.exec(`ALTER TABLE messages ADD COLUMN ${name} ${type}`);
       changed = true;
     }
   }
   if (changed) console.log('[db] migrated messages to support pengirim grup');
 }
 
-function seedSuperAdmin() {
+async function seedSuperAdmin() {
   const email = String(
     process.env.SUPERADMIN_EMAIL || process.env.ADMIN_EMAIL || 'admin@wa.local'
   )
@@ -353,17 +810,19 @@ function seedSuperAdmin() {
   const bcrypt = require('bcryptjs');
   const hash = bcrypt.hashSync(password, 10);
 
-  const exists = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+  const exists = await db.prepare('SELECT * FROM users WHERE email = ?').get(email);
   if (exists) {
     // Set RESET_SUPERADMIN=1 untuk memaksa update password/role/status superadmin
     // yang sudah ada. Berguna kalau password di .env diganti tapi user sudah ada.
     if (process.env.RESET_SUPERADMIN === '1') {
-      db.prepare(
-        `UPDATE users
-         SET password_hash = ?, role = 'admin', status = 'active',
-             name = COALESCE(NULLIF(?, ''), name), updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(hash, name, exists.id);
+      await db
+        .prepare(
+          `UPDATE users
+           SET password_hash = ?, role = 'admin', status = 'active',
+               name = COALESCE(NULLIF(?, ''), name), updated_at = ${NOW_SQL}
+           WHERE id = ?`
+        )
+        .run(hash, name, exists.id);
       console.log(`[db] reset superadmin: ${email}`);
     } else {
       console.log(`[db] superadmin sudah ada, dilewati: ${email}`);
@@ -372,20 +831,27 @@ function seedSuperAdmin() {
   }
 
   const id = `u_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  db.prepare(
-    "INSERT INTO users (id, name, email, password_hash, role, status) VALUES (?, ?, ?, ?, 'admin', 'active')"
-  ).run(id, name, email, hash);
+  await db
+    .prepare(
+      "INSERT INTO users (id, name, email, password_hash, role, status) VALUES (?, ?, ?, ?, 'admin', 'active')"
+    )
+    .run(id, name, email, hash);
   console.log(`[db] seeded superadmin: ${email}`);
 }
 
-function initDb() {
-  ensureSchema();
-  migrateUsersStatus();
-  migrateLidMap();
-  migrateChatId();
-  migrateMessageSender();
-  seedSuperAdmin();
+async function initDb() {
+  if (IS_MYSQL) {
+    await ensureMysqlPool();
+  }
+  await ensureSchema();
+  if (!IS_MYSQL) {
+    migrateUsersStatus();
+    migrateLidMap();
+    migrateChatId();
+  }
+  await migrateMessageSender();
+  await seedSuperAdmin();
   return db;
 }
 
-module.exports = { db, initDb, DB_PATH };
+module.exports = { db, initDb, DB_PATH, DB_CLIENT: IS_MYSQL ? 'mysql' : 'sqlite', NOW_SQL };

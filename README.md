@@ -2,7 +2,7 @@
 
 WA Manager adalah **controller Node.js** untuk mengelola banyak device WhatsApp berbasis **Baileys + PM2**, lengkap dengan:
 
-- database SQLite sebagai source of truth
+- database SQLite (default) atau MySQL sebagai source of truth
 - multi-user: owner + satu shared user per device
 - API token + scope
 - PM2 lifecycle untuk proses device

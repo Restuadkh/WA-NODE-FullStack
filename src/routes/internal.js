@@ -10,7 +10,7 @@
 
 const crypto = require('crypto');
 const express = require('express');
-const { db } = require('../db');
+const { db, NOW_SQL } = require('../db');
 const { newId } = require('../utils/crypto');
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { decryptDeviceToken } = require('../services/pm2/deviceProcess');
@@ -27,25 +27,29 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function requireDeviceToken(req, res, next) {
+async function requireDeviceToken(req, res, next) {
   const deviceId = (req.body || {}).deviceId || req.query.deviceId;
   if (!deviceId) return next(new ApiError(400, 'DEVICE_ID_REQUIRED', 'deviceId wajib diisi.'));
 
-  const device = db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
-  if (!device) return next(new ApiError(404, 'DEVICE_NOT_FOUND', 'Device tidak ditemukan.'));
-
-  const header = req.headers['x-device-token'];
-  let expected = '';
   try {
-    expected = decryptDeviceToken(device);
-  } catch {
-    return next(new ApiError(500, 'TOKEN_DECRYPT_FAILED', 'Token device tidak bisa dibaca.'));
+    const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
+    if (!device) return next(new ApiError(404, 'DEVICE_NOT_FOUND', 'Device tidak ditemukan.'));
+
+    const header = req.headers['x-device-token'];
+    let expected = '';
+    try {
+      expected = decryptDeviceToken(device);
+    } catch {
+      return next(new ApiError(500, 'TOKEN_DECRYPT_FAILED', 'Token device tidak bisa dibaca.'));
+    }
+    if (!expected || !safeEqual(header, expected)) {
+      return next(new ApiError(401, 'UNAUTHORIZED', 'Device token tidak valid.'));
+    }
+    req.device = device;
+    return next();
+  } catch (e) {
+    return next(e);
   }
-  if (!expected || !safeEqual(header, expected)) {
-    return next(new ApiError(401, 'UNAUTHORIZED', 'Device token tidak valid.'));
-  }
-  req.device = device;
-  return next();
 }
 
 /** Ambil bagian user dari JID/nomor: "62812:3@s.whatsapp.net" -> "62812". */
@@ -72,7 +76,7 @@ function cleanName(value) {
  * (satu ber-LID, satu ber-nomor) ternyata orang yang sama, keduanya digabung
  * jadi satu baris.
  */
-function upsertLidContact(deviceId, { lid: lidRaw, number: numberRaw, notifyName, contactName }) {
+async function upsertLidContact(deviceId, { lid: lidRaw, number: numberRaw, notifyName, contactName }) {
   let lid = jidUser(lidRaw) || null;
   let number = jidUser(numberRaw) || null;
   // LID yang belum ter-resolve bisa terbaca sebagai nomor (number == lid).
@@ -83,12 +87,12 @@ function upsertLidContact(deviceId, { lid: lidRaw, number: numberRaw, notifyName
   const cName = cleanName(contactName);
   const nName = cleanName(notifyName);
 
-  const run = db.transaction(() => {
+  return db.transaction(async (tx) => {
     let byLid = lid
-      ? db.prepare('SELECT * FROM lid_map WHERE device_id = ? AND lid = ?').get(deviceId, lid)
+      ? await tx.prepare('SELECT * FROM lid_map WHERE device_id = ? AND lid = ?').get(deviceId, lid)
       : null;
     let byNumber = number
-      ? db.prepare('SELECT * FROM lid_map WHERE device_id = ? AND number = ?').get(deviceId, number)
+      ? await tx.prepare('SELECT * FROM lid_map WHERE device_id = ? AND number = ?').get(deviceId, number)
       : null;
 
     // Sudah ada dua baris terpisah (mis. kontak HP tersimpan pakai nomor,
@@ -103,40 +107,45 @@ function upsertLidContact(deviceId, { lid: lidRaw, number: numberRaw, notifyName
       const mergedNumber = number || byLid.number || byNumber.number;
       // Hapus dulu baris yang digabung supaya unique index (device_id, lid)
       // tidak bentrok saat baris `keep` di-update.
-      db.prepare('DELETE FROM lid_map WHERE id = ?').run(drop.id);
-      db.prepare(
-        `UPDATE lid_map
-         SET lid = ?, number = ?, contact_name = ?, notify_name = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(mergedLid, mergedNumber, mergedContact, mergedNotify, keep.id);
-      byLid = db.prepare('SELECT * FROM lid_map WHERE id = ?').get(keep.id);
+      await tx.prepare('DELETE FROM lid_map WHERE id = ?').run(drop.id);
+      await tx
+        .prepare(
+          `UPDATE lid_map
+           SET lid = ?, number = ?, contact_name = ?, notify_name = ?, updated_at = ${NOW_SQL}
+           WHERE id = ?`
+        )
+        .run(mergedLid, mergedNumber, mergedContact, mergedNotify, keep.id);
+      byLid = await tx.prepare('SELECT * FROM lid_map WHERE id = ?').get(keep.id);
       byNumber = null;
     }
 
     const existing = byLid || byNumber || null;
     if (existing) {
-      db.prepare(
-        `UPDATE lid_map
-         SET lid = COALESCE(?, lid),
-             number = COALESCE(?, number),
-             notify_name = COALESCE(?, notify_name),
-             contact_name = COALESCE(?, contact_name),
-             updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(lid, number, nName, cName, existing.id);
+      await tx
+        .prepare(
+          `UPDATE lid_map
+           SET lid = COALESCE(?, lid),
+               number = COALESCE(?, number),
+               notify_name = COALESCE(?, notify_name),
+               contact_name = COALESCE(?, contact_name),
+               updated_at = ${NOW_SQL}
+           WHERE id = ?`
+        )
+        .run(lid, number, nName, cName, existing.id);
     } else {
-      db.prepare(
-        `INSERT INTO lid_map (device_id, lid, number, notify_name, contact_name, updated_at)
-         VALUES (?, ?, ?, ?, ?, datetime('now'))`
-      ).run(deviceId, lid, number, nName, cName);
+      await tx
+        .prepare(
+          `INSERT INTO lid_map (device_id, lid, number, notify_name, contact_name, updated_at)
+           VALUES (?, ?, ?, ?, ?, ${NOW_SQL})`
+        )
+        .run(deviceId, lid, number, nName, cName);
     }
+    return true;
   });
-  run();
-  return true;
 }
 
 /** Simpan/update mapping LID <-> nomor telepon untuk satu device. */
-function upsertLidMapping(deviceId, lidRaw, numberRaw) {
+async function upsertLidMapping(deviceId, lidRaw, numberRaw) {
   const lid = jidUser(lidRaw);
   const number = jidUser(numberRaw);
   if (!lid || !number || lid === number) return false;
@@ -175,7 +184,7 @@ async function deliverAll(device, event, payload) {
             category: 'webhook',
             message: `${key} gagal untuk ${event}`,
             detail: { error: e.message || String(e) },
-          })
+          }).catch(() => {})
         )
       );
     }
@@ -193,7 +202,7 @@ router.post(
     const lid = jidUser(body.lid);
     // Kalau device belum berhasil resolve LID, coba pakai mapping lama di DB.
     if (!number && lid) {
-      const mapped = db
+      const mapped = await db
         .prepare('SELECT number FROM lid_map WHERE device_id = ? AND lid = ?')
         .get(device.id, lid);
       number = mapped?.number || lid;
@@ -221,7 +230,7 @@ router.post(
     // Dedupe: pesan yang sama bisa dilaporkan ulang (retry webhook device /
     // echo pesan yang sudah dikirim lewat antrean REST API).
     if (waMessageId) {
-      const existing = db
+      const existing = await db
         .prepare('SELECT * FROM messages WHERE device_id = ? AND wa_message_id = ?')
         .get(device.id, waMessageId);
       if (existing) {
@@ -235,7 +244,7 @@ router.post(
     // Untuk fromMe, pushName adalah nama akun sendiri -> jangan menimpa nama kontak.
     const chatServerName = chatServer(chatId);
     if (chatServerName !== 'g.us' && chatServerName !== 'newsletter') {
-      upsertLidContact(device.id, {
+      await upsertLidContact(device.id, {
         lid: body.lid,
         number: body.number,
         notifyName: fromMe ? null : body.pushName,
@@ -243,7 +252,7 @@ router.post(
     } else if (senderLid || senderNumber) {
       // Simpan/ajarkan kontak pengirim grup supaya nama + nomornya bisa
       // ditampilkan di percakapan (dan memperkaya mapping LID -> PN).
-      upsertLidContact(device.id, {
+      await upsertLidContact(device.id, {
         lid: senderLid,
         number: senderNumber,
         notifyName: senderName,
@@ -253,33 +262,35 @@ router.post(
     const direction = fromMe ? 'out' : 'in';
     const status = fromMe ? 'sent' : 'delivered';
     const id = newId('m');
-    db.prepare(
-      `INSERT INTO messages
-       (id, device_id, wa_message_id, number, chat_id, sender_jid, sender_number, sender_lid, sender_name, direction, source, type, body, media_path, media_mime, media_size, caption, status, ack_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pesan_murni', ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'out' THEN NULL ELSE datetime('now') END)`
-    ).run(
-      id,
-      device.id,
-      waMessageId,
-      number,
-      chatId,
-      senderJid,
-      senderNumber,
-      senderLid,
-      senderName,
-      direction,
-      body.type || 'text',
-      body.body || '',
-      body.mediaPath || null,
-      body.mediaMime || null,
-      body.mediaSize || null,
-      body.caption || null,
-      status,
-      direction
-    );
+    await db
+      .prepare(
+        `INSERT INTO messages
+         (id, device_id, wa_message_id, number, chat_id, sender_jid, sender_number, sender_lid, sender_name, direction, source, type, body, media_path, media_mime, media_size, caption, status, ack_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pesan_murni', ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'out' THEN NULL ELSE ${NOW_SQL} END)`
+      )
+      .run(
+        id,
+        device.id,
+        waMessageId,
+        number,
+        chatId,
+        senderJid,
+        senderNumber,
+        senderLid,
+        senderName,
+        direction,
+        body.type || 'text',
+        body.body || '',
+        body.mediaPath || null,
+        body.mediaMime || null,
+        body.mediaSize || null,
+        body.caption || null,
+        status,
+        direction
+      );
 
-    const message = db.prepare('SELECT * FROM messages WHERE id = ?').get(id);
-    logEvent({
+    const message = await db.prepare('SELECT * FROM messages WHERE id = ?').get(id);
+    await logEvent({
       deviceId: device.id,
       level: 'INFO',
       source: 'device',
@@ -312,10 +323,10 @@ router.post(
       return res.json({ ok: true, updated: 0 });
     }
 
-    const info = db
+    const info = await db
       .prepare(
         `UPDATE messages
-         SET status = ?, ack_at = CASE WHEN ? IN ('read','failed') THEN datetime('now') ELSE ack_at END
+         SET status = ?, ack_at = CASE WHEN ? IN ('read','failed') THEN ${NOW_SQL} ELSE ack_at END
          WHERE device_id = ? AND wa_message_id = ?`
       )
       .run(status, status, device.id, body.waMessageId);
@@ -350,7 +361,7 @@ router.post(
       // Mapping harus berisi LID dan nomor asli yang berbeda.
       if (!lid || !number || lid === number) continue;
       if (
-        upsertLidContact(device.id, {
+        await upsertLidContact(device.id, {
           lid,
           number,
           notifyName: pair.notifyName ?? pair.notify,
@@ -382,12 +393,12 @@ router.post(
     for (const c of contacts) {
       if (
         c &&
-        upsertLidContact(device.id, {
+        (await upsertLidContact(device.id, {
           lid: c.lid,
           number: c.number,
           notifyName: c.notify ?? c.notifyName,
           contactName: c.contactName ?? c.name,
-        })
+        }))
       ) {
         updated += 1;
       }
@@ -412,10 +423,10 @@ router.post(
     const find = db.prepare('SELECT * FROM wa_groups WHERE device_id = ? AND group_id = ?');
     const insert = db.prepare(
       `INSERT INTO wa_groups (device_id, group_id, subject, updated_at)
-       VALUES (?, ?, ?, datetime('now'))`
+       VALUES (?, ?, ?, ${NOW_SQL})`
     );
     const update = db.prepare(
-      `UPDATE wa_groups SET subject = ?, updated_at = datetime('now')
+      `UPDATE wa_groups SET subject = ?, updated_at = ${NOW_SQL}
        WHERE device_id = ? AND group_id = ?`
     );
     for (const g of groups) {
@@ -428,14 +439,14 @@ router.post(
       if (server !== 'g.us' && server !== 'newsletter') continue;
       const subject = cleanName(g.subject ?? g.name ?? g.title);
       if (!subject) continue;
-      const existing = find.get(device.id, chatId);
+      const existing = await find.get(device.id, chatId);
       if (existing) {
         if (existing.subject !== subject) {
-          update.run(subject, device.id, chatId);
+          await update.run(subject, device.id, chatId);
           updated += 1;
         }
       } else {
-        insert.run(device.id, chatId, subject);
+        await insert.run(device.id, chatId, subject);
         updated += 1;
       }
     }
@@ -451,7 +462,7 @@ router.post(
     const body = req.body || {};
     const event = String(body.event || 'device.event');
 
-    logEvent({
+    await logEvent({
       deviceId: device.id,
       level: event === 'device.error' ? 'ERROR' : 'INFO',
       source: 'device',
