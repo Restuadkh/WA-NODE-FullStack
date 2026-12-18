@@ -27,6 +27,7 @@ const {
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
   downloadMediaMessage,
+  normalizeMessageContent,
   DisconnectReason,
   Browsers,
 } = baileys;
@@ -398,10 +399,48 @@ function stopWatchdog() {
 }
 
 /**
+ * Pesan dari HP/WA Web sering dibungkus beberapa lapis: `deviceSentMessage`,
+ * `ephemeralMessage` (pesan sementara), `viewOnceMessage`, `editedMessage`,
+ * dsb. Buka semua lapisan supaya teks/caption-nya terbaca, bukan tersimpan kosong.
+ */
+const MESSAGE_WRAPPERS = [
+  'deviceSentMessage',
+  'ephemeralMessage',
+  'viewOnceMessage',
+  'viewOnceMessageV2',
+  'viewOnceMessageV2Extension',
+  'documentWithCaptionMessage',
+  'editedMessage',
+  'groupStatusMessage',
+  'groupStatusMessageV2',
+  'associatedChildMessage',
+  'pollCreationOptionImageMessage',
+  'audioStickerMessage',
+  'botInvokeMessage',
+  'groupMentionedMessage',
+  'spoilerMessage',
+];
+
+function unwrapMessageContent(content) {
+  let current = content || {};
+  for (let i = 0; i < 10; i += 1) {
+    const wrapper = MESSAGE_WRAPPERS.find((key) => current?.[key]?.message);
+    if (!wrapper) break;
+    current = current[wrapper].message;
+  }
+  // Masih ada wrapper yang ditangani Baileys sendiri (mis. viewOnce V2 lain).
+  try {
+    return normalizeMessageContent(current) || current;
+  } catch (e) {
+    return current;
+  }
+}
+
+/**
  * Ambil teks + tipe dari node pesan Baileys.
  */
 function extractContent(message) {
-  const m = message?.message || {};
+  const m = unwrapMessageContent(message?.message);
   if (m.imageMessage) {
     return { type: 'image', body: '', caption: m.imageMessage.caption || '', mime: m.imageMessage.mimetype || 'image/jpeg' };
   }
@@ -432,7 +471,10 @@ function extractContent(message) {
 async function saveIncomingMedia(message, type, mime) {
   if (!config.mediaRoot || type === 'text') return null;
   try {
-    const buffer = await downloadMediaMessage(message, 'buffer', {}, { logger, reuploadRequest: session?.socket?.updateMediaMessage });
+    // `downloadMediaMessage` membaca lapisan terluar; bungkus ulang dengan
+    // konten yang sudah dibuka supaya media dari HP (deviceSent/ephemeral) ikut terunduh.
+    const normalizedMessage = { ...message, message: unwrapMessageContent(message?.message) };
+    const buffer = await downloadMediaMessage(normalizedMessage, 'buffer', {}, { logger, reuploadRequest: session?.socket?.updateMediaMessage });
     const dir = path.join(config.mediaRoot, config.deviceId);
     await fs.mkdir(dir, { recursive: true });
     const ext = EXT_BY_MIME[mime] || 'bin';
@@ -473,6 +515,14 @@ async function handleIncoming(message, socket) {
       !String(content.body || '').trim() &&
       !String(content.caption || '').trim()
     ) {
+      logger.info(
+        {
+          fromMe,
+          stub: message.messageStubType || null,
+          keys: Object.keys(unwrapMessageContent(message?.message) || {}),
+        },
+        'pesan tanpa teks/caption dilewati'
+      );
       return;
     }
     const media = await saveIncomingMedia(message, content.type, content.mime);
