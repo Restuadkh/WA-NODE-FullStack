@@ -443,7 +443,7 @@ const endpoints: EndpointDoc[] = [
   {
     method: 'GET',
     path: '/api/v1/messages',
-    desc: 'Daftar pesan dengan filter. Hasil menyertakan display_number & display_name (nama kontak/grup). Pesan tanpa isi (tanpa teks, caption, dan media) tidak ditampilkan secara default.',
+    desc: 'Daftar pesan dengan filter. Hasil menyertakan display_number & display_name (nama kontak/grup). Untuk chat grup/newsletter, field sender_display_name & sender_display_number berisi nama + nomor pengirim (beserta sender_jid/sender_number/sender_lid/sender_name mentah). Pesan tanpa isi (tanpa teks, caption, dan media) tidak ditampilkan secara default.',
     group: 'Pesan',
     auth: 'JWT atau API Token',
     scope: 'messages:read',
@@ -474,6 +474,12 @@ const endpoints: EndpointDoc[] = [
       "status": "sent",
       "display_number": "6281234567890",
       "display_name": "Budi Santoso",
+      "sender_display_number": null,
+      "sender_display_name": null,
+      "sender_jid": null,
+      "sender_number": null,
+      "sender_lid": null,
+      "sender_name": null,
       "created_at": "2026-12-17 03:30:00"
     }
   ],

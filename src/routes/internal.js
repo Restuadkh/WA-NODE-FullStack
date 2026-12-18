@@ -206,6 +206,17 @@ router.post(
     if (!number || !chatId) throw new ApiError(400, 'INVALID_NUMBER', 'number atau chatId wajib diisi.');
     const fromMe = Boolean(body.fromMe);
     const waMessageId = body.waMessageId || null;
+    const isGroupChat = /@(g\.us|newsletter)$/i.test(chatId);
+    // Identitas pengirim untuk pesan grup (participant). Pesan pribadi tidak perlu.
+    let senderJid = isGroupChat ? cleanName(body.senderJid) : null;
+    let senderName = isGroupChat ? cleanName(body.senderName ?? body.pushName) : null;
+    let senderLid = isGroupChat ? jidUser(body.senderLid) || null : null;
+    let senderNumber = isGroupChat ? jidUser(body.senderNumber) || null : null;
+    if (isGroupChat && senderJid) {
+      if (!senderLid && /@(lid|hosted\.lid)$/i.test(senderJid)) senderLid = jidUser(senderJid);
+      if (!senderNumber && /@(s\.whatsapp\.net|c\.us)$/i.test(senderJid)) senderNumber = jidUser(senderJid);
+    }
+    if (senderLid && senderNumber && senderLid === senderNumber) senderLid = null;
 
     // Dedupe: pesan yang sama bisa dilaporkan ulang (retry webhook device /
     // echo pesan yang sudah dikirim lewat antrean REST API).
@@ -229,6 +240,14 @@ router.post(
         number: body.number,
         notifyName: fromMe ? null : body.pushName,
       });
+    } else if (senderLid || senderNumber) {
+      // Simpan/ajarkan kontak pengirim grup supaya nama + nomornya bisa
+      // ditampilkan di percakapan (dan memperkaya mapping LID -> PN).
+      upsertLidContact(device.id, {
+        lid: senderLid,
+        number: senderNumber,
+        notifyName: senderName,
+      });
     }
 
     const direction = fromMe ? 'out' : 'in';
@@ -236,14 +255,18 @@ router.post(
     const id = newId('m');
     db.prepare(
       `INSERT INTO messages
-       (id, device_id, wa_message_id, number, chat_id, direction, source, type, body, media_path, media_mime, media_size, caption, status, ack_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'pesan_murni', ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'out' THEN NULL ELSE datetime('now') END)`
+       (id, device_id, wa_message_id, number, chat_id, sender_jid, sender_number, sender_lid, sender_name, direction, source, type, body, media_path, media_mime, media_size, caption, status, ack_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pesan_murni', ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'out' THEN NULL ELSE datetime('now') END)`
     ).run(
       id,
       device.id,
       waMessageId,
       number,
       chatId,
+      senderJid,
+      senderNumber,
+      senderLid,
+      senderName,
       direction,
       body.type || 'text',
       body.body || '',
@@ -262,7 +285,14 @@ router.post(
       source: 'device',
       category: 'message',
       message: fromMe ? `Pesan keluar dari HP ke ${number}` : `Pesan masuk dari ${number}`,
-      detail: { type: message.type, waMessageId: message.wa_message_id, fromMe },
+      detail: {
+        type: message.type,
+        waMessageId: message.wa_message_id,
+        fromMe,
+        ...(senderNumber || senderLid || senderName
+          ? { sender: { number: senderNumber, lid: senderLid, name: senderName } }
+          : {}),
+      },
     });
 
     deliverAll(device, 'messages.upsert', message).catch(() => {});

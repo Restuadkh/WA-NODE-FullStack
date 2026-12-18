@@ -87,6 +87,10 @@ function ensureSchema() {
       wa_message_id TEXT NULL,
       number TEXT NOT NULL,
       chat_id TEXT NULL,
+      sender_jid TEXT NULL,
+      sender_number TEXT NULL,
+      sender_lid TEXT NULL,
+      sender_name TEXT NULL,
       direction TEXT NOT NULL CHECK (direction IN ('in','out')),
       source TEXT NOT NULL CHECK (source IN ('rest_api','pesan_murni')),
       type TEXT NOT NULL DEFAULT 'text',
@@ -313,6 +317,27 @@ function migrateChatId() {
   if (changed) console.log('[db] migrated messages/message_jobs to support chat_id (JID penuh)');
 }
 
+/**
+ * Kolom pengirim pesan grup: `sender_jid` (participant asli), `sender_number`
+ * (PN hasil resolve LID), `sender_lid`, dan `sender_name` (pushName saat kirim).
+ */
+function migrateMessageSender() {
+  const columns = [
+    ['sender_jid', 'TEXT NULL'],
+    ['sender_number', 'TEXT NULL'],
+    ['sender_lid', 'TEXT NULL'],
+    ['sender_name', 'TEXT NULL'],
+  ];
+  let changed = false;
+  for (const [name, type] of columns) {
+    if (!hasColumn('messages', name)) {
+      db.exec(`ALTER TABLE messages ADD COLUMN ${name} ${type}`);
+      changed = true;
+    }
+  }
+  if (changed) console.log('[db] migrated messages to support pengirim grup');
+}
+
 function seedSuperAdmin() {
   const email = String(
     process.env.SUPERADMIN_EMAIL || process.env.ADMIN_EMAIL || 'admin@wa.local'
@@ -358,6 +383,7 @@ function initDb() {
   migrateUsersStatus();
   migrateLidMap();
   migrateChatId();
+  migrateMessageSender();
   seedSuperAdmin();
   return db;
 }

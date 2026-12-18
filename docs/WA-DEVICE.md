@@ -56,7 +56,10 @@ Semua endpoint operasional butuh header `X-Device-Token` (token device).
 
 Header `X-Device-Token` (sama dengan `TOKEN`):
 
-- `POST /api/v1/internal/messages/incoming` — pesan masuk.
+- `POST /api/v1/internal/messages/incoming` — pesan masuk. Untuk pesan grup
+  (`@g.us`/`@newsletter`) ikut dikirim `senderJid`, `senderNumber`, `senderLid`,
+  dan `senderName` (dari `key.participant` + `pushName`) supaya controller bisa
+  menampilkan siapa pengirimnya.
 - `POST /api/v1/internal/messages/status` — ACK (`waMessageId`, status Baileys).
 - `POST /api/v1/internal/events` — event koneksi (`connection.open`, `connection.close`, `device.error`).
 

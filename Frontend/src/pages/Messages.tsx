@@ -10,6 +10,12 @@ type Message = {
   display_number?: string | null;
   display_name?: string | null;
   chat_id?: string | null;
+  sender_jid?: string | null;
+  sender_number?: string | null;
+  sender_lid?: string | null;
+  sender_name?: string | null;
+  sender_display_number?: string | null;
+  sender_display_name?: string | null;
   direction: 'in' | 'out';
   source: 'rest_api' | 'pesan_murni';
   type: string;
@@ -136,6 +142,29 @@ function chatKindLabel(chatId: string) {
   if (server === 'lid' || server === 'hosted.lid') return 'LID';
   if (server === 'newsletter') return 'Newsletter';
   return 'Pribadi';
+}
+
+function isGroupOrNewsletter(chatId: string) {
+  const kind = chatKindLabel(chatId);
+  return kind === 'Grup' || kind === 'Newsletter';
+}
+
+/** Nama pengirim pesan grup (kontak > notify > pushName). */
+function senderName(m: Message) {
+  return m.sender_display_name || m.sender_name || null;
+}
+
+/** Nomor pengirim pesan grup (PN hasil resolve LID, fallback LID). */
+function senderNumber(m: Message) {
+  return m.sender_display_number || m.sender_number || null;
+}
+
+/** Label pengirim: "Nama · 628xxx" (atau salah satunya saja). */
+function senderLabel(m: Message) {
+  const name = senderName(m);
+  const num = senderNumber(m);
+  if (name && num && name !== num) return `${name} · ${num}`;
+  return name || num || '';
 }
 
 function initials(value: string) {
@@ -525,7 +554,8 @@ export default function Messages() {
         String(c.number).toLowerCase().includes(q) ||
         String(c.displayNumber || '').toLowerCase().includes(q) ||
         String(c.displayName || '').toLowerCase().includes(q) ||
-        (c.last && previewText(c.last).toLowerCase().includes(q))
+        (c.last && previewText(c.last).toLowerCase().includes(q)) ||
+        (c.last && senderLabel(c.last).toLowerCase().includes(q))
     );
   }, [conversations, activeChatId, chatCache, convSearch]);
 
@@ -536,7 +566,8 @@ export default function Messages() {
       if (statusFilter !== 'all' && m.status !== statusFilter) return false;
       if (sourceFilter !== 'all' && m.source !== sourceFilter) return false;
       if (q) {
-        const hay = `${m.body || ''} ${m.caption || ''}`.toLowerCase();
+        const hay =
+          `${m.body || ''} ${m.caption || ''} ${m.sender_display_name || ''} ${m.sender_display_number || ''} ${m.sender_name || ''} ${m.sender_number || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -561,7 +592,7 @@ export default function Messages() {
       if (statusFilter !== 'all' && m.status !== statusFilter) return false;
       if (sourceFilter !== 'all' && m.source !== sourceFilter) return false;
       if (q) {
-        const hay = `${m.number} ${m.display_number || ''} ${m.chat_id || ''} ${m.body || ''} ${m.caption || ''}`.toLowerCase();
+        const hay = `${m.number} ${m.display_number || ''} ${m.chat_id || ''} ${m.body || ''} ${m.caption || ''} ${m.sender_display_name || ''} ${m.sender_display_number || ''} ${m.sender_name || ''} ${m.sender_number || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -763,7 +794,13 @@ export default function Messages() {
                         <span className="text-xs text-muted truncate">
                           {c.last ? (
                             <>
-                              {c.last.direction === 'out' ? 'Anda: ' : ''}
+                              {c.last.direction === 'out'
+                                ? 'Anda: '
+                                : isGroupOrNewsletter(c.chatId)
+                                  ? senderName(c.last) || senderNumber(c.last)
+                                    ? `${senderName(c.last) || senderNumber(c.last)}: `
+                                    : ''
+                                  : ''}
                               {previewText(c.last)}
                             </>
                           ) : (
@@ -916,6 +953,16 @@ export default function Messages() {
                                   : 'bg-white border-orange-100 rounded-bl-md'
                               }`}
                             >
+                              {isGroupOrNewsletter(activeChatId || m.chat_id || '') && (
+                                <div
+                                  className={`mb-1 text-[11px] font-bold leading-tight break-words ${
+                                    isOut ? 'text-white/90' : 'text-brand-700'
+                                  }`}
+                                >
+                                  {isOut ? 'Anda' : senderLabel(m) || 'Pengirim tidak diketahui'}
+                                </div>
+                              )}
+
                               {m.body || m.caption ? (
                                 <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">
                                   {m.body || m.caption}
@@ -1129,6 +1176,11 @@ export default function Messages() {
                         <div title={m.chat_id || undefined}>{m.display_name || messageLabel(m)}</div>
                         {m.display_name && (
                           <div className="text-[10px] text-muted mt-0.5">{messageLabel(m)}</div>
+                        )}
+                        {isGroupOrNewsletter(m.chat_id || '') && (
+                          <div className="text-[10px] text-muted mt-0.5" title={m.sender_jid || undefined}>
+                            Pengirim: {m.direction === 'out' ? 'Anda' : senderLabel(m) || '-'}
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-4">

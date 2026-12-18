@@ -143,6 +143,8 @@ function decorateMessageRows(rows) {
     const server = chatServer(row.chat_id || '');
     let displayNumber = row.number;
     let displayName = null;
+    let senderDisplayNumber = null;
+    let senderDisplayName = null;
 
     if (server === 'g.us' || server === 'newsletter') {
       const groupId = row.chat_id || (row.number ? `${row.number}@${server}` : '');
@@ -158,6 +160,32 @@ function decorateMessageRows(rows) {
         displayName = cache.get(key)?.subject || null;
       }
       displayNumber = row.number || chatUser(groupId);
+
+      // Pengirim pesan grup: resolve LID -> nomor asli + nama kontak/notify.
+      const senderJid = row.sender_jid || '';
+      let senderLid = row.sender_lid || null;
+      let senderNumber = row.sender_number || null;
+      if (!senderLid && /@(lid|hosted\.lid)$/i.test(senderJid)) senderLid = chatUser(senderJid);
+      if (!senderNumber && /@(s\.whatsapp\.net|c\.us)$/i.test(senderJid)) {
+        senderNumber = chatUser(senderJid);
+      }
+      let mapped = null;
+      if (senderLid) {
+        const key = `l:${row.device_id}:${senderLid}`;
+        if (!cache.has(key)) cache.set(key, findLidByLid.get(row.device_id, senderLid) || null);
+        mapped = cache.get(key);
+      }
+      if (!mapped && senderNumber) {
+        const key = `n:${row.device_id}:${senderNumber}`;
+        if (!cache.has(key)) cache.set(key, findLidByNumber.get(row.device_id, senderNumber) || null);
+        mapped = cache.get(key);
+      }
+      const info = contactFrom(mapped);
+      if (!senderNumber && info.number) senderNumber = info.number;
+      senderDisplayName = info.name || row.sender_name || null;
+      if (!senderNumber && senderLid) senderNumber = senderLid;
+      if (!senderNumber && senderJid) senderNumber = chatUser(senderJid) || null;
+      senderDisplayNumber = senderNumber || null;
     } else if (server === 'lid' || server === 'hosted.lid') {
       const lid = chatUser(row.chat_id) || '';
       let mapped = null;
@@ -189,6 +217,8 @@ function decorateMessageRows(rows) {
       ...row,
       display_number: displayNumber || row.number,
       display_name: displayName,
+      sender_display_number: senderDisplayNumber,
+      sender_display_name: senderDisplayName,
     };
   });
   return Array.isArray(rows) ? decorated : decorated[0];

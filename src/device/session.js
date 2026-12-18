@@ -199,6 +199,42 @@ async function resolveChatIdentity(socket, message) {
   return { number: remoteUser, lid: null };
 }
 
+/**
+ * Tentukan identitas pengirim di pesan grup (`key.participant`).
+ * Pesan grup dari server sering memakai LID; `participantAlt` biasanya berisi
+ * nomor asli (PN) pengirim. Fallback ke cache mapping / getPNForLID.
+ */
+async function resolveSenderIdentity(socket, message) {
+  const key = message?.key || {};
+  const participant = key.participant || '';
+  const alt = key.participantAlt || '';
+  if (!participant) return { senderJid: null, senderNumber: null, senderLid: null };
+
+  if (isLidJid(participant)) {
+    const lid = jidUser(participant);
+    let number = isPnJid(alt) ? jidUser(alt) : lidToNumber.get(lid) || '';
+    if (!number) {
+      try {
+        const pn = await socket?.signalRepository?.lidMapping?.getPNForLID?.(participant);
+        number = pn ? jidUser(pn) : '';
+      } catch (e) {
+        logger.debug({ err: e.message }, 'getPNForLID pengirim gagal');
+      }
+    }
+    if (number) rememberMapping(participant, `${number}@s.whatsapp.net`);
+    return { senderJid: participant, senderNumber: number || null, senderLid: lid || null };
+  }
+
+  if (isPnJid(participant)) {
+    const number = jidUser(participant);
+    const lid = isLidJid(alt) ? jidUser(alt) : numberToLid.get(number) || null;
+    if (lid) rememberMapping(`${lid}@lid`, participant);
+    return { senderJid: participant, senderNumber: number || null, senderLid: lid || null };
+  }
+
+  return { senderJid: participant, senderNumber: null, senderLid: isLidJid(participant) ? jidUser(participant) : null };
+}
+
 const EXT_BY_MIME = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -507,6 +543,10 @@ async function handleIncoming(message, socket) {
     const number = identity.number;
     const lid = identity.lid;
     const content = extractContent(message);
+    const isGroupChat = /@(g\.us|newsletter)$/i.test(remoteJid);
+    const sender = isGroupChat
+      ? await resolveSenderIdentity(socket, message)
+      : { senderJid: null, senderNumber: null, senderLid: null };
     // Jangan simpan pesan yang tidak punya isi tampil sama sekali (bukan teks,
     // tanpa caption, dan bukan media). Tipe seperti reaction/protocol/poll yang
     // belum didukung jatuh ke sini. Baris kosong hanya membuat bubble kosong.
@@ -534,6 +574,8 @@ async function handleIncoming(message, socket) {
       chatId: remoteJid,
       lid,
       fromMe,
+      ...sender,
+      senderName: isGroupChat ? message.pushName || null : null,
       pushName: message.pushName || null,
       type: content.type,
       body: content.body,

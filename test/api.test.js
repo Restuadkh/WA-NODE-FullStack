@@ -772,11 +772,31 @@ test('lid mapping: simpan LID <-> nomor, resolve pesan masuk, query API', async 
       number: '120363111111111111',
       chatId: '120363111111111111@g.us',
       pushName: 'Anggota',
+      senderJid: '999123@lid',
+      senderLid: '999123@lid',
+      senderNumber: '628123999123',
+      senderName: 'Anggota Satu',
       waMessageId: 'WA-GRP-1',
       type: 'text',
       body: 'halo grup',
     },
   });
+  const groupMsgs = await req(
+    'GET',
+    `/api/v1/messages?deviceId=${deviceId}&chatId=${encodeURIComponent('120363111111111111@g.us')}`,
+    { token: adminToken }
+  );
+  const sentGroupMsg = groupMsgs.json.items.find((m) => m.wa_message_id === 'WA-GRP-1');
+  assert.ok(sentGroupMsg, 'pesan grup tersimpan');
+  assert.equal(sentGroupMsg.direction, 'in');
+  assert.equal(sentGroupMsg.sender_jid, '999123@lid');
+  assert.equal(sentGroupMsg.sender_display_number, '628123999123');
+  assert.equal(sentGroupMsg.sender_display_name, 'Anggota Satu');
+  const senderContact = await req('GET', `/api/v1/devices/${deviceId}/wa/lid-map?lid=999123`, {
+    token: adminToken,
+  });
+  assert.equal(senderContact.json.items.length, 1, 'pengirim grup tersimpan sebagai kontak');
+  assert.equal(senderContact.json.items[0].number, '628123999123');
   const convs = await req('GET', `/api/v1/messages/conversations?deviceId=${deviceId}`, {
     token: adminToken,
   });

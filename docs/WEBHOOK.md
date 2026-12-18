@@ -117,7 +117,7 @@ Konsekuensi yang harus diperhatikan penerima:
    `JSON.parse` lalu `JSON.stringify` ulang sebelum verifikasi: urutan key,
    spasi, dan encoding bisa berubah sehingga HMAC tidak cocok. Simpan raw body.
 2. **Hex lowercase, tanpa prefix.** Nilai contoh:
-   `b79b888fdd4f8d001efd08ec886f8d43f4f0fad8367858927d5f49c059e6450a`.
+   `d159a6a4301c636dad2ff0cd7ffa39e84e6586183f41a1eea5a48c3d62dc8bd6`.
    Jangan bandingkan dengan `sha256=...`.
 3. **Jika token kosong, HMAC tetap dihitung dengan kunci string kosong.**
    Webhook tanpa token masih bisa diverifikasi siapa pun. Selalu isi token.
@@ -259,6 +259,10 @@ bukan bentuk response API yang sudah didekorasi). Field:
 | `wa_message_id` | string \| null | ID pesan WhatsApp (dipakai untuk ACK). |
 | `number` | string | Nomor lawan chat (digit). Untuk grup/newsletter berisi digit JID grup, bukan nomor pengirim. |
 | `chat_id` | string \| null | JID lengkap: `...@s.whatsapp.net`, `...@lid`, `...@g.us`, `...@newsletter`. |
+| `sender_jid` | string \| null | JID pengirim asli untuk pesan grup (`key.participant`, bisa `@lid` atau `@s.whatsapp.net`). `null` untuk chat pribadi. |
+| `sender_number` | string \| null | Nomor telepon pengirim grup (PN hasil resolve LID). `null` jika belum ter-resolve / chat pribadi. |
+| `sender_lid` | string \| null | LID pengirim grup bila diketahui. |
+| `sender_name` | string \| null | pushName pengirim saat mengirim pesan grup. |
 | `direction` | `in` \| `out` | `out` untuk pesan yang dikirim dari aplikasi ini maupun dari HP sendiri. |
 | `source` | `rest_api` \| `pesan_murni` | `rest_api` = dikirim lewat API/antrean; `pesan_murni` = dari WhatsApp langsung. **Di event ini nilainya praktis selalu `pesan_murni`**, karena pesan `rest_api` tidak memicu webhook (lihat bawah). |
 | `type` | string | `text`, `image`, `video`, `audio`, `document`. |
@@ -284,6 +288,10 @@ Contoh lengkap:
     "wa_message_id": "3EB0ABCDEF1234",
     "number": "6281234567890",
     "chat_id": "6281234567890@s.whatsapp.net",
+    "sender_jid": null,
+    "sender_number": null,
+    "sender_lid": null,
+    "sender_name": null,
     "direction": "in",
     "source": "pesan_murni",
     "type": "text",
@@ -300,14 +308,14 @@ Contoh lengkap:
 ```
 
 Untuk body di atas, dengan `wbtoken1 = wb_contoh_token`, **body mentah yang
-ditandatangani** adalah JSON minified berikut (466 byte, tanpa newline):
+ditandatangani** adalah JSON minified berikut (542 byte, tanpa newline):
 
 ```json
-{"event":"messages.upsert","timestamp":"2026-12-17T07:12:18.460Z","deviceId":"d_contoh123","data":{"id":"m_contoh1","device_id":"d_contoh123","wa_message_id":"3EB0ABCDEF1234","number":"6281234567890","chat_id":"6281234567890@s.whatsapp.net","direction":"in","source":"pesan_murni","type":"text","body":"Halo","media_path":null,"media_mime":null,"media_size":null,"caption":null,"status":"delivered","ack_at":"2026-12-17 07:12:18","created_at":"2026-12-17 07:12:18"}}
+{"event":"messages.upsert","timestamp":"2026-12-17T07:12:18.460Z","deviceId":"d_contoh123","data":{"id":"m_contoh1","device_id":"d_contoh123","wa_message_id":"3EB0ABCDEF1234","number":"6281234567890","chat_id":"6281234567890@s.whatsapp.net","sender_jid":null,"sender_number":null,"sender_lid":null,"sender_name":null,"direction":"in","source":"pesan_murni","type":"text","body":"Halo","media_path":null,"media_mime":null,"media_size":null,"caption":null,"status":"delivered","ack_at":"2026-12-17 07:12:18","created_at":"2026-12-17 07:12:18"}}
 ```
 
 ```text
-X-WA-Signature: b79b888fdd4f8d001efd08ec886f8d43f4f0fad8367858927d5f49c059e6450a
+X-WA-Signature: d159a6a4301c636dad2ff0cd7ffa39e84e6586183f41a1eea5a48c3d62dc8bd6
 ```
 
 Contoh di atas hanya ilustrasi: `timestamp` berubah setiap pengiriman, jadi
