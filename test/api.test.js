@@ -1251,6 +1251,30 @@ test('blast: campaign bertahap, jeda acak, selesai, pause/resume, retry, akses',
   assert.equal(detail.json.recipients.total, 2);
   assert.ok(detail.json.recipients.items.every((r) => r.status === 'sent'));
 
+  // ACK delivered/read dan alasan gagal ikut tersinkron ke penerima walau
+  // campaign sudah selesai (detail GET memicu sync).
+  await db.prepare("UPDATE messages SET status = 'read' WHERE id = ?").run(messages[0].id);
+  await db.prepare("UPDATE messages SET status = 'failed' WHERE id = ?").run(messages[1].id);
+  await db
+    .prepare('UPDATE message_jobs SET error = ? WHERE id = ?')
+    .run('Nomor 628123000222 tidak terdaftar di WhatsApp.', messages[1].id);
+
+  const synced = await req('GET', `/api/v1/blast/campaigns/${campaignId}?limit=100`, { token: adminToken });
+  assert.equal(synced.status, 200);
+  assert.equal(synced.json.item.read, 1);
+  assert.equal(synced.json.item.failed, 1);
+  const syncedRead = synced.json.recipients.items.find((r) => r.status === 'read');
+  const syncedFailed = synced.json.recipients.items.find((r) => r.status === 'failed');
+  assert.ok(syncedRead);
+  assert.ok(syncedFailed);
+  assert.equal(syncedFailed.error, 'Nomor 628123000222 tidak terdaftar di WhatsApp.');
+  assert.match(syncedFailed.error, /tidak terdaftar/i);
+  const listed = await req('GET', '/api/v1/blast/campaigns?deviceId=' + deviceId, { token: adminToken });
+  assert.equal(listed.status, 200);
+  const listedCampaign = listed.json.items.find((c) => c.id === campaignId);
+  assert.equal(listedCampaign.read, 1);
+  assert.equal(listedCampaign.failed, 1);
+
   // Member lain tidak boleh mengelola blast device ini.
   const memberToken = await loginAs('member-a@test.local');
   const forbidden = await req('POST', '/api/v1/blast/campaigns', {

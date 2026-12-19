@@ -82,7 +82,7 @@ async function campaignCounts(campaignId) {
 async function syncRecipientStatuses(campaignId) {
   const recipients = await db
     .prepare(
-      `SELECT id, message_id, status, wa_message_id
+      `SELECT id, message_id, status, wa_message_id, error
        FROM blast_recipients
        WHERE campaign_id = ?
          AND message_id IS NOT NULL
@@ -93,23 +93,41 @@ async function syncRecipientStatuses(campaignId) {
   let changed = 0;
   for (const recipient of recipients) {
     const message = await db
-      .prepare('SELECT status, wa_message_id FROM messages WHERE id = ?')
+      .prepare(
+        `SELECT m.status, m.wa_message_id, j.error AS job_error
+         FROM messages m
+         LEFT JOIN message_jobs j ON j.id = m.id
+         WHERE m.id = ?`
+      )
       .get(recipient.message_id);
     if (!message) continue;
     const nextStatus = message.status || recipient.status;
     const nextWaId = message.wa_message_id || recipient.wa_message_id || null;
-    if (nextStatus === recipient.status && nextWaId === recipient.wa_message_id) continue;
+    // Alasan gagal (mis. nomor tidak terdaftar di WhatsApp) ikut disalin
+    // supaya UI bisa membedakan nomor invalid dari gangguan pengiriman lain.
+    const nextError =
+      nextStatus === 'failed'
+        ? String(message.job_error || recipient.error || '').slice(0, 1000) || null
+        : null;
+    const currentError = recipient.error || null;
+    if (
+      nextStatus === recipient.status &&
+      nextWaId === recipient.wa_message_id &&
+      nextError === currentError
+    ) {
+      continue;
+    }
     await db
       .prepare(
         `UPDATE blast_recipients
-         SET status = ?, wa_message_id = ?,
+         SET status = ?, wa_message_id = ?, error = ?,
              sent_at = CASE
                WHEN sent_at IS NULL AND ? IN ('sent','delivered','read') THEN ${NOW_SQL}
                ELSE sent_at
              END
          WHERE id = ?`
       )
-      .run(nextStatus, nextWaId, nextStatus, recipient.id);
+      .run(nextStatus, nextWaId, nextError, nextStatus, recipient.id);
     changed += 1;
   }
   return changed;

@@ -27,6 +27,9 @@ type Campaign = {
   total: number;
   pending: number;
   sent: number;
+  sent_count?: number;
+  delivered?: number;
+  read?: number;
   failed: number;
 };
 
@@ -63,11 +66,14 @@ const CAMPAIGN_STATUS: Record<string, { label: string; className: string; dot: s
 const RECIPIENT_STATUS: Record<string, { label: string; className: string }> = {
   pending: { label: 'Menunggu', className: 'bg-amber-50 text-amber-700' },
   sent: { label: 'Terkirim', className: 'bg-emerald-50 text-emerald-700' },
-  delivered: { label: 'Diterima', className: 'bg-emerald-50 text-emerald-700' },
-  read: { label: 'Terbaca', className: 'bg-sky-50 text-sky-700' },
+  delivered: { label: 'Sampai', className: 'bg-emerald-50 text-emerald-700' },
+  read: { label: 'Dibaca', className: 'bg-sky-50 text-sky-700' },
   failed: { label: 'Gagal', className: 'bg-rose-50 text-rose-700' },
   skipped: { label: 'Dilewati', className: 'bg-slate-100 text-slate-600' }
 };
+
+const INVALID_NUMBER_RE =
+  /(tidak terdaftar|tidak valid|not on whatsapp|invalid number|NUMBER_NOT_ON_WHATSAPP|INVALID_NUMBER)/i;
 
 const TYPE_LABEL: Record<string, string> = {
   text: 'Teks',
@@ -81,8 +87,11 @@ function statusTone(status: string) {
   return CAMPAIGN_STATUS[status] || CAMPAIGN_STATUS.draft;
 }
 
-function recipientTone(status: string) {
-  return RECIPIENT_STATUS[status] || RECIPIENT_STATUS.pending;
+function recipientTone(recipient: { status: string; error?: string | null }) {
+  if (recipient.status === 'failed' && INVALID_NUMBER_RE.test(recipient.error || '')) {
+    return { label: 'Nomor tidak valid', className: 'bg-rose-50 text-rose-700' };
+  }
+  return RECIPIENT_STATUS[recipient.status] || RECIPIENT_STATUS.pending;
 }
 
 function normalizeNumber(raw: string) {
@@ -749,10 +758,12 @@ export default function Blast() {
             </div>
 
             <div className="p-5 md:p-6 space-y-5">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
                 {[
                   ['Total', detail.total || 0, 'bg-brand-50 text-brand-700'],
-                  ['Terkirim', detail.sent || 0, 'bg-emerald-50 text-emerald-700'],
+                  ['Terkirim total', detail.sent || 0, 'bg-emerald-50 text-emerald-700'],
+                  ['Sampai', detail.delivered || 0, 'bg-emerald-50 text-emerald-700'],
+                  ['Dibaca', detail.read || 0, 'bg-sky-50 text-sky-700'],
                   ['Menunggu', detail.pending || 0, 'bg-amber-50 text-amber-700'],
                   ['Gagal', detail.failed || 0, 'bg-rose-50 text-rose-700']
                 ].map(([label, value, tone]) => (
@@ -858,8 +869,8 @@ export default function Blast() {
                                 <p className="text-[11px] text-muted break-all">{r.chat_id}</p>
                               </td>
                               <td className="px-4 py-2.5">
-                                <span className={`px-2 py-1 rounded-full text-[11px] font-semibold ${recipientTone(r.status).className}`}>
-                                  {recipientTone(r.status).label}
+                                <span className={`px-2 py-1 rounded-full text-[11px] font-semibold ${recipientTone(r).className}`}>
+                                  {recipientTone(r).label}
                                 </span>
                               </td>
                               <td className="px-4 py-2.5 text-xs text-muted">

@@ -19,6 +19,7 @@ const { enqueueMessage } = require('../services/messages/messageQueue');
 const {
   getCampaign,
   campaignCounts,
+  syncRecipientStatuses,
   startCampaign,
   pauseCampaign,
   resumeCampaign,
@@ -143,7 +144,12 @@ async function loadCampaign(req, id) {
 async function presentCampaign(campaign) {
   if (!campaign) return null;
   const counts = await campaignCounts(campaign.id);
-  return { ...campaign, ...counts, sent: counts.sent_total };
+  return {
+    ...campaign,
+    ...counts,
+    sent_count: counts.sent,
+    sent: counts.sent_total,
+  };
 }
 
 async function accessibleDeviceIds(req) {
@@ -200,14 +206,29 @@ router.get(
       )
       .all(...params, limit, (page - 1) * limit);
 
-    res.json({
-      items: rows.map((row) => ({
+    // Sinkronkan status terbaru (termasuk delivered/read setelah campaign
+    // selesai) supaya angka di daftar tidak basi.
+    const items = [];
+    for (const row of rows) {
+      try {
+        await syncRecipientStatuses(row.id);
+      } catch {
+        // abaikan: tampilkan angka terakhir yang tersimpan
+      }
+      const counts = await campaignCounts(row.id);
+      items.push({
         ...row,
-        total: Number(row.total || 0),
-        pending: Number(row.pending || 0),
-        sent: Number(row.sent || 0),
-        failed: Number(row.failed || 0),
-      })),
+        ...counts,
+        total: counts.total,
+        pending: counts.pending,
+        sent_count: counts.sent,
+        sent: counts.sent_total,
+        failed: counts.failed,
+      });
+    }
+
+    res.json({
+      items,
       total: Number(total || 0),
       page,
       limit,
@@ -381,6 +402,9 @@ router.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const { campaign } = await loadCampaign(req, req.params.id);
+    // Tarik status terbaru dari antrean/pesan (sent -> delivered -> read,
+    // atau failed beserta alasannya) walau campaign sudah selesai/dijeda.
+    await syncRecipientStatuses(campaign.id);
     const page = Math.max(1, Number(req.query.page || 1));
     const limit = Math.min(1000, Math.max(1, Number(req.query.limit || 500)));
     const total = (

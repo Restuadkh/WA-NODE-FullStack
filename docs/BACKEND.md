@@ -397,6 +397,8 @@ Field utama saat membuat campaign:
 - `startNow: true` langsung menjalankan (jika `scheduledAt` di masa depan, scheduler menunggu waktu itu). `startNow: false` menyimpan draft.
 - `delayMin`/`delayMax` dalam detik (1–3600). `dailyLimit` batas kirim per device per hari (UTC), `0` = tanpa batas.
 - Pengiriman tetap melewati `message_jobs` dan `messages`, jadi riwayat pesan/status juga muncul di `/messages`.
+- Status per penerima mengikuti ACK WhatsApp: `pending` → `sent` (terkirim) → `delivered` (sampai) → `read` (dibaca), atau `failed` (gagal) / `skipped` (dibatalkan). Saat gagal, `error` penerima diisi alasan dari worker; nomor yang tidak terdaftar di WhatsApp (mis. `Nomor ... tidak terdaftar di WhatsApp.`) ditampilkan UI sebagai **Nomor tidak valid**.
+- Status penerima disinkronkan dari `messages`/`message_jobs` secara berkala saat campaign berjalan, dan juga setiap kali daftar/detail campaign dibuka — sehingga status `delivered`/`read` tetap ter-update walau campaign sudah selesai. Detail campaign menyertakan hitungan `total`, `pending`, `sent`, `delivered`, `read`, `failed`, `skipped`, serta `sent_total` (`sent` + `delivered` + `read`).
 
 ### Media
 
