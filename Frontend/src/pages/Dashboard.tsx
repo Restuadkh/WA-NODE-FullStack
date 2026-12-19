@@ -50,10 +50,13 @@ type WaStatus = {
 
 type Activity = {
   id: string;
+  device_id: string | null;
+  deviceName?: string | null;
   level: string;
   source: string;
   category: string;
   message: string;
+  detail: string | null;
   created_at: string;
 };
 
@@ -126,7 +129,9 @@ export default function Dashboard() {
 
   async function loadActivity() {
     try {
-      const res = await api<{ items: Activity[] }>('/api/v1/logs?category=audit&page=1&limit=5');
+      // Ambil lebih banyak lalu saring sesuai tab (Milik saya / Dibagikan ke saya).
+      // Backend sudah membatasi non-admin hanya ke device miliknya + shared.
+      const res = await api<{ items: Activity[] }>('/api/v1/logs?category=audit&page=1&limit=50');
       setActivities(res.items);
     } catch {
       // ignore
@@ -235,6 +240,17 @@ export default function Dashboard() {
   const cpuValues = all.map((d) => (isOnline(d) ? statuses[d.id]?.cpu || 0 : 0));
   const ramBytes = all.reduce((sum, d) => sum + (isOnline(d) ? statuses[d.id]?.ram || 0 : 0), 0);
   const cpuAvg = cpuValues.length ? cpuValues.reduce((a, b) => a + b, 0) / cpuValues.length : 0;
+
+  const visibleActivities = activities
+    .filter((a) => {
+      if (viewTab === 'all') return true;
+      if (!a.device_id) return false;
+      const device = all.find((d) => d.id === a.device_id);
+      if (!device) return false;
+      if (viewTab === 'mine') return device.owner_user_id === user?.id;
+      return device.shared_with_user_id === user?.id;
+    })
+    .slice(0, 5);
 
   const filtered = all.filter((d) => {
     if (viewTab === 'mine' && d.owner_user_id !== user?.id) return false;
@@ -622,24 +638,33 @@ export default function Dashboard() {
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="font-bold text-lg">Log Aktivitas Terbaru</h3>
-                <p className="text-sm text-muted">Ringkasan aksi controller & proses</p>
+                <p className="text-sm text-muted">
+                  {viewTab === 'mine'
+                    ? 'Aksi pada device milik Anda'
+                    : viewTab === 'shared'
+                      ? 'Aksi pada device yang dibagikan ke Anda'
+                      : 'Ringkasan aksi controller & proses pada device yang bisa Anda akses'}
+                </p>
               </div>
               <span className="text-xs font-semibold text-brand-700 bg-brand-50 px-3 py-1.5 rounded-full">
                 Live preview
               </span>
             </div>
             <div className="space-y-3">
-              {activities.length === 0 && <p className="text-sm text-muted">Belum ada aktivitas.</p>}
-              {activities.map((a) => (
+              {visibleActivities.length === 0 && <p className="text-sm text-muted">Belum ada aktivitas.</p>}
+              {visibleActivities.map((a) => (
                 <div key={a.id} className="flex gap-3">
                   <span
                     className={`w-2 h-2 rounded-full mt-2 ${
                       a.level === 'ERROR' ? 'bg-rose-500' : a.level === 'WARN' ? 'bg-amber-500' : 'bg-brand-500'
                     }`}
                   />
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm text-ink/85">{a.message}</p>
-                    <p className="text-xs text-muted">{fmtDateTime(a.created_at)}</p>
+                    <p className="text-xs text-muted">
+                      {fmtDateTime(a.created_at)}
+                      {a.deviceName ? ` · ${a.deviceName}` : ''}
+                    </p>
                   </div>
                 </div>
               ))}

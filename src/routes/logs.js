@@ -104,6 +104,7 @@ router.get(
           page,
           limit,
           hasMore: false,
+          scope: { allDevices: false, deviceIds: [] },
           summary: { total: 0, INFO: 0, WARN: 0, ERROR: 0, DEBUG: 0 },
           facets: { sources: [], categories: [], levels: [], devices: [] },
         });
@@ -209,6 +210,10 @@ router.get(
       page,
       limit,
       hasMore: page * limit < total,
+      scope: {
+        allDevices: req.user.role === 'admin',
+        deviceIds: devices.map((d) => d.id),
+      },
       summary,
       facets: {
         levels: LEVELS.map((value) => ({

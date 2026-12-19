@@ -1270,6 +1270,79 @@ test('logs: filter level/sumber/kategori + summary & facets', async () => {
   assert.equal(empty.json.items.length, 0);
 });
 
+test('logs: non-admin hanya melihat log device sendiri + yang dibagikan', async () => {
+  const db2 = require('../src/db').db;
+  const port = 4800 + Math.floor(Math.random() * 90);
+  const owned = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: {
+      name: `log-own-${port}`,
+      number: '628123000444',
+      token: 'devtok-log',
+      port,
+      ownerUserId: memberA.id,
+    },
+  });
+  assert.equal(owned.status, 201);
+  const ownedId = owned.json.item.id;
+  const shared = await req('PATCH', `/api/v1/devices/${ownedId}`, {
+    token: adminToken,
+    body: { sharedWithUserId: memberB.id },
+  });
+  assert.equal(shared.status, 200);
+
+  const adminDevice = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `log-admin-${port}`, number: '628123000555', token: 'devtok-log2', port: port + 1 },
+  });
+  assert.equal(adminDevice.status, 201);
+  const adminDeviceId = adminDevice.json.item.id;
+
+  const rows = [
+    ['log_scope_own', ownedId, 'scope-own-visible'],
+    ['log_scope_admin', adminDeviceId, 'scope-admin-secret'],
+    ['log_scope_global', null, 'scope-global-secret'],
+  ];
+  for (const [id, deviceId, message] of rows) {
+    await db2
+      .prepare(
+        `INSERT INTO logs (id, device_id, level, source, category, message, detail)
+         VALUES (?, ?, 'INFO', 'controller', 'test', ?, '{}')`
+      )
+      .run(id, deviceId, message);
+  }
+
+  const tokenA = await loginAs('member-a@test.local');
+  const tokenB = await loginAs('member-b@test.local');
+
+  const viewA = await req('GET', '/api/v1/logs?q=scope-&page=1&limit=20', { token: tokenA });
+  assert.equal(viewA.status, 200);
+  assert.deepEqual(viewA.json.items.map((i) => i.id), ['log_scope_own']);
+  assert.equal(viewA.json.scope.allDevices, false);
+  assert.deepEqual(viewA.json.scope.deviceIds, [ownedId]);
+  assert.deepEqual(viewA.json.facets.devices.map((d) => d.id), [ownedId]);
+
+  // User shared melihat log device yang dibagikan, bukan device admin.
+  const viewB = await req('GET', '/api/v1/logs?q=scope-&page=1&limit=20', { token: tokenB });
+  assert.equal(viewB.status, 200);
+  assert.deepEqual(viewB.json.items.map((i) => i.id), ['log_scope_own']);
+
+  // Minta deviceId milik orang lain -> 403, bukan bocor.
+  const forbidden = await req('GET', `/api/v1/logs?deviceId=${adminDeviceId}`, { token: tokenA });
+  assert.equal(forbidden.status, 403);
+  assert.equal(forbidden.json.error.code, 'DEVICE_FORBIDDEN');
+
+  // Admin tetap melihat semuanya, termasuk log global (device_id null).
+  const viewAdmin = await req('GET', '/api/v1/logs?q=scope-&page=1&limit=20', { token: adminToken });
+  assert.equal(viewAdmin.status, 200);
+  assert.equal(viewAdmin.json.items.length, 3);
+  assert.equal(viewAdmin.json.scope.allDevices, true);
+
+  await db2.prepare("DELETE FROM logs WHERE id LIKE 'log_scope_%'").run();
+  await req('DELETE', `/api/v1/devices/${ownedId}`, { token: adminToken });
+  await req('DELETE', `/api/v1/devices/${adminDeviceId}`, { token: adminToken });
+});
+
 test('db: audit tercatat untuk aksi device', async () => {
   const count = (await db.prepare("SELECT COUNT(*) AS c FROM audit_logs WHERE action = 'device.create'").get()).c;
   assert.ok(count > 0);

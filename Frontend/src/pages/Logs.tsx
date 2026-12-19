@@ -23,6 +23,7 @@ type LogsResponse = {
   page: number;
   limit: number;
   hasMore: boolean;
+  scope?: { allDevices: boolean; deviceIds: string[] };
   summary: { total: number; DEBUG: number; INFO: number; WARN: number; ERROR: number };
   facets: {
     levels: Facet[];
@@ -137,6 +138,7 @@ export default function Logs() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
+  const [scope, setScope] = useState<{ allDevices: boolean; deviceIds: string[] } | null>(null);
 
   const [levels, setLevels] = useState<string[]>([]);
   const [sources, setSources] = useState<string[]>([]);
@@ -199,6 +201,7 @@ export default function Logs() {
       setTotal(data.total);
       setPage(data.page);
       setHasMore(Boolean(data.hasMore));
+      setScope(data.scope || null);
       if (replace) setExpanded(null);
     } catch (err: any) {
       setError(err.message);
@@ -291,6 +294,11 @@ export default function Logs() {
           <p className="text-sm text-muted mt-1">
             Klik satu baris untuk melihat detail terstruktur. Filter bisa dikombinasikan.
           </p>
+          {scope && !scope.allDevices && (
+            <p className="text-xs text-brand-700 bg-brand-50 border border-orange-100 rounded-xl px-3 py-1.5 mt-2 inline-block">
+              Menampilkan log khusus device milik Anda dan device yang dibagikan ke Anda.
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <button

@@ -412,6 +412,8 @@ Filter log:
 deviceId, level, source, category, from, to, q, page, limit
 ```
 
+**Pembatasan akses:** admin melihat semua log. User non-admin hanya menerima log dari device miliknya (`owner_user_id`) dan device yang dibagikan kepadanya (`shared_with_user_id`) — baik di endpoint daftar, facet/ringkasan, `/logs/stream`, maupun saat meminta `deviceId` device milik user lain (ditolak `403 DEVICE_FORBIDDEN`). Log tanpa device (controller global) tidak ditampilkan untuk non-admin. Response menyertakan `scope: { allDevices, deviceIds }`.
+
 - `level`, `source`, `category` menerima banyak nilai sekaligus, dipisah koma
   (mis. `level=WARN,ERROR`). Nilai `level` otomatis di-uppercase.
 - `from`/`to` menerima ISO string atau `YYYY-MM-DD`; backend menormalkannya ke
