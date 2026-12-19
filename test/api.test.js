@@ -293,6 +293,66 @@ test('api token: scope dibatasi + bisa dipakai', async () => {
   });
   assert.equal(created.status, 201);
   const rawToken = created.json.rawToken;
+  assert.equal(created.json.item.has_key, true);
+  assert.equal(created.json.item.token_hash, undefined);
+  assert.equal(created.json.item.token_encrypted, undefined);
+
+  // Daftar token tidak membocorkan hash/ciphertext, tapi menandai bisa di-reveal.
+  const listed = await req('GET', '/api/v1/api-tokens', { token: adminToken });
+  assert.equal(listed.status, 200);
+  const listItem = listed.json.items.find((t) => t.id === created.json.item.id);
+  assert.ok(listItem);
+  assert.equal(listItem.has_key, true);
+  assert.equal(listItem.token_hash, undefined);
+  assert.equal(listItem.token_encrypted, undefined);
+
+  // Raw token lama bisa diambil lagi oleh pemilik/admin.
+  const revealed = await req('GET', `/api/v1/api-tokens/${created.json.item.id}/reveal`, {
+    token: adminToken,
+  });
+  assert.equal(revealed.status, 200);
+  assert.equal(revealed.json.token, rawToken);
+
+  // Member lain tidak boleh reveal token admin.
+  const tokenA = await loginAs('member-a@test.local');
+  const forbidden = await req('GET', `/api/v1/api-tokens/${created.json.item.id}/reveal`, {
+    token: tokenA,
+  });
+  assert.equal(forbidden.status, 403);
+
+  // Member boleh reveal token miliknya sendiri.
+  const own = await req('POST', '/api/v1/api-tokens', {
+    token: tokenA,
+    body: { name: 'member-own', scopes: ['messages:read'] },
+  });
+  assert.equal(own.status, 201);
+  const ownRevealed = await req('GET', `/api/v1/api-tokens/${own.json.item.id}/reveal`, {
+    token: tokenA,
+  });
+  assert.equal(ownRevealed.status, 200);
+  assert.equal(ownRevealed.json.token, own.json.rawToken);
+
+  // Token legacy (tanpa token_encrypted) tidak bisa dipulihkan.
+  const legacyRaw = randomToken();
+  await db
+    .prepare(
+      `INSERT INTO api_tokens (id, user_id, name, token_hint, token_hash, scopes)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run('tok_legacy_test', created.json.item.user_id, 'legacy', 'legacy', sha256(legacyRaw), '[]');
+  const unrecoverable = await req('GET', '/api/v1/api-tokens/tok_legacy_test/reveal', {
+    token: adminToken,
+  });
+  assert.equal(unrecoverable.status, 409);
+  assert.equal(unrecoverable.json.error.code, 'TOKEN_NOT_RECOVERABLE');
+
+  // Token yang sudah di-revoke tidak bisa di-reveal.
+  await req('DELETE', `/api/v1/api-tokens/${own.json.item.id}`, { token: tokenA });
+  const revoked = await req('GET', `/api/v1/api-tokens/${own.json.item.id}/reveal`, {
+    token: tokenA,
+  });
+  assert.equal(revoked.status, 409);
+  assert.equal(revoked.json.error.code, 'TOKEN_REVOKED');
 
   // boleh read
   const read = await req('GET', '/api/v1/messages', { token: rawToken });

@@ -218,7 +218,11 @@ logs:read
 webhook:test
 ```
 
-API token bersifat scoped dan bisa dibatasi ke device tertentu.
+API token bersifat scoped dan bisa dibatasi ke device tertentu. Raw token
+disimpan terenkripsi (`APP_SECRET`) sehingga pemilik/admin dapat melihat dan
+menyalinnya lagi lewat `GET /api/v1/api-tokens/:id/reveal` selama token belum
+di-revoke. Token lama yang dibuat sebelum fitur ini tidak bisa dipulihkan; revoke
+lalu buat token baru satu kali.
 
 ## Endpoint utama
 

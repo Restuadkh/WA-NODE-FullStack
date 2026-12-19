@@ -4,7 +4,7 @@ const express = require('express');
 const { db, NOW_SQL } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { ApiError, asyncHandler } = require('../utils/errors');
-const { randomToken, sha256 } = require('../utils/crypto');
+const { randomToken, sha256, encrypt, decrypt } = require('../utils/crypto');
 
 const router = express.Router();
 
@@ -17,15 +17,37 @@ const ALLOWED_SCOPES = [
   'webhook:test',
 ];
 
+// Kolom yang aman dikirim ke frontend. token_hash dan token_encrypted tidak
+// pernah ikut di daftar; raw token hanya lewat endpoint /reveal.
+const PUBLIC_COLUMNS = `
+  id, user_id, name, token_hint, scopes, device_scope,
+  expires_at, last_used_at, revoked_at, created_at,
+  CASE WHEN token_encrypted IS NOT NULL AND token_encrypted <> '' THEN 1 ELSE 0 END AS has_key
+`;
+
+function publicToken(row) {
+  if (!row) return row;
+  const out = { ...row, has_key: Boolean(Number(row.has_key)) };
+  return out;
+}
+
+function canManageToken(row, user) {
+  return user.role === 'admin' || row.user_id === user.id;
+}
+
 router.get(
   '/',
   requireAuth,
   asyncHandler(async (req, res) => {
     const onlyOwn = req.user.role !== 'admin';
     const rows = onlyOwn
-      ? await db.prepare('SELECT * FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id)
-      : await db.prepare('SELECT * FROM api_tokens ORDER BY created_at DESC').all();
-    res.json({ items: rows, total: rows.length });
+      ? await db
+          .prepare(`SELECT ${PUBLIC_COLUMNS} FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC`)
+          .all(req.user.id)
+      : await db
+          .prepare(`SELECT ${PUBLIC_COLUMNS} FROM api_tokens ORDER BY created_at DESC`)
+          .all();
+    res.json({ items: rows.map(publicToken), total: rows.length });
   })
 );
 
@@ -53,15 +75,74 @@ router.post(
 
     await db.prepare(
       `INSERT INTO api_tokens
-       (id, user_id, name, token_hint, token_hash, scopes, device_scope, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, req.user.id, name, hint, sha256(raw), JSON.stringify(scopes), deviceScope, expiresAt);
+       (id, user_id, name, token_hint, token_hash, token_encrypted, scopes, device_scope, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id,
+      req.user.id,
+      name,
+      hint,
+      sha256(raw),
+      encrypt(raw, process.env.APP_SECRET),
+      JSON.stringify(scopes),
+      deviceScope,
+      expiresAt
+    );
+
+    const item = await db
+      .prepare(`SELECT ${PUBLIC_COLUMNS} FROM api_tokens WHERE id = ?`)
+      .get(id);
 
     res.status(201).json({
-      item: await db.prepare('SELECT * FROM api_tokens WHERE id = ?').get(id),
+      item: publicToken(item),
       rawToken: raw,
-      note: 'Token hanya ditampilkan sekali. Simpan di backend pihak ke-3.',
+      note: 'Token bisa dilihat lagi dari daftar token selama belum di-revoke.',
     });
+  })
+);
+
+// Tampilkan raw token yang sudah ada (didekripsi dengan APP_SECRET).
+// Hanya pemilik token atau admin yang boleh.
+router.get(
+  '/:id/reveal',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const row = await db.prepare('SELECT * FROM api_tokens WHERE id = ?').get(req.params.id);
+    if (!row) throw new ApiError(404, 'TOKEN_NOT_FOUND', 'Token tidak ditemukan.');
+    if (!canManageToken(row, req.user)) {
+      throw new ApiError(403, 'FORBIDDEN', 'Tidak boleh melihat token milik user lain.');
+    }
+    if (row.revoked_at) {
+      throw new ApiError(409, 'TOKEN_REVOKED', 'Token sudah di-revoke dan tidak bisa ditampilkan.');
+    }
+    if (!row.token_encrypted) {
+      throw new ApiError(
+        409,
+        'TOKEN_NOT_RECOVERABLE',
+        'Token lama ini dibuat sebelum fitur tampilkan token ada, jadi key aslinya tidak bisa dipulihkan. Revoke lalu buat token baru.'
+      );
+    }
+
+    let raw;
+    try {
+      raw = decrypt(row.token_encrypted, process.env.APP_SECRET);
+    } catch (e) {
+      throw new ApiError(
+        500,
+        'TOKEN_DECRYPT_FAILED',
+        'Gagal mendekripsi token. APP_SECRET kemungkinan berubah sejak token dibuat.'
+      );
+    }
+    if (sha256(raw) !== row.token_hash) {
+      throw new ApiError(
+        500,
+        'TOKEN_DECRYPT_FAILED',
+        'Token terdekripsi tidak cocok dengan hash tersimpan. Buat token baru.'
+      );
+    }
+
+    res.set('Cache-Control', 'no-store');
+    res.json({ id: row.id, token: raw });
   })
 );
 
@@ -71,7 +152,7 @@ router.delete(
   asyncHandler(async (req, res) => {
     const row = await db.prepare('SELECT * FROM api_tokens WHERE id = ?').get(req.params.id);
     if (!row) throw new ApiError(404, 'TOKEN_NOT_FOUND', 'Token tidak ditemukan.');
-    if (req.user.role !== 'admin' && row.user_id !== req.user.id) {
+    if (!canManageToken(row, req.user)) {
       throw new ApiError(403, 'FORBIDDEN', 'Tidak boleh revoke token milik user lain.');
     }
     await db.prepare(`UPDATE api_tokens SET revoked_at = ${NOW_SQL} WHERE id = ?`).run(row.id);

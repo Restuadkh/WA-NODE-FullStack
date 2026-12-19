@@ -5,6 +5,7 @@ type ApiToken = {
   id: string;
   name: string;
   token_hint: string;
+  has_key: boolean;
   scopes: string;
   device_scope: string | null;
   expires_at: string | null;
@@ -29,6 +30,9 @@ export default function TokenManagement() {
   const [deviceScope, setDeviceScope] = useState('');
   const [expiresInDays, setExpiresInDays] = useState(90);
   const [rawToken, setRawToken] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<Record<string, string>>({});
+  const [revealingId, setRevealingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -81,6 +85,46 @@ export default function TokenManagement() {
     }
   }
 
+  async function revealToken(id: string): Promise<string | null> {
+    if (revealed[id]) return revealed[id];
+    setRevealingId(id);
+    setError(null);
+    try {
+      const res = await api<{ token: string }>(`/api/v1/api-tokens/${id}/reveal`);
+      setRevealed((prev) => ({ ...prev, [id]: res.token }));
+      return res.token;
+    } catch (err: any) {
+      setError(err.message);
+      return null;
+    } finally {
+      setRevealingId(null);
+    }
+  }
+
+  async function toggleReveal(id: string) {
+    if (revealed[id]) {
+      setRevealed((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      return;
+    }
+    await revealToken(id);
+  }
+
+  async function copyToken(id: string) {
+    const value = revealed[id] || (await revealToken(id));
+    if (!value) return;
+    try {
+      await navigator.clipboard?.writeText(value);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1800);
+    } catch {
+      setError('Gagal menyalin token. Salin manual dari kolom token.');
+    }
+  }
+
   async function revokeToken(id: string) {
     const ok = window.confirm('Revoke token ini? Integrasi yang memakai token ini akan gagal.');
     if (!ok) return;
@@ -88,6 +132,11 @@ export default function TokenManagement() {
     setBusy(true);
     try {
       await api(`/api/v1/api-tokens/${id}`, { method: 'DELETE' });
+      setRevealed((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       await load();
     } catch (err: any) {
       setError(err.message);
@@ -101,7 +150,7 @@ export default function TokenManagement() {
       <div>
         <h2 className="font-bold text-lg">API Token</h2>
         <p className="text-sm text-muted">
-          Token integrasi pihak ke-3. Token hanya ditampilkan sekali saat dibuat.
+          Token integrasi pihak ke-3. Key yang sudah ada bisa dilihat dan disalin dari daftar selama belum di-revoke.
         </p>
       </div>
 
@@ -158,7 +207,7 @@ export default function TokenManagement() {
       {rawToken && (
         <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-100">
           <p className="text-sm font-semibold text-emerald-800">Token berhasil dibuat</p>
-          <p className="text-xs text-emerald-700 mt-1">Salin sekarang. Token tidak akan ditampilkan lagi.</p>
+          <p className="text-xs text-emerald-700 mt-1">Salin sekarang, atau lihat lagi kapan saja dari daftar token di bawah.</p>
           <div className="mt-3 flex gap-2">
             <input
               readOnly
@@ -207,7 +256,56 @@ export default function TokenManagement() {
                 return (
                   <tr key={t.id} className="hover:bg-brand-50/30">
                     <td className="px-5 py-3 font-semibold">{t.name}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{t.token_hint}</td>
+                    <td className="px-4 py-3 font-mono text-xs">
+                      {active ? (
+                        <div className="flex items-center gap-2 min-w-[260px]">
+                          <span className="break-all max-w-[280px]">
+                            {revealed[t.id] || t.token_hint}
+                          </span>
+                          {t.has_key ? (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => toggleReveal(t.id)}
+                                disabled={revealingId === t.id}
+                                title={revealed[t.id] ? 'Sembunyikan token' : 'Lihat token'}
+                                aria-label={revealed[t.id] ? 'Sembunyikan token' : 'Lihat token'}
+                                className="px-2 py-1 rounded-lg bg-brand-50 text-brand-700 hover:bg-brand-100 disabled:opacity-50"
+                              >
+                                {revealed[t.id] ? (
+                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                                    <line x1="1" y1="1" x2="23" y2="23" />
+                                  </svg>
+                                ) : (
+                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                  </svg>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => copyToken(t.id)}
+                                disabled={revealingId === t.id}
+                                title="Copy token"
+                                aria-label="Copy token"
+                                className="px-2 py-1 rounded-lg bg-orange-50 text-orange-700 hover:bg-orange-100 disabled:opacity-50 text-[11px] font-semibold"
+                              >
+                                {copiedId === t.id ? 'Tersalin' : 'Copy'}
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-amber-600 shrink-0" title="Token dibuat sebelum fitur tampilkan token; revoke lalu buat baru.">
+                              Tidak bisa ditampilkan
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-muted">{t.token_hint}</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-xs text-muted">{t.scopes}</td>
                     <td className="px-4 py-3">
                       <span

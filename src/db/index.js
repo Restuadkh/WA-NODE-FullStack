@@ -343,6 +343,7 @@ const SQLITE_SCHEMA_SQL = `
       name TEXT NOT NULL,
       token_hint TEXT NOT NULL,
       token_hash TEXT NOT NULL UNIQUE,
+      token_encrypted TEXT NULL,
       scopes TEXT NOT NULL DEFAULT '[]',
       device_scope TEXT NULL,
       expires_at TEXT NULL,
@@ -506,6 +507,7 @@ const MYSQL_SCHEMA_SQL = `
       name VARCHAR(191) NOT NULL,
       token_hint VARCHAR(64) NOT NULL,
       token_hash VARCHAR(64) NOT NULL UNIQUE,
+      token_encrypted TEXT NULL,
       scopes TEXT NOT NULL,
       device_scope VARCHAR(64) NULL,
       expires_at VARCHAR(40) NULL,
@@ -795,6 +797,12 @@ async function migrateMessageSender() {
   if (changed) console.log('[db] migrated messages to support pengirim grup');
 }
 
+async function migrateApiTokenEncrypted() {
+  if (await hasColumn('api_tokens', 'token_encrypted')) return;
+  await db.exec('ALTER TABLE api_tokens ADD COLUMN token_encrypted TEXT NULL');
+  console.log('[db] migrated api_tokens to support encrypted raw token');
+}
+
 async function seedSuperAdmin() {
   const email = String(
     process.env.SUPERADMIN_EMAIL || process.env.ADMIN_EMAIL || 'admin@wa.local'
@@ -850,6 +858,7 @@ async function initDb() {
     migrateChatId();
   }
   await migrateMessageSender();
+  await migrateApiTokenEncrypted();
   await seedSuperAdmin();
   return db;
 }

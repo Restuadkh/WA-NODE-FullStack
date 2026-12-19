@@ -737,17 +737,36 @@ data: {"id":"l_yyy","level":"INFO","message":"..."}`,
   {
     method: 'GET',
     path: '/api/v1/api-tokens',
-    desc: 'Daftar API token milik user (admin melihat semua).',
+    desc: 'Daftar API token milik user (admin melihat semua). Raw token tidak ikut; field has_key menandai token yang key-nya bisa di-reveal.',
     group: 'API Token',
     auth: 'JWT',
     request: `curl ${BASE_URL}/api/v1/api-tokens \\
   -H "Authorization: Bearer $TOKEN"`,
-    response: `{ "items": [{ "id": "tok_xxx", "name": "Postman", "token_hint": "wa_1234…abcd", "scopes": "[\\"messages:send\\"]", "revoked_at": null }], "total": 1 }`,
+    response: `{ "items": [{ "id": "tok_xxx", "name": "Postman", "token_hint": "wa_1234••••abcd", "has_key": true, "scopes": "[\\"messages:send\\"]", "revoked_at": null }], "total": 1 }`,
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/api-tokens/:id/reveal',
+    desc: 'Lihat raw token yang sudah ada (pemilik token atau admin). Token didekripsi ulang dari penyimpanan terenkripsi.',
+    group: 'API Token',
+    auth: 'JWT',
+    params: [{ name: 'id', in: 'path', required: true, desc: 'ID token.' }],
+    request: `curl ${BASE_URL}/api/v1/api-tokens/tok_xxx/reveal \\
+  -H "Authorization: Bearer $TOKEN"`,
+    response: `{ "id": "tok_xxx", "token": "wa_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }`,
+    errors: [
+      '403 FORBIDDEN (token milik user lain)',
+      '404 TOKEN_NOT_FOUND',
+      '409 TOKEN_REVOKED',
+      '409 TOKEN_NOT_RECOVERABLE (token lama sebelum fitur ini)'
+    ],
+    notes:
+      'Token lama yang dibuat sebelum fitur reveal tidak punya ciphertext raw sehingga tidak bisa dipulihkan; revoke lalu buat token baru satu kali.',
   },
   {
     method: 'POST',
     path: '/api/v1/api-tokens',
-    desc: 'Buat API token baru. Raw token hanya ditampilkan sekali.',
+    desc: 'Buat API token baru. Raw token dikembalikan saat dibuat dan tetap bisa dilihat lagi lewat endpoint reveal selama belum di-revoke.',
     group: 'API Token',
     auth: 'JWT',
     params: [
@@ -761,9 +780,9 @@ data: {"id":"l_yyy","level":"INFO","message":"..."}`,
   -H "Content-Type: application/json" \\
   -d '{"name":"Postman","scopes":["messages:send","messages:read"],"expiresInDays":90}'`,
     response: `{
-  "item": { "id": "tok_xxx", "name": "Postman", "scopes": "[\\"messages:send\\",\\"messages:read\\"]" },
+  "item": { "id": "tok_xxx", "name": "Postman", "has_key": true, "scopes": "[\\"messages:send\\",\\"messages:read\\"]" },
   "rawToken": "wa_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-  "note": "Token hanya ditampilkan sekali. Simpan di backend pihak ke-3."
+  "note": "Token bisa dilihat lagi dari daftar token selama belum di-revoke."
 }`,
     errors: ['400 INVALID_SCOPE'],
   },
