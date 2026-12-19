@@ -313,6 +313,12 @@ router.post(
       detail: {
         type: message.type,
         waMessageId: message.wa_message_id,
+        chatId: message.chat_id,
+        number: message.number,
+        direction: message.direction,
+        source: message.source,
+        status: message.status,
+        hasMedia: Boolean(message.media_path),
         fromMe,
         ...(senderNumber || senderLid || senderName
           ? { sender: { number: senderNumber, lid: senderLid, name: senderName } }
@@ -360,6 +366,23 @@ router.post(
         jid: existing.chat_id || null,
         fromMe: existing.direction === 'out',
         messageId: existing.id,
+      }).catch(() => {});
+      logEvent({
+        deviceId: device.id,
+        level: 'INFO',
+        source: 'device',
+        category: 'message',
+        message: `Status pesan ${body.waMessageId} berubah: ${existing.status} -> ${status}`,
+        detail: {
+          type: existing.type,
+          waMessageId: body.waMessageId,
+          chatId: existing.chat_id,
+          number: existing.number,
+          previousStatus: existing.status,
+          status,
+          fromMe: existing.direction === 'out',
+          messageId: existing.id,
+        },
       }).catch(() => {});
     }
     res.json({ ok: true, updated: info.changes });

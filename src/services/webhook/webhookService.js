@@ -11,6 +11,15 @@ function signPayload(payload, token) {
   return crypto.createHmac('sha256', String(token || '')).update(raw).digest('hex');
 }
 
+/** Host tujuan webhook saja (tanpa path/query) untuk keterangan log. */
+function webhookHost(url) {
+  try {
+    return new URL(String(url)).host || null;
+  } catch {
+    return null;
+  }
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -123,6 +132,7 @@ async function deliverWebhook({ device, event, payload, webhookKey = 'webhook1',
 
   const attemptLogs = [];
   let lastError = null;
+  const targetHost = webhookHost(url);
 
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
@@ -153,7 +163,17 @@ async function deliverWebhook({ device, event, payload, webhookKey = 'webhook1',
         source: 'webhook',
         category: 'webhook',
         message: `${webhookKey} attempt ${attempt}/${attempts} -> ${res.status}`,
-        detail: { event: webhookEvent, eventId, attempt, status: res.status, ok },
+        detail: {
+          event: webhookEvent,
+          eventId,
+          webhook: webhookKey,
+          host: targetHost,
+          attempt,
+          attempts,
+          status: res.status,
+          statusText: res.statusText,
+          ok,
+        },
       });
 
       if (ok) {
@@ -172,7 +192,15 @@ async function deliverWebhook({ device, event, payload, webhookKey = 'webhook1',
         source: 'webhook',
         category: 'webhook',
         message: `${webhookKey} attempt ${attempt}/${attempts} gagal`,
-        detail: { event: webhookEvent, eventId, attempt, error: e.message || String(e) },
+        detail: {
+          event: webhookEvent,
+          eventId,
+          webhook: webhookKey,
+          host: targetHost,
+          attempt,
+          attempts,
+          error: e.message || String(e),
+        },
       });
     }
 

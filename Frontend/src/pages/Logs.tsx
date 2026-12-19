@@ -108,20 +108,319 @@ function prettyDetail(detail: string | null): string {
   }
 }
 
-function detailEntries(detail: string | null): Array<{ key: string; value: string }> {
-  if (!detail) return [];
-  try {
-    const parsed = JSON.parse(detail);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return [{ key: 'value', value: String(parsed) }];
+const DETAIL_KEY_LABEL: Record<string, string> = {
+  action: 'Aksi',
+  name: 'Nama',
+  pmName: 'Nama PM2',
+  port: 'Port',
+  ownerUserId: 'ID Pemilik',
+  sharedWithUserId: 'Dibagikan ke User',
+  userId: 'ID User',
+  newUserId: 'ID User Baru',
+  targetUserId: 'ID User Target',
+  email: 'Email',
+  role: 'Role',
+  status: 'Status',
+  passwordChanged: 'Password Diubah',
+  type: 'Tipe',
+  waMessageId: 'ID Pesan WhatsApp',
+  wa_message_id: 'ID Pesan WhatsApp',
+  chatid: 'ID Pesan WhatsApp (chatid)',
+  fromMe: 'Dari Saya',
+  from_me: 'Dari Saya',
+  sender: 'Pengirim',
+  senderName: 'Nama Pengirim',
+  senderNumber: 'Nomor Pengirim',
+  senderLid: 'LID Pengirim',
+  sender_jid: 'JID Pengirim',
+  sender_name: 'Nama Pengirim',
+  number: 'Nomor',
+  lid: 'LID',
+  chatId: 'JID Chat',
+  chat_id: 'JID Chat',
+  jid: 'JID Chat',
+  hasMedia: 'Ada Media',
+  source: 'Sumber',
+  direction: 'Arah',
+  body: 'Isi Pesan',
+  caption: 'Caption',
+  mediaMime: 'MIME Media',
+  mediaPath: 'Path Media',
+  mediaSize: 'Ukuran Media',
+  fileName: 'Nama File',
+  attempt: 'Percobaan',
+  attempts: 'Daftar Percobaan',
+  ok: 'Berhasil',
+  statusText: 'Status HTTP',
+  event: 'Event',
+  eventId: 'ID Event',
+  webhook: 'Slot Webhook',
+  host: 'Host Tujuan',
+  error: 'Error',
+  campaignId: 'ID Campaign',
+  campaignName: 'Nama Campaign',
+  previousStatus: 'Status Sebelumnya',
+  previous_status: 'Status Sebelumnya',
+  messageId: 'ID Pesan Internal',
+  internal_id: 'ID Internal',
+  push_name: 'Nama Pengirim',
+  deleted: 'Dihapus',
+  counts: 'Rincian',
+  olderThanDays: 'Lebih Lama Dari (hari)',
+  executed: 'Dijalankan',
+  timestamp: 'Waktu',
+  total: 'Total',
+  pending: 'Menunggu',
+  sent: 'Terkirim',
+  delivered: 'Sampai',
+  read: 'Dibaca',
+  failed: 'Gagal',
+  skipped: 'Dilewati'
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  sent: 'Terkirim',
+  delivered: 'Sampai',
+  read: 'Dibaca',
+  failed: 'Gagal',
+  pending: 'Menunggu',
+  skipped: 'Dilewati',
+  draft: 'Draft',
+  running: 'Berjalan',
+  paused: 'Dijeda',
+  completed: 'Selesai',
+  canceled: 'Dibatalkan',
+  active: 'Aktif',
+  inactive: 'Nonaktif',
+  connected: 'Terhubung',
+  disconnected: 'Terputus',
+  ok: 'Sukses',
+  error: 'Gagal'
+};
+
+const STATUS_TONE: Record<string, string> = {
+  sent: 'bg-emerald-50 text-emerald-700',
+  delivered: 'bg-emerald-50 text-emerald-700',
+  read: 'bg-sky-50 text-sky-700',
+  failed: 'bg-rose-50 text-rose-700',
+  error: 'bg-rose-50 text-rose-700',
+  pending: 'bg-amber-50 text-amber-700',
+  skipped: 'bg-slate-100 text-slate-600',
+  draft: 'bg-slate-100 text-slate-600',
+  running: 'bg-emerald-50 text-emerald-700',
+  paused: 'bg-amber-50 text-amber-700',
+  completed: 'bg-sky-50 text-sky-700',
+  canceled: 'bg-rose-50 text-rose-700',
+  active: 'bg-emerald-50 text-emerald-700',
+  inactive: 'bg-slate-100 text-slate-600',
+  connected: 'bg-emerald-50 text-emerald-700',
+  disconnected: 'bg-rose-50 text-rose-700',
+  ok: 'bg-emerald-50 text-emerald-700'
+};
+
+function detailKeyLabel(key: string): string {
+  if (DETAIL_KEY_LABEL[key]) return DETAIL_KEY_LABEL[key];
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function isStatusKey(key: string): boolean {
+  return /^(status|previous_?status|state|result)$/i.test(key);
+}
+
+function isDateLikeKey(key: string): boolean {
+  return /(_at|At|time|timestamp|tanggal|waktu)$/i.test(key);
+}
+
+function formatScalar(key: string, value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
+  if (typeof value === 'string') {
+    if (value === '') return '—';
+    if (isDateLikeKey(key) || /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value)) {
+      const formatted = fmtDateTime(value);
+      if (formatted && formatted !== value) return `${formatted} (${value})`;
     }
-    return Object.entries(parsed).map(([key, value]) => ({
-      key,
-      value: value === null ? 'null' : typeof value === 'object' ? JSON.stringify(value) : String(value)
-    }));
-  } catch {
-    return [];
+    return value;
   }
+  return String(value);
+}
+
+function valueToCopyText(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') return JSON.stringify(value, null, 2);
+  return String(value);
+}
+
+type CopyFn = (text: string, key: string) => void;
+
+function CopyValueButton({
+  text,
+  copyKey,
+  copiedKey,
+  onCopy
+}: {
+  text: string;
+  copyKey: string;
+  copiedKey: string | null;
+  onCopy: CopyFn;
+}) {
+  if (!text) return null;
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onCopy(text, copyKey);
+      }}
+      className="shrink-0 px-1.5 py-0.5 rounded-md border border-orange-100 bg-white text-[10px] font-semibold text-muted hover:text-brand-700 hover:bg-brand-50 opacity-60 group-hover:opacity-100 transition"
+      title="Salin nilai ini"
+    >
+      {copiedKey === copyKey ? '✓' : 'Salin'}
+    </button>
+  );
+}
+
+function DetailValue({
+  fieldKey,
+  value,
+  depth,
+  path,
+  copiedKey,
+  onCopy
+}: {
+  fieldKey: string;
+  value: unknown;
+  depth: number;
+  path: string;
+  copiedKey: string | null;
+  onCopy: CopyFn;
+}) {
+  if (Array.isArray(value)) {
+    if (!value.length) return <span className="text-xs text-muted">—</span>;
+    return (
+      <div className="space-y-1.5">
+        {value.map((item, idx) => {
+          const itemPath = `${path}.${idx}`;
+          const complex = item !== null && typeof item === 'object';
+          return (
+            <div key={itemPath} className="rounded-lg border border-orange-100 bg-white/80 px-2.5 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase text-muted">Item {idx + 1}</p>
+                <CopyValueButton
+                  text={valueToCopyText(item)}
+                  copyKey={itemPath}
+                  copiedKey={copiedKey}
+                  onCopy={onCopy}
+                />
+              </div>
+              <div className="mt-1">
+                {complex ? (
+                  <DetailValue
+                    fieldKey={fieldKey}
+                    value={item}
+                    depth={depth + 1}
+                    path={itemPath}
+                    copiedKey={copiedKey}
+                    onCopy={onCopy}
+                  />
+                ) : (
+                  <span className="text-xs text-ink break-words">{formatScalar(fieldKey, item)}</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (!entries.length) return <span className="text-xs text-muted">—</span>;
+    return (
+      <div className="rounded-xl border border-orange-100 bg-brand-50/40 p-2.5 space-y-2">
+        {entries.map(([key, child]) => (
+          <div key={key} className="grid grid-cols-1 sm:grid-cols-[minmax(120px,190px)_1fr] gap-1 sm:gap-2 items-start">
+            <p className="text-[11px] font-bold text-muted break-words" title={key}>
+              {detailKeyLabel(key)}
+            </p>
+            <div className="min-w-0">
+              <DetailValue
+                fieldKey={key}
+                value={child}
+                depth={depth + 1}
+                path={`${path}.${key}`}
+                copiedKey={copiedKey}
+                onCopy={onCopy}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  const keyLower = fieldKey.toLowerCase();
+  const statusText = typeof value === 'string' ? value.toLowerCase() : '';
+  const statusLabel = isStatusKey(fieldKey) ? STATUS_LABEL[statusText] : undefined;
+  const isErrorKey = /error/i.test(fieldKey) && value !== null && value !== undefined && value !== '';
+  const isMono = /(id|jid|chat|number|hash|signature|path|url)$/i.test(fieldKey) && !isDateLikeKey(fieldKey);
+  const display = formatScalar(fieldKey, value);
+  const rawText = valueToCopyText(value);
+
+  if (statusLabel) {
+    return (
+      <span className="group inline-flex flex-wrap items-center gap-1.5">
+        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${STATUS_TONE[statusText] || 'bg-slate-100 text-slate-600'}`}>
+          {statusLabel}
+        </span>
+        <span className="text-[10px] text-muted font-mono">{typeof value === 'string' ? value : ''}</span>
+        <CopyValueButton text={rawText} copyKey={path} copiedKey={copiedKey} onCopy={onCopy} />
+      </span>
+    );
+  }
+
+  if (isErrorKey) {
+    return (
+      <span className="group flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5">
+        <span className="text-xs text-rose-700 break-words font-medium whitespace-pre-wrap">{display}</span>
+        <CopyValueButton text={rawText} copyKey={path} copiedKey={copiedKey} onCopy={onCopy} />
+      </span>
+    );
+  }
+
+  return (
+    <span className="group flex items-start justify-between gap-2">
+      <span
+        className={`text-xs text-ink break-words whitespace-pre-wrap ${
+          isMono ? 'font-mono text-[11px]' : ''
+        } ${keyLower === 'body' || keyLower === 'caption' ? 'max-h-52 overflow-y-auto' : ''}`}
+      >
+        {display}
+      </span>
+      <CopyValueButton text={rawText} copyKey={path} copiedKey={copiedKey} onCopy={onCopy} />
+    </span>
+  );
+}
+
+function parseDetail(detail: string | null): { ok: boolean; value: unknown } {
+  if (!detail) return { ok: true, value: {} };
+  try {
+    return { ok: true, value: JSON.parse(detail) };
+  } catch {
+    return { ok: false, value: detail };
+  }
+}
+
+function detailEntriesCount(detail: string | null): number {
+  const parsed = parseDetail(detail);
+  if (!parsed.ok) return 1;
+  if (Array.isArray(parsed.value)) return parsed.value.length;
+  if (parsed.value && typeof parsed.value === 'object') return Object.keys(parsed.value as object).length;
+  return 1;
 }
 
 const LEVEL_CHIP: Record<string, string> = {
@@ -260,16 +559,23 @@ export default function Logs() {
     };
   }, []);
 
-  async function copyDetail(log: Log) {
-    const text = prettyDetail(log.detail);
+  async function copyText(text: string, key: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setCopiedId(log.id);
+      setCopiedId(key);
       if (copyTimer.current) window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopiedId(null), 1500);
     } catch {
-      setError('Gagal menyalin detail ke clipboard.');
+      setError('Gagal menyalin ke clipboard.');
     }
+  }
+
+  async function copyDetail(log: Log) {
+    await copyText(prettyDetail(log.detail), log.id);
+  }
+
+  async function copyMessage(log: Log) {
+    await copyText(log.message || '', `${log.id}:message`);
   }
 
   const activeFilterCount =
@@ -537,7 +843,15 @@ export default function Logs() {
               {!loading &&
                 logs.map((l) => {
                   const isOpen = expanded === l.id;
-                  const entries = isOpen ? detailEntries(l.detail) : [];
+                  const parsed = isOpen ? parseDetail(l.detail) : null;
+                  const detailObj =
+                    parsed?.ok &&
+                    parsed.value !== null &&
+                    typeof parsed.value === 'object' &&
+                    !Array.isArray(parsed.value)
+                      ? (parsed.value as Record<string, unknown>)
+                      : null;
+                  const entryCount = isOpen ? detailEntriesCount(l.detail) : 0;
                   return (
                     <Fragment key={l.id}>
                       <tr
@@ -578,16 +892,73 @@ export default function Logs() {
                         <tr className="bg-[#FFFCFA]">
                           <td colSpan={6} className="px-5 py-5">
                             <div className="space-y-4">
+                              {/* Keterangan utama log */}
+                              <div className="rounded-2xl border border-orange-100 bg-white p-4 flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="text-[10px] uppercase font-bold text-muted tracking-wider">Keterangan</p>
+                                  <p className="text-sm font-semibold text-ink mt-1 whitespace-pre-wrap break-words">
+                                    {l.message}
+                                  </p>
+                                </div>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    copyMessage(l);
+                                  }}
+                                  className="shrink-0 px-2.5 py-1.5 rounded-lg border border-orange-100 bg-white text-[11px] font-semibold text-muted hover:bg-brand-50 hover:text-brand-700"
+                                >
+                                  {copiedId === `${l.id}:message` ? 'Tersalin ✓' : 'Salin pesan'}
+                                </button>
+                              </div>
+
                               <div className="flex flex-wrap items-center gap-2 text-xs">
-                                <span className="px-2 py-0.5 rounded-full bg-white border border-orange-100 text-muted font-mono">
-                                  {l.id}
-                                </span>
-                                <span className="px-2 py-0.5 rounded-full bg-white border border-orange-100 text-muted">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    copyText(l.id, `${l.id}:logid`);
+                                  }}
+                                  className="px-2 py-0.5 rounded-full bg-white border border-orange-100 text-muted font-mono hover:border-brand-300"
+                                  title="Salin ID log"
+                                >
+                                  {copiedId === `${l.id}:logid` ? 'ID tersalin ✓' : l.id}
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (l.device_id) setDeviceId(l.device_id);
+                                  }}
+                                  disabled={!l.device_id}
+                                  className={`px-2 py-0.5 rounded-full bg-white border border-orange-100 ${
+                                    l.device_id ? 'text-muted hover:border-brand-300 hover:text-brand-700' : 'text-muted/60 cursor-default'
+                                  }`}
+                                  title={l.device_id ? 'Klik untuk filter device ini' : 'Log level controller (tanpa device)'}
+                                >
                                   {l.deviceName || 'controller'}
-                                </span>
-                                <span className="px-2 py-0.5 rounded-full bg-white border border-orange-100 text-muted">
-                                  {labelOf(SOURCE_LABEL, l.source)} / {labelOf(CATEGORY_LABEL, l.category)}
-                                </span>
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSources((prev) => toggleValue(prev, l.source));
+                                  }}
+                                  className={`px-2 py-0.5 rounded-full bg-white border border-orange-100 hover:border-brand-300 ${
+                                    sources.includes(l.source) ? 'text-brand-700 ring-2 ring-brand-100' : 'text-muted'
+                                  }`}
+                                  title="Klik untuk filter sumber ini"
+                                >
+                                  {labelOf(SOURCE_LABEL, l.source)}
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setCategories((prev) => toggleValue(prev, l.category));
+                                  }}
+                                  className={`px-2 py-0.5 rounded-full bg-white border border-orange-100 hover:border-brand-300 ${
+                                    categories.includes(l.category) ? 'text-brand-700 ring-2 ring-brand-100' : 'text-muted'
+                                  }`}
+                                  title="Klik untuk filter kategori ini"
+                                >
+                                  {labelOf(CATEGORY_LABEL, l.category)}
+                                </button>
                                 <span className="px-2 py-0.5 rounded-full bg-white border border-orange-100 text-muted font-mono">
                                   {fmtDateTime(l.created_at)} WIB
                                 </span>
@@ -613,22 +984,64 @@ export default function Logs() {
                                 </div>
                               </div>
 
-                              {!rawView && entries.length > 0 ? (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                                  {entries.map((entry) => (
-                                    <div
-                                      key={entry.key}
-                                      className="rounded-xl border border-orange-100 bg-white px-3 py-2"
-                                    >
-                                      <p className="text-[10px] uppercase font-bold text-muted">{entry.key}</p>
-                                      <p className="text-xs text-ink break-words font-mono mt-0.5">{entry.value}</p>
-                                    </div>
-                                  ))}
-                                </div>
+                              {!rawView && parsed?.ok && detailObj ? (
+                                Object.keys(detailObj).length > 0 ? (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                                    {Object.entries(detailObj).map(([key, value]) => {
+                                      const complex =
+                                        value !== null &&
+                                        typeof value === 'object' &&
+                                        (Array.isArray(value)
+                                          ? value.length > 0
+                                          : Object.keys(value as object).length > 0);
+                                      const wide =
+                                        complex ||
+                                        ['body', 'caption', 'message', 'error', 'errors', 'detail'].includes(key);
+                                      const isError = /error/i.test(key);
+                                      const label = detailKeyLabel(key);
+                                      return (
+                                        <div
+                                          key={key}
+                                          className={`group rounded-xl border bg-white px-3 py-2.5 ${
+                                            isError ? 'border-rose-200' : 'border-orange-100'
+                                          } ${wide ? 'sm:col-span-2 xl:col-span-3' : ''}`}
+                                        >
+                                          <div className="flex items-baseline justify-between gap-2 mb-1">
+                                            <p className="text-[10px] uppercase font-bold text-muted" title={key}>
+                                              {label}
+                                            </p>
+                                            {label !== key && (
+                                              <span className="text-[10px] font-mono text-muted/60 truncate" title={key}>
+                                                {key}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <DetailValue
+                                            fieldKey={key}
+                                            value={value}
+                                            depth={0}
+                                            path={`${l.id}:${key}`}
+                                            copiedKey={copiedId}
+                                            onCopy={copyText}
+                                          />
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  <div className="rounded-xl border border-dashed border-orange-100 bg-white px-4 py-3 text-xs text-muted">
+                                    Tidak ada detail tambahan untuk log ini.
+                                  </div>
+                                )
                               ) : (
-                                <pre className="bg-[#1f1a17] text-[#FBE9DD] rounded-2xl p-4 text-xs overflow-x-auto whitespace-pre-wrap break-words max-h-80">
-                                  {prettyDetail(l.detail)}
-                                </pre>
+                                <div className="space-y-2">
+                                  <p className="text-[10px] uppercase font-bold text-muted">
+                                    Detail mentah ({entryCount} field)
+                                  </p>
+                                  <pre className="bg-[#1f1a17] text-[#FBE9DD] rounded-2xl p-4 text-xs overflow-x-auto whitespace-pre-wrap break-words max-h-80">
+                                    {parsed?.ok ? prettyDetail(l.detail) : String(parsed?.value ?? '')}
+                                  </pre>
+                                </div>
                               )}
                             </div>
                           </td>

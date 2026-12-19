@@ -428,6 +428,13 @@ deviceId, level, source, category, from, to, q, page, limit
 - Respons berisi `items`, `total`, `page`, `limit`, `hasMore`, `summary`
   (jumlah per level, dihitung tanpa filter level) dan `facets`
   (`levels`, `sources`, `categories`, `devices`) untuk membangun filter bertingkat.
+- `detail` berisi JSON terstruktur per log; detail untuk pesan masuk memuat
+  `type`, `waMessageId`, `chatId`, `number`, `direction`, `source`, `status`,
+  `hasMedia`, `fromMe`, serta `sender` bila pesan grup. Perubahan status (ACK)
+  juga dicatat sebagai log (`source=device`, `category=message`) dengan status
+  sebelumnya/terbaru. Log webhook memuat `webhook` (slot), `host` tujuan,
+  `event`, `eventId`, `attempt`, `status`, `ok`/`error`. Log blast memuat
+  `campaignId`, `campaignName`, dan detail jadwal/limit saat start.
 
 ```json
 {

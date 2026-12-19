@@ -347,7 +347,16 @@ async function startCampaign(campaign) {
     source: 'controller',
     category: 'blast',
     message: `Blast "${campaign.name}" dimulai${due ? '' : ` pada ${scheduledAt} UTC`}`,
-    detail: { campaignId: campaign.id, action: 'blast.start' },
+    detail: {
+      campaignId: campaign.id,
+      campaignName: campaign.name,
+      action: 'blast.start',
+      total: counts.total,
+      delayMin: campaign.delay_min,
+      delayMax: campaign.delay_max,
+      dailyLimit: campaign.daily_limit,
+      scheduledAt: campaign.scheduled_at || null,
+    },
   });
 
   return getCampaign(campaign.id);
@@ -366,7 +375,7 @@ async function pauseCampaign(campaign) {
     source: 'controller',
     category: 'blast',
     message: `Blast "${campaign.name}" dijeda`,
-    detail: { campaignId: campaign.id, action: 'blast.pause' },
+    detail: { campaignId: campaign.id, campaignName: campaign.name, action: 'blast.pause' },
   });
   return getCampaign(campaign.id);
 }
@@ -388,7 +397,7 @@ async function resumeCampaign(campaign) {
     source: 'controller',
     category: 'blast',
     message: `Blast "${campaign.name}" dilanjutkan`,
-    detail: { campaignId: campaign.id, action: 'blast.resume' },
+    detail: { campaignId: campaign.id, campaignName: campaign.name, action: 'blast.resume' },
   });
   return getCampaign(campaign.id);
 }
@@ -413,7 +422,7 @@ async function cancelCampaign(campaign) {
     source: 'controller',
     category: 'blast',
     message: `Blast "${campaign.name}" dihentikan`,
-    detail: { campaignId: campaign.id, action: 'blast.cancel' },
+    detail: { campaignId: campaign.id, campaignName: campaign.name, action: 'blast.cancel' },
   });
   return getCampaign(campaign.id);
 }

@@ -185,7 +185,13 @@ GET  /api/v1/media/:messageId
 - live tail menggunakan SSE dengan dedupe id dan pause/resume
 - pagination "Muat 50 log lagi" (`hasMore`)
 - ringkasan filter aktif + reset filter
-- expand detail: kartu key/value terstruktur, toggle JSON mentah, dan tombol salin detail
+- expand detail log: panel **Keterangan** berisi pesan lengkap (bisa disalin),
+  kartu field terstruktur dengan label Indonesia + warna status (`Terkirim`,
+  `Sampai`, `Dibaca`, `Gagal`, dll.), error ditonjolkan, nilai kompleks
+  (objek/array) dirender bertingkat, format waktu lokal, salin per field &
+  seluruh JSON, toggle JSON mentah
+- chip ID log / device / sumber / kategori di detail bisa diklik untuk menyalin
+  ID atau langsung memfilter daftar log
 - tab kategori dipindah ke filter lanjutan: audit, message, baileys, webhook, retention
 
 Endpoint terkait:
@@ -288,6 +294,5 @@ Komponen sebaiknya tetap konsisten:
 ## Halaman yang belum lengkap
 
 - detail media preview/unduh di Riwayat Pesan
-- expand JSON detail di Logs
 - polish shadcn/ui
 - role switcher / UI berbasis role lebih lengkap
