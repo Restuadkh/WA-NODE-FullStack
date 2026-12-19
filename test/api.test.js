@@ -1004,6 +1004,200 @@ test('message queue: device offline -> job tetap pending, attempts tidak habis',
   await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
 });
 
+test('blast: campaign bertahap, jeda acak, selesai, pause/resume, retry, akses', async () => {
+  const { processBlastTick, sqlTime } = require('../src/services/blast/blastService');
+  const port = 4600 + Math.floor(Math.random() * 90);
+  const device = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `blast-${port}`, number: '628123000666', token: 'devtok-blast', port },
+  });
+  assert.equal(device.status, 201);
+  const deviceId = device.json.item.id;
+
+  const recipientA = { chatId: '628123000111@s.whatsapp.net', name: 'Budi' };
+  const recipientB = { chatId: '628123000222@s.whatsapp.net', name: 'Siti' };
+
+  const created = await req('POST', '/api/v1/blast/campaigns', {
+    token: adminToken,
+    body: {
+      deviceId,
+      name: 'Promo Uji',
+      type: 'text',
+      message: 'Halo {{nama}}, ini promo.',
+      recipients: [recipientA, recipientB],
+      delayMin: 1,
+      delayMax: 1,
+      startNow: true,
+    },
+  });
+  assert.equal(created.status, 201);
+  const campaignId = created.json.item.id;
+  assert.equal(created.json.item.status, 'running');
+  assert.equal(created.json.item.total, 2);
+  assert.equal(created.json.item.pending, 2);
+
+  // Tick pertama: hanya SATU penerima yang masuk antrean (bukan loop semua).
+  await processBlastTick({ checkDevice: false });
+  let messages = await db
+    .prepare("SELECT * FROM messages WHERE device_id = ? AND source = 'rest_api' ORDER BY created_at ASC")
+    .all(deviceId);
+  assert.equal(messages.length, 1);
+  const firstBody = messages[0].body;
+  assert.ok(['Halo Budi, ini promo.', 'Halo Siti, ini promo.'].includes(firstBody));
+
+  // Jeda 1 detik belum lewat, jadi tick berikutnya tidak menambah pesan.
+  await processBlastTick({ checkDevice: false });
+  messages = await db
+    .prepare("SELECT * FROM messages WHERE device_id = ? AND source = 'rest_api' ORDER BY created_at ASC")
+    .all(deviceId);
+  assert.equal(messages.length, 1);
+
+  // Paksa jatuh tempo -> penerima kedua masuk antrean.
+  await db.prepare('UPDATE blast_campaigns SET next_send_at = ? WHERE id = ?').run(sqlTime(-5000), campaignId);
+  await processBlastTick({ checkDevice: false });
+  messages = await db
+    .prepare("SELECT * FROM messages WHERE device_id = ? AND source = 'rest_api' ORDER BY created_at ASC")
+    .all(deviceId);
+  assert.equal(messages.length, 2);
+  assert.deepEqual(
+    messages.map((m) => m.body).sort(),
+    ['Halo Budi, ini promo.', 'Halo Siti, ini promo.'].sort()
+  );
+
+  // Semua pesan sukses -> status penerima & campaign ikut selesai.
+  await db
+    .prepare("UPDATE messages SET status = 'sent' WHERE device_id = ?")
+    .run(deviceId);
+  await processBlastTick({ checkDevice: false });
+  const done = await db.prepare('SELECT * FROM blast_campaigns WHERE id = ?').get(campaignId);
+  assert.equal(done.status, 'completed');
+
+  const detail = await req('GET', `/api/v1/blast/campaigns/${campaignId}?limit=100`, { token: adminToken });
+  assert.equal(detail.status, 200);
+  assert.equal(detail.json.recipients.total, 2);
+  assert.ok(detail.json.recipients.items.every((r) => r.status === 'sent'));
+
+  // Member lain tidak boleh mengelola blast device ini.
+  const memberToken = await loginAs('member-a@test.local');
+  const forbidden = await req('POST', '/api/v1/blast/campaigns', {
+    token: memberToken,
+    body: {
+      deviceId,
+      name: 'Nekat',
+      message: 'halo',
+      recipients: [recipientA],
+    },
+  });
+  assert.equal(forbidden.status, 403);
+  assert.equal(forbidden.json.error.code, 'DEVICE_FORBIDDEN');
+
+  // Pause -> tidak ada pengiriman baru; resume -> jalan lagi.
+  const pausedCampaign = await req('POST', '/api/v1/blast/campaigns', {
+    token: adminToken,
+    body: {
+      deviceId,
+      name: 'Pause Uji',
+      message: 'Halo {{nama}}',
+      recipients: [recipientA],
+      delayMin: 1,
+      delayMax: 1,
+      startNow: true,
+    },
+  });
+  assert.equal(pausedCampaign.status, 201);
+  const pausedId = pausedCampaign.json.item.id;
+  const paused = await req('POST', `/api/v1/blast/campaigns/${pausedId}/pause`, {
+    token: adminToken,
+    body: {},
+  });
+  assert.equal(paused.status, 200);
+  assert.equal(paused.json.item.status, 'paused');
+  await processBlastTick({ checkDevice: false });
+  const pausedJobs = await db
+    .prepare('SELECT COUNT(*) AS c FROM message_jobs WHERE id IN (SELECT message_id FROM blast_recipients WHERE campaign_id = ?)')
+    .get(pausedId);
+  assert.equal(Number(pausedJobs.c), 0);
+
+  const resumed = await req('POST', `/api/v1/blast/campaigns/${pausedId}/resume`, {
+    token: adminToken,
+    body: {},
+  });
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.json.item.status, 'running');
+  await processBlastTick({ checkDevice: false });
+  const resumedJob = await db
+    .prepare('SELECT COUNT(*) AS c FROM message_jobs WHERE id IN (SELECT message_id FROM blast_recipients WHERE campaign_id = ?)')
+    .get(pausedId);
+  assert.equal(Number(resumedJob.c), 1);
+
+  // Retry penerima gagal.
+  const retryCampaign = await req('POST', '/api/v1/blast/campaigns', {
+    token: adminToken,
+    body: {
+      deviceId,
+      name: 'Retry Uji',
+      message: 'Halo {{nama}}',
+      recipients: [recipientB],
+      delayMin: 1,
+      delayMax: 1,
+      startNow: true,
+    },
+  });
+  assert.equal(retryCampaign.status, 201);
+  const retryId = retryCampaign.json.item.id;
+  await processBlastTick({ checkDevice: false });
+  const retryMessage = await db
+    .prepare(
+      `SELECT m.* FROM messages m
+       JOIN blast_recipients r ON r.message_id = m.id
+       WHERE r.campaign_id = ?`
+    )
+    .get(retryId);
+  assert.ok(retryMessage);
+  await db.prepare("UPDATE messages SET status = 'failed' WHERE id = ?").run(retryMessage.id);
+  await processBlastTick({ checkDevice: false });
+  const failedCampaign = await db.prepare('SELECT * FROM blast_campaigns WHERE id = ?').get(retryId);
+  assert.equal(failedCampaign.status, 'completed');
+
+  const retried = await req('POST', `/api/v1/blast/campaigns/${retryId}/retry-failed`, {
+    token: adminToken,
+    body: {},
+  });
+  assert.equal(retried.status, 200);
+  assert.equal(retried.json.item.status, 'running');
+  assert.equal(retried.json.item.pending, 1);
+  await processBlastTick({ checkDevice: false });
+  const retriedMessages = await db
+    .prepare('SELECT COUNT(*) AS c FROM messages WHERE device_id = ?')
+    .get(deviceId);
+  assert.ok(Number(retriedMessages.c) >= 1);
+
+  // Jadwal di masa depan tidak langsung mengirim.
+  const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const scheduled = await req('POST', '/api/v1/blast/campaigns', {
+    token: adminToken,
+    body: {
+      deviceId,
+      name: 'Jadwal Uji',
+      message: 'Halo {{nama}}',
+      recipients: [recipientA],
+      delayMin: 1,
+      delayMax: 1,
+      scheduledAt: future,
+      startNow: true,
+    },
+  });
+  assert.equal(scheduled.status, 201);
+  const scheduledId = scheduled.json.item.id;
+  const before = await db.prepare('SELECT COUNT(*) AS c FROM messages WHERE device_id = ?').get(deviceId);
+  await processBlastTick({ checkDevice: false });
+  const after = await db.prepare('SELECT COUNT(*) AS c FROM messages WHERE device_id = ?').get(deviceId);
+  assert.equal(Number(after.c), Number(before.c));
+  assert.equal((await db.prepare('SELECT * FROM blast_campaigns WHERE id = ?').get(scheduledId)).status, 'running');
+
+  await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
+});
+
 test('users/shareable: mengembalikan user aktif selain diri sendiri', async () => {
   const res = await req('GET', '/api/v1/users/shareable', { token: adminToken });
   assert.equal(res.status, 200);

@@ -20,7 +20,9 @@ const auditRouter = require('./routes/audit');
 const mediaRouter = require('./routes/media');
 const systemRouter = require('./routes/system');
 const usersRouter = require('./routes/users');
+const blastRouter = require('./routes/blast');
 const { startMessageWorker } = require('./services/messages/messageQueue');
+const { startBlastScheduler } = require('./services/blast/blastService');
 const { startRetentionScheduler } = require('./services/retention/retentionService');
 const { securityHeaders, apiLimiter } = require('./middleware/security');
 
@@ -49,6 +51,7 @@ function createApp() {
   app.use('/api/v1/media', mediaRouter);
   app.use('/api/v1/system', systemRouter);
   app.use('/api/v1/users', usersRouter);
+  app.use('/api/v1/blast', blastRouter);
 
   app.use(notFound);
   app.use(errorHandler);
@@ -82,6 +85,7 @@ if (require.main === module) {
       process.exit(1);
     }
     startMessageWorker(2000);
+    startBlastScheduler(5000);
     startRetentionScheduler();
 
     // Restore device yang ditandai auto_start (setelah server listen).

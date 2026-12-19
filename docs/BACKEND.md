@@ -50,6 +50,7 @@ backend root/
       devices.js                  # CRUD device + PM2 action
       wa.js                       # QR, pairing, status, logout
       messages.js                 # text/media/messages
+      blast.js                    # campaign blast bertahap
       media.js                    # download media
       webhooks.js                 # webhook test per device
       logs.js                     # logs + log stream (SSE)
@@ -66,6 +67,7 @@ backend root/
       pm2/deviceProcess.js        # PM2 lifecycle
       messages/messageQueue.js    # antrean pesan
       webhook/webhookService.js   # HMAC + retry
+      blast/blastService.js       # scheduler blast bertahap via message_jobs
       media/storage.js            # media storage
       logs/logger.js              # logger + SSE bus
       retention/retentionService.js
@@ -113,6 +115,7 @@ cp .env.example .env
 | `RETENTION_MEDIA_DAYS` | Berapa hari media disimpan. |
 | `DISABLE_RETENTION` | Set `1` untuk mematikan scheduler retensi. |
 | `DISABLE_MESSAGE_WORKER` | Set `1` untuk mematikan worker antrean pesan. |
+| `DISABLE_BLAST_SCHEDULER` | Set `1` untuk mematikan scheduler blast (hanya untuk test). |
 
 ## Menjalankan controller
 
@@ -341,6 +344,52 @@ GET /api/v1/messages/summary?deviceId=<id>
 Secara default pesan tanpa isi — tidak ada teks, caption, maupun media (mis.
 reaction, protocol, atau tipe yang belum didukung) — **tidak ditampilkan** di
 ketiga endpoint ini. Tambahkan `includeEmpty=1` untuk debugging.
+
+### Blast (campaign bertahap)
+
+Blast memakai menu `/blast` di frontend (butuh login JWT, hanya admin/owner device). Setiap penerima dimasukkan satu per satu ke `message_jobs` oleh scheduler dengan jeda acak, sehingga bisa dijeda, dilanjutkan, dihentikan, dan status per nomor terlacak (`pending/sent/delivered/read/failed/skipped`).
+
+```http
+GET    /api/v1/blast/campaigns?deviceId=&status=&page=&limit=
+POST   /api/v1/blast/campaigns              (JSON atau multipart/form-data)
+GET    /api/v1/blast/campaigns/:id?limit=1000
+PATCH  /api/v1/blast/campaigns/:id          (hanya draft)
+GET    /api/v1/blast/contacts?deviceId=     (kontak LID map + grup + percakapan)
+POST   /api/v1/blast/campaigns/:id/recipients
+POST   /api/v1/blast/campaigns/:id/start
+POST   /api/v1/blast/campaigns/:id/pause
+POST   /api/v1/blast/campaigns/:id/resume
+POST   /api/v1/blast/campaigns/:id/cancel
+POST   /api/v1/blast/campaigns/:id/retry-failed
+POST   /api/v1/blast/campaigns/:id/test     { number }
+DELETE /api/v1/blast/campaigns/:id          (draft/canceled/completed)
+```
+
+Field utama saat membuat campaign:
+
+```json
+{
+  "deviceId": "d_xxx",
+  "name": "Promo Desember",
+  "type": "text",
+  "message": "Halo {{nama}}, ada promo spesial untuk Anda.",
+  "recipients": [
+    { "chatId": "6281234567890@s.whatsapp.net", "name": "Budi" },
+    { "chatId": "120363000000000000@g.us", "name": "Grup Promo" }
+  ],
+  "delayMin": 15,
+  "delayMax": 45,
+  "dailyLimit": 0,
+  "scheduledAt": "2026-12-20T02:00:00.000Z",
+  "startNow": true
+}
+```
+
+- `recipients` juga bisa berupa string (satu baris `nomor,Nama` atau JSON array). Untuk campaign media, kirim multipart/form-data dengan field `file`.
+- Variabel pesan: `{{nama}}` / `{{name}}` (fallback nomor) dan `{{nomor}}` / `{{number}}`.
+- `startNow: true` langsung menjalankan (jika `scheduledAt` di masa depan, scheduler menunggu waktu itu). `startNow: false` menyimpan draft.
+- `delayMin`/`delayMax` dalam detik (1–3600). `dailyLimit` batas kirim per device per hari (UTC), `0` = tanpa batas.
+- Pengiriman tetap melewati `message_jobs` dan `messages`, jadi riwayat pesan/status juga muncul di `/messages`.
 
 ### Media
 

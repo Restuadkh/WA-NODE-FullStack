@@ -463,6 +463,57 @@ const SQLITE_SCHEMA_SQL = `
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (device_id, group_id)
     );
+
+    -- Campaign blast: mengirim pesan bertahap ke banyak penerima lewat
+    -- message_jobs (bukan loop langsung), dengan jeda acak + opsi jadwal.
+    CREATE TABLE IF NOT EXISTS blast_campaigns (
+      id TEXT PRIMARY KEY,
+      device_id TEXT NOT NULL REFERENCES devices(id),
+      user_id TEXT NOT NULL REFERENCES users(id),
+      name TEXT NOT NULL,
+      message_type TEXT NOT NULL DEFAULT 'text'
+        CHECK (message_type IN ('text','image','video','audio','document')),
+      body TEXT,
+      media_path TEXT,
+      media_mime TEXT,
+      media_size INTEGER,
+      file_name TEXT,
+      delay_min INTEGER NOT NULL DEFAULT 15,
+      delay_max INTEGER NOT NULL DEFAULT 45,
+      daily_limit INTEGER NOT NULL DEFAULT 0,
+      scheduled_at TEXT NULL,
+      next_send_at TEXT NULL,
+      status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft','running','paused','completed','canceled')),
+      started_at TEXT NULL,
+      finished_at TEXT NULL,
+      last_run_at TEXT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_blast_campaigns_device
+      ON blast_campaigns(device_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_blast_campaigns_status
+      ON blast_campaigns(status, next_send_at);
+
+    CREATE TABLE IF NOT EXISTS blast_recipients (
+      id TEXT PRIMARY KEY,
+      campaign_id TEXT NOT NULL REFERENCES blast_campaigns(id) ON DELETE CASCADE,
+      chat_id TEXT NOT NULL,
+      number TEXT NOT NULL,
+      name TEXT,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','sent','delivered','read','failed','skipped')),
+      message_id TEXT NULL,
+      wa_message_id TEXT NULL,
+      error TEXT NULL,
+      sent_at TEXT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_blast_recipients_unique
+      ON blast_recipients(campaign_id, chat_id);
+    CREATE INDEX IF NOT EXISTS idx_blast_recipients_status
+      ON blast_recipients(campaign_id, status, created_at);
 `;
 
 // MySQL: TEXT tidak bisa dipakai untuk PRIMARY KEY / UNIQUE tanpa panjang,
@@ -626,6 +677,54 @@ const MYSQL_SCHEMA_SQL = `
       subject VARCHAR(255) NULL,
       updated_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
       PRIMARY KEY (device_id, group_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS blast_campaigns (
+      id VARCHAR(64) PRIMARY KEY,
+      device_id VARCHAR(64) NOT NULL,
+      user_id VARCHAR(64) NOT NULL,
+      name VARCHAR(191) NOT NULL,
+      message_type VARCHAR(16) NOT NULL DEFAULT 'text',
+      body LONGTEXT NULL,
+      media_path VARCHAR(512) NULL,
+      media_mime VARCHAR(191) NULL,
+      media_size BIGINT NULL,
+      file_name VARCHAR(255) NULL,
+      delay_min INT NOT NULL DEFAULT 15,
+      delay_max INT NOT NULL DEFAULT 45,
+      daily_limit INT NOT NULL DEFAULT 0,
+      scheduled_at VARCHAR(32) NULL,
+      next_send_at VARCHAR(32) NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'draft',
+      started_at VARCHAR(32) NULL,
+      finished_at VARCHAR(32) NULL,
+      last_run_at VARCHAR(32) NULL,
+      created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      updated_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      KEY idx_blast_campaigns_device (device_id, created_at),
+      KEY idx_blast_campaigns_status (status, next_send_at),
+      CONSTRAINT chk_blast_campaign_type CHECK (message_type IN ('text','image','video','audio','document')),
+      CONSTRAINT chk_blast_campaign_status CHECK (status IN ('draft','running','paused','completed','canceled')),
+      CONSTRAINT fk_blast_campaigns_device FOREIGN KEY (device_id) REFERENCES devices(id),
+      CONSTRAINT fk_blast_campaigns_user FOREIGN KEY (user_id) REFERENCES users(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS blast_recipients (
+      id VARCHAR(64) PRIMARY KEY,
+      campaign_id VARCHAR(64) NOT NULL,
+      chat_id VARCHAR(191) NOT NULL,
+      number VARCHAR(64) NOT NULL,
+      name VARCHAR(255) NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'pending',
+      message_id VARCHAR(64) NULL,
+      wa_message_id VARCHAR(191) NULL,
+      error TEXT NULL,
+      sent_at VARCHAR(32) NULL,
+      created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      UNIQUE KEY idx_blast_recipients_unique (campaign_id, chat_id),
+      KEY idx_blast_recipients_status (campaign_id, status, created_at),
+      CONSTRAINT chk_blast_recipient_status CHECK (status IN ('pending','sent','delivered','read','failed','skipped')),
+      CONSTRAINT fk_blast_recipients_campaign FOREIGN KEY (campaign_id) REFERENCES blast_campaigns(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 `;
 

@@ -251,6 +251,12 @@ router.delete(
     }
     await deviceProcess.removeDevice(device);
     // Hapus data turunan dulu supaya tidak melanggar foreign key.
+    await db
+      .prepare(
+        'DELETE FROM blast_recipients WHERE campaign_id IN (SELECT id FROM blast_campaigns WHERE device_id = ?)'
+      )
+      .run(device.id);
+    await db.prepare('DELETE FROM blast_campaigns WHERE device_id = ?').run(device.id);
     await db.prepare('DELETE FROM message_jobs WHERE device_id = ?').run(device.id);
     await db.prepare('DELETE FROM messages WHERE device_id = ?').run(device.id);
     await db.prepare('DELETE FROM devices WHERE id = ?').run(device.id);
