@@ -29,6 +29,51 @@ async function ensureDeviceAccess(req, deviceId) {
   return device;
 }
 
+/**
+ * Siapkan snapshot pesan yang dikutip untuk balasan (reply).
+ * `replyToId` adalah ID pesan lokal di tabel `messages`.
+ */
+async function resolveReplyQuote(deviceId, chatId, replyToId) {
+  if (!replyToId) return null;
+  const orig = await db.prepare('SELECT * FROM messages WHERE id = ?').get(String(replyToId));
+  if (!orig || orig.device_id !== deviceId) {
+    throw new ApiError(400, 'REPLY_NOT_FOUND', 'Pesan yang ingin dibalas tidak ditemukan di device ini.');
+  }
+  const origChat = normalizeChatId(orig.chat_id, orig.number) || orig.chat_id || orig.number;
+  if (origChat !== chatId) {
+    throw new ApiError(400, 'REPLY_CHAT_MISMATCH', 'Pesan yang dibalas berasal dari percakapan lain.');
+  }
+  if (!orig.wa_message_id) {
+    throw new ApiError(
+      400,
+      'REPLY_NOT_SENT',
+      'Pesan yang dibalas belum punya ID WhatsApp (masih pending/gagal). Tunggu terkirim dulu.'
+    );
+  }
+  const isGroupChat = /@(g\.us|newsletter)$/i.test(origChat);
+  const [decoratedOrig] = await decorateMessageRows([orig]);
+  const senderName =
+    orig.direction === 'out'
+      ? 'Anda'
+      : decoratedOrig.sender_display_name ||
+        decoratedOrig.sender_display_number ||
+        decoratedOrig.display_name ||
+        decoratedOrig.display_number ||
+        orig.sender_name ||
+        orig.sender_number ||
+        null;
+  return {
+    waMessageId: orig.wa_message_id,
+    fromMe: orig.direction === 'out',
+    senderJid: isGroupChat ? orig.sender_jid || orig.sender_number || null : null,
+    senderName,
+    type: orig.type || 'text',
+    body: orig.body || orig.caption || '',
+    mediaMime: orig.media_mime || null,
+    fileName: orig.media_path ? String(orig.media_path).split(/[\\/]/).pop() : null,
+  };
+}
+
 router.post(
   '/text',
   requireAuthOrToken,
@@ -45,6 +90,11 @@ router.post(
       throw new ApiError(400, 'INVALID_PAYLOAD', 'deviceId, chatId/number, dan text wajib diisi.');
     }
     const device = await ensureDeviceAccess(req, deviceId);
+    const quote = await resolveReplyQuote(
+      deviceId,
+      chatId,
+      body.replyToId ?? body.replyTo ?? body.quotedMessageId
+    );
     const message = await enqueueMessage({
       device,
       number: String(body.number || numberFromTarget(chatId)).trim(),
@@ -53,6 +103,7 @@ router.post(
       body: String(text),
       source: 'rest_api',
       idempotencyKey: idempotencyKey || null,
+      quote,
     });
     res.status(202).json({
       id: message.id,
@@ -82,6 +133,11 @@ router.post(
       throw new ApiError(400, 'INVALID_PAYLOAD', 'deviceId, chatId/number, dan type wajib diisi.');
     }
     const device = await ensureDeviceAccess(req, deviceId);
+    const quote = await resolveReplyQuote(
+      deviceId,
+      chatId,
+      body.replyToId ?? body.replyTo ?? body.quotedMessageId
+    );
     const media = await saveMedia({ deviceId, type, file: req.file });
     const message = await enqueueMessage({
       device,
@@ -95,6 +151,7 @@ router.post(
       fileName: media.fileName,
       source: 'rest_api',
       idempotencyKey: idempotencyKey || null,
+      quote,
     });
     res.status(202).json({
       id: message.id,
@@ -222,12 +279,46 @@ async function decorateMessageRows(rows) {
       }
     }
 
+    // Resolve identitas pengutus pesan yang dikutip (reply) supaya label
+    // pengirim kutipan tetap benar, termasuk untuk peserta grup.
+    let quotedSenderDisplayName = null;
+    let quotedSenderDisplayNumber = null;
+    if (row.quoted_wa_message_id) {
+      if (row.quoted_from_me) {
+        quotedSenderDisplayName = 'Anda';
+      } else {
+        const qj = row.quoted_sender_jid || '';
+        let mappedQuote = null;
+        if (/@(lid|hosted\.lid)$/i.test(qj)) {
+          const qlid = chatUser(qj);
+          const key = `l:${row.device_id}:${qlid}`;
+          mappedQuote = await cached(key, () => findLidByLid(row.device_id, qlid));
+        } else if (/@(s\.whatsapp\.net|c\.us)$/i.test(qj)) {
+          const qnum = chatUser(qj);
+          const key = `n:${row.device_id}:${qnum}`;
+          mappedQuote = await cached(key, () => findLidByNumber(row.device_id, qnum));
+          if (!mappedQuote) {
+            mappedQuote = { number: qnum, notify_name: null, contact_name: null };
+          }
+        }
+        const qInfo = contactFrom(mappedQuote);
+        quotedSenderDisplayName = qInfo.name || row.quoted_sender_name || null;
+        quotedSenderDisplayNumber = qInfo.number || null;
+        if (!quotedSenderDisplayName && !quotedSenderDisplayNumber) {
+          quotedSenderDisplayName = displayName || null;
+          quotedSenderDisplayNumber = displayNumber || null;
+        }
+      }
+    }
+
     decorated.push({
       ...row,
       display_number: displayNumber || row.number,
       display_name: displayName,
       sender_display_number: senderDisplayNumber,
       sender_display_name: senderDisplayName,
+      quoted_sender_display_name: quotedSenderDisplayName,
+      quoted_sender_display_number: quotedSenderDisplayNumber,
     });
   }
   return Array.isArray(rows) ? decorated : decorated[0];

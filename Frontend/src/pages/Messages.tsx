@@ -16,6 +16,14 @@ type Message = {
   sender_name?: string | null;
   sender_display_number?: string | null;
   sender_display_name?: string | null;
+  quoted_wa_message_id?: string | null;
+  quoted_from_me?: number | boolean | null;
+  quoted_sender_jid?: string | null;
+  quoted_sender_name?: string | null;
+  quoted_type?: string | null;
+  quoted_body?: string | null;
+  quoted_sender_display_name?: string | null;
+  quoted_sender_display_number?: string | null;
   direction: 'in' | 'out';
   source: 'rest_api' | 'pesan_murni';
   type: string;
@@ -167,6 +175,32 @@ function senderLabel(m: Message) {
   return name || num || '';
 }
 
+const QUOTED_TYPE_LABEL: Record<string, string> = {
+  image: 'Foto',
+  video: 'Video',
+  audio: 'Audio',
+  document: 'Dokumen'
+};
+
+/** Ringkasan isi pesan yang dikutip (teks, caption, atau label tipe media). */
+function quotedSnippet(m: Message) {
+  const body = String(m.quoted_body || '').trim();
+  if (body) return body;
+  const type = String(m.quoted_type || 'text').toLowerCase();
+  return QUOTED_TYPE_LABEL[type] || (type === 'text' ? '(kosong)' : type);
+}
+
+/** Label pengirim pesan yang dikutip. */
+function quotedSender(m: Message) {
+  if (m.quoted_from_me) return 'Anda';
+  const name = m.quoted_sender_display_name || m.quoted_sender_name || null;
+  const num = m.quoted_sender_display_number || null;
+  if (name && num && name !== num) return `${name} · ${num}`;
+  if (name || num) return name || num || '';
+  if (m.quoted_sender_jid) return chatUserId(m.quoted_sender_jid) || m.quoted_sender_jid;
+  return 'Pesan dikutip';
+}
+
 function initials(value: string) {
   const digits = normalizeNumber(value);
   if (!digits) return 'WA';
@@ -211,6 +245,15 @@ function IconSend() {
   );
 }
 
+function IconReply() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5">
+      <path d="m9 17-5-5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4 12h9a6 6 0 0 1 6 6v1" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function IconClip() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
@@ -251,6 +294,8 @@ export default function Messages() {
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [newNumber, setNewNumber] = useState('');
   const [sending, setSending] = useState(false);
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -408,6 +453,36 @@ export default function Messages() {
     if (stickRef.current) el.scrollTop = el.scrollHeight;
   }, [activeChatId, chatItems.length, chat?.loaded]);
 
+  // Reply selalu milik percakapan yang sedang dibuka.
+  useEffect(() => {
+    setReplyTo(null);
+  }, [deviceId, activeChatId]);
+
+  function startReply(m: Message) {
+    if (!m.wa_message_id) return;
+    setReplyTo(m);
+    setError(null);
+    const el = messagesBoxRef.current;
+    if (el) {
+      // Fokus ke input supaya user bisa langsung mengetik balasan.
+      const ta = el.parentElement?.querySelector('textarea');
+      ta?.focus();
+    }
+  }
+
+  function scrollToMessage(waId?: string | null) {
+    if (!waId) return;
+    const box = messagesBoxRef.current;
+    if (!box) return;
+    const nodes = Array.from(box.querySelectorAll<HTMLElement>('[data-wa-id]'));
+    const target = nodes.find((node) => node.getAttribute('data-wa-id') === waId);
+    if (!target) return;
+    stickRef.current = false;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightId(waId);
+    window.setTimeout(() => setHighlightId((cur) => (cur === waId ? null : cur)), 1600);
+  }
+
   useEffect(() => {
     if (!notice) return;
     const t = window.setTimeout(() => setNotice(null), 4000);
@@ -451,9 +526,15 @@ export default function Messages() {
     try {
       const res = await api<{ status: string }>('/api/v1/messages/text', {
         method: 'POST',
-        body: JSON.stringify({ deviceId, chatId: target, text })
+        body: JSON.stringify({
+          deviceId,
+          chatId: target,
+          text,
+          ...(replyTo ? { replyToId: replyTo.id } : {})
+        })
       });
       setText('');
+      setReplyTo(null);
       const connected = wa?.status === 'connected';
       setNotice(
         connected
@@ -492,6 +573,7 @@ export default function Messages() {
     form.set('caption', text);
     form.set('idempotencyKey', `media-${Date.now()}`);
     form.set('file', file);
+    if (replyTo) form.set('replyToId', replyTo.id);
 
     setSending(true);
     try {
@@ -500,6 +582,7 @@ export default function Messages() {
         body: form as any
       });
       setText('');
+      setReplyTo(null);
       if (mediaFileRef.current) mediaFileRef.current.value = '';
       setShowAttach(false);
       setNotice('Media masuk antrean pengiriman.');
@@ -947,10 +1030,15 @@ export default function Messages() {
                         return (
                           <div key={m.id} className={`flex ${isOut ? 'justify-end' : 'justify-start'}`}>
                             <div
-                              className={`max-w-[85%] md:max-w-[70%] rounded-2xl px-3.5 py-2.5 shadow-card border ${
+                              data-wa-id={m.wa_message_id || undefined}
+                              className={`max-w-[85%] md:max-w-[70%] rounded-2xl px-3.5 py-2.5 shadow-card border transition-shadow ${
                                 isOut
                                   ? 'bg-brand-500 border-brand-500 text-white rounded-br-md'
                                   : 'bg-white border-orange-100 rounded-bl-md'
+                              } ${
+                                m.wa_message_id && highlightId === m.wa_message_id
+                                  ? 'ring-4 ring-amber-300/70'
+                                  : ''
                               }`}
                             >
                               {isGroupOrNewsletter(activeChatId || m.chat_id || '') && (
@@ -961,6 +1049,34 @@ export default function Messages() {
                                 >
                                   {isOut ? 'Anda' : senderLabel(m) || 'Pengirim tidak diketahui'}
                                 </div>
+                              )}
+
+                              {m.quoted_wa_message_id && (
+                                <button
+                                  type="button"
+                                  onClick={() => scrollToMessage(m.quoted_wa_message_id)}
+                                  title="Lihat pesan yang dikutip"
+                                  className={`mb-1.5 w-full text-left rounded-xl px-2.5 py-1.5 border-l-4 transition ${
+                                    isOut
+                                      ? 'bg-white/15 border-white/70 text-white hover:bg-white/20'
+                                      : 'bg-brand-50/80 border-brand-400 text-ink hover:bg-brand-100/70'
+                                  }`}
+                                >
+                                  <span
+                                    className={`block text-[11px] font-bold leading-tight ${
+                                      isOut ? 'text-white/90' : 'text-brand-700'
+                                    }`}
+                                  >
+                                    {quotedSender(m)}
+                                  </span>
+                                  <span
+                                    className={`block text-xs whitespace-pre-wrap break-words max-h-10 overflow-hidden leading-snug ${
+                                      isOut ? 'text-white/80' : 'text-muted'
+                                    }`}
+                                  >
+                                    {quotedSnippet(m)}
+                                  </span>
+                                </button>
                               )}
 
                               {m.body || m.caption ? (
@@ -1023,6 +1139,21 @@ export default function Messages() {
                                   isOut ? 'text-white/80' : 'text-muted'
                                 }`}
                               >
+                                {!!m.wa_message_id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => startReply(m)}
+                                    title="Balas pesan ini"
+                                    className={`mr-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full font-semibold transition ${
+                                      isOut
+                                        ? 'bg-white/15 text-white hover:bg-white/25'
+                                        : 'bg-brand-50 text-brand-700 hover:bg-brand-100'
+                                    }`}
+                                  >
+                                    <IconReply />
+                                    <span>Balas</span>
+                                  </button>
+                                )}
                                 <span
                                   className={`px-1.5 py-0.5 rounded-full font-semibold ${
                                     isOut ? 'bg-white/15 text-white' : sourceTone(m.source).className
@@ -1052,6 +1183,25 @@ export default function Messages() {
                 </div>
 
                 <form onSubmit={sendMessage} className="p-3 md:p-4 border-t border-orange-100 bg-white space-y-2">
+                  {replyTo && (
+                    <div className="flex items-start gap-2 rounded-xl border-l-4 border-brand-500 bg-brand-50/70 px-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-bold text-brand-700">
+                          Membalas {replyTo.direction === 'out' ? 'Anda' : senderLabel(replyTo) || 'pesan ini'}
+                        </p>
+                        <p className="text-xs text-muted truncate">{previewText(replyTo)}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReplyTo(null)}
+                        title="Batalkan balasan"
+                        aria-label="Batalkan balasan"
+                        className="shrink-0 w-6 h-6 grid place-items-center rounded-full text-muted hover:bg-white hover:text-rose-600"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
                   <div className="flex items-end gap-2">
                     <button
                       type="button"
@@ -1065,7 +1215,7 @@ export default function Messages() {
                       value={text}
                       onChange={(e) => setText(e.target.value)}
                       onKeyDown={handleChatKeyDown}
-                      placeholder="Tulis pesan…"
+                      placeholder={replyTo ? 'Tulis balasan…' : 'Tulis pesan…'}
                       rows={1}
                       className="flex-1 resize-none rounded-2xl border border-orange-100 bg-brand-50/40 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200 max-h-32"
                     />
@@ -1203,7 +1353,14 @@ export default function Messages() {
                           {statusTone(m.status).label}
                         </span>
                       </td>
-                      <td className="px-4 py-4 max-w-[280px] truncate">{m.body || m.caption || '-'}</td>
+                      <td className="px-4 py-4 max-w-[280px]">
+                        <div className="truncate">{m.body || m.caption || '-'}</div>
+                        {m.quoted_wa_message_id && (
+                          <div className="text-[10px] text-muted truncate mt-0.5">
+                            ↩ {quotedSender(m)}: {quotedSnippet(m)}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-4 py-4">
                         {m.media_path && (
                           <button

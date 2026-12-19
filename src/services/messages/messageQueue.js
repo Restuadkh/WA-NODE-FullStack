@@ -42,7 +42,7 @@ function isPermanent(e) {
   return PERMANENT_CODES.includes(e?.code);
 }
 
-async function enqueueMessage({ device, number, chatId = null, type = 'text', body = '', caption = '', mediaPath = null, mediaMime = null, mediaSize = null, fileName = null, source = 'rest_api', idempotencyKey = null }) {
+async function enqueueMessage({ device, number, chatId = null, type = 'text', body = '', caption = '', mediaPath = null, mediaMime = null, mediaSize = null, fileName = null, source = 'rest_api', idempotencyKey = null, quote = null }) {
   const messageId = newId('m');
   const targetChatId = normalizeChatId(chatId, number);
   const targetNumber = numberFromTarget(targetChatId, number);
@@ -64,13 +64,44 @@ async function enqueueMessage({ device, number, chatId = null, type = 'text', bo
 
   const now = sqliteNow();
 
+  const quotePayload = quote
+    ? {
+        waMessageId: quote.waMessageId || null,
+        fromMe: Boolean(quote.fromMe),
+        senderJid: quote.senderJid || null,
+        type: quote.type || 'text',
+        body: quote.body || '',
+        mediaMime: quote.mediaMime || null,
+        fileName: quote.fileName || null,
+      }
+    : null;
+
   await db
     .prepare(
       `INSERT INTO messages
-       (id, device_id, number, chat_id, direction, source, type, body, media_path, media_mime, media_size, caption, status)
-       VALUES (?, ?, ?, ?, 'out', ?, ?, ?, ?, ?, ?, ?, 'pending')`
+       (id, device_id, number, chat_id, direction, source, type, body, media_path, media_mime, media_size, caption,
+        quoted_wa_message_id, quoted_from_me, quoted_sender_jid, quoted_sender_name, quoted_type, quoted_body, status)
+       VALUES (?, ?, ?, ?, 'out', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`
     )
-    .run(messageId, device.id, targetNumber, targetChatId, source, type, body, mediaPath, mediaMime, mediaSize, caption);
+    .run(
+      messageId,
+      device.id,
+      targetNumber,
+      targetChatId,
+      source,
+      type,
+      body,
+      mediaPath,
+      mediaMime,
+      mediaSize,
+      caption,
+      quotePayload?.waMessageId || null,
+      quotePayload ? (quotePayload.fromMe ? 1 : 0) : null,
+      quotePayload?.senderJid || null,
+      quote?.senderName || (quotePayload?.fromMe ? 'Anda' : null),
+      quotePayload?.type || null,
+      quotePayload?.body || null
+    );
 
   await db
     .prepare(
@@ -84,7 +115,17 @@ async function enqueueMessage({ device, number, chatId = null, type = 'text', bo
       targetNumber,
       targetChatId,
       type,
-      JSON.stringify({ body, caption, mediaPath, mediaMime, mediaSize, fileName, chatId: targetChatId, number: targetNumber }),
+      JSON.stringify({
+        body,
+        caption,
+        mediaPath,
+        mediaMime,
+        mediaSize,
+        fileName,
+        chatId: targetChatId,
+        number: targetNumber,
+        ...(quotePayload ? { quote: quotePayload } : {}),
+      }),
       idempotencyKey,
       now
     );
@@ -178,6 +219,7 @@ async function processPending(limit = 10) {
         mediaSize: payload.mediaSize,
         fileName: payload.fileName,
         type: job.type,
+        quote: payload.quote || null,
       });
       await markJob(job.id, 'sent', { attempts: job.attempts + 1 });
       const message = await updateMessageStatus(job.id, 'sent', { waMessageId: sent.waMessageId });

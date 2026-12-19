@@ -379,6 +379,7 @@ const endpoints: EndpointDoc[] = [
       { name: 'chatId', in: 'body', desc: 'JID tujuan penuh: 628xxx@s.whatsapp.net, 123...@lid, atau 120363...@g.us.' },
       { name: 'number', in: 'body', desc: 'Alternatif tujuan berupa nomor saja, mis. 6281234567890.' },
       { name: 'text', in: 'body', required: true, desc: 'Isi pesan.' },
+      { name: 'replyToId', in: 'body', desc: 'Opsional: ID pesan lokal (dari daftar pesan di chat yang sama) yang mau dikutip/dibalas.' },
       { name: 'idempotencyKey', in: 'body', desc: 'Opsional: cegah pesan dobel jika request diulang.' },
     ],
     request: `curl -X POST ${BASE_URL}/api/v1/messages/text \\
@@ -398,8 +399,13 @@ const endpoints: EndpointDoc[] = [
   "status": "pending",
   "note": "Pesan masuk antrean. Status nanti update ke sent/delivered/read."
 }`,
-    notes: 'Gunakan JID grup (…@g.us) untuk mengirim ke grup. Cek status via GET /api/v1/messages/:id.',
-    errors: ['400 INVALID_PAYLOAD', '401 UNAUTHORIZED', '403 DEVICE_FORBIDDEN / scope tidak cukup'],
+    notes:
+      'Gunakan JID grup (…@g.us) untuk mengirim ke grup. Cek status via GET /api/v1/messages/:id. Isi replyToId dengan ID pesan lokal dari chat yang sama untuk membuat balasan yang mengutip pesan (quote/reply seperti WhatsApp).',
+    errors: [
+      '400 INVALID_PAYLOAD / REPLY_NOT_FOUND / REPLY_CHAT_MISMATCH / REPLY_NOT_SENT',
+      '401 UNAUTHORIZED',
+      '403 DEVICE_FORBIDDEN / scope tidak cukup'
+    ],
   },
   {
     method: 'POST',
@@ -414,6 +420,7 @@ const endpoints: EndpointDoc[] = [
       { name: 'type', in: 'form-data', required: true, desc: 'image | video | audio | document.' },
       { name: 'file', in: 'form-data', required: true, desc: 'File media, maksimal default 25 MB.' },
       { name: 'caption', in: 'form-data', desc: 'Caption opsional.' },
+      { name: 'replyToId', in: 'form-data', desc: 'Opsional: ID pesan lokal di chat yang sama untuk dikutip/dibalas.' },
       { name: 'idempotencyKey', in: 'form-data', desc: 'Opsional.' },
     ],
     request: `curl -X POST ${BASE_URL}/api/v1/messages/media \\
@@ -438,8 +445,12 @@ const endpoints: EndpointDoc[] = [
   },
   "note": "Pesan media masuk antrean. Status nanti update ke sent/delivered/read."
 }`,
-    notes: 'Di Postman pilih Body → form-data dan biarkan Content-Type diatur otomatis (jangan diset manual).',
-    errors: ['400 INVALID_PAYLOAD / MEDIA_REQUIRED', '413 FILE_TOO_LARGE'],
+    notes:
+      'Di Postman pilih Body → form-data dan biarkan Content-Type diatur otomatis (jangan diset manual). replyToId membuat balasan mengutip pesan, sama seperti fitur reply WhatsApp.',
+    errors: [
+      '400 INVALID_PAYLOAD / MEDIA_REQUIRED / REPLY_NOT_FOUND / REPLY_CHAT_MISMATCH / REPLY_NOT_SENT',
+      '413 FILE_TOO_LARGE'
+    ],
   },
   {
     method: 'GET',

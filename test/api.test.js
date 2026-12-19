@@ -879,6 +879,106 @@ test('lid mapping: simpan LID <-> nomor, resolve pesan masuk, query API', async 
   await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
 });
 
+test('messages: balasan mengutip pesan (reply/quote) tersimpan & diteruskan ke job', async () => {
+  const port = 4300 + Math.floor(Math.random() * 90);
+  const device = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `reply-${port}`, number: '628123000888', token: 'devtok-reply', port },
+  });
+  assert.equal(device.status, 201);
+  const deviceId = device.json.item.id;
+  const devHeaders = { 'X-Device-Token': 'devtok-reply' };
+
+  await req('POST', '/api/v1/internal/contacts', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      contacts: [{ lid: '999888@lid', number: '628123000888', name: 'Budi Quote' }],
+    },
+  });
+
+  // Pesan masuk dari HP yang membalas/mengutip pesan lain.
+  const incoming = await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      number: '628123000888',
+      chatId: '628123000888@s.whatsapp.net',
+      waMessageId: 'WA-Q-IN-1',
+      type: 'text',
+      body: 'ini balasan dari HP',
+      quotedWaMessageId: 'WA-Q-ORIG-1',
+      quotedFromMe: false,
+      quotedSenderJid: '999888@lid',
+      quotedType: 'image',
+      quotedBody: 'caption foto asli',
+    },
+  });
+  assert.equal(incoming.status, 201);
+  assert.equal(incoming.json.item.quoted_wa_message_id, 'WA-Q-ORIG-1');
+  assert.equal(incoming.json.item.quoted_type, 'image');
+  assert.equal(incoming.json.item.quoted_body, 'caption foto asli');
+
+  const list = await req(
+    'GET',
+    `/api/v1/messages?deviceId=${deviceId}&chatId=${encodeURIComponent('628123000888@s.whatsapp.net')}&order=asc`,
+    { token: adminToken }
+  );
+  const incomingRow = list.json.items.find((m) => m.wa_message_id === 'WA-Q-IN-1');
+  assert.ok(incomingRow);
+  assert.equal(incomingRow.quoted_sender_display_name, 'Budi Quote');
+  assert.equal(incomingRow.quoted_sender_display_number, '628123000888');
+
+  // Balasan dari dashboard: replyToId menyimpan snapshot kutipan + masuk payload job.
+  const reply = await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: {
+      deviceId,
+      chatId: '628123000888@s.whatsapp.net',
+      text: 'balasan dari dashboard',
+      replyToId: incomingRow.id,
+    },
+  });
+  assert.equal(reply.status, 202);
+  const replyRow = await db.prepare('SELECT * FROM messages WHERE id = ?').get(reply.json.id);
+  assert.equal(replyRow.quoted_wa_message_id, 'WA-Q-IN-1');
+  assert.equal(replyRow.quoted_type, 'text');
+  assert.equal(replyRow.quoted_body, 'ini balasan dari HP');
+  assert.equal(replyRow.quoted_sender_name, 'Budi Quote');
+  const replyJob = await db.prepare('SELECT * FROM message_jobs WHERE id = ?').get(reply.json.id);
+  const payload = JSON.parse(replyJob.payload);
+  assert.equal(payload.quote.waMessageId, 'WA-Q-IN-1');
+  assert.equal(payload.quote.fromMe, false);
+
+  // Reply ke pesan dari chat lain ditolak.
+  const mismatch = await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: {
+      deviceId,
+      chatId: '628123000999@s.whatsapp.net',
+      text: 'salah chat',
+      replyToId: incomingRow.id,
+    },
+  });
+  assert.equal(mismatch.status, 400);
+  assert.equal(mismatch.json.error.code, 'REPLY_CHAT_MISMATCH');
+
+  // Reply ke pesan yang belum terkirim (belum punya wa_message_id) ditolak.
+  const notSent = await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: {
+      deviceId,
+      chatId: '628123000888@s.whatsapp.net',
+      text: 'balas pending',
+      replyToId: reply.json.id,
+    },
+  });
+  assert.equal(notSent.status, 400);
+  assert.equal(notSent.json.error.code, 'REPLY_NOT_SENT');
+
+  await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
+});
+
 test('message queue: device offline -> job tetap pending, attempts tidak habis', async () => {
   const port = 4500 + Math.floor(Math.random() * 90);
   const device = await req('POST', '/api/v1/devices', {

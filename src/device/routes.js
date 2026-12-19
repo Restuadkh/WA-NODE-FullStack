@@ -80,6 +80,7 @@ router.post('/send', requireDeviceToken, async (req, res, next) => {
       mediaMime: body.mediaMime || null,
       mediaSize: body.mediaSize || null,
       fileName: body.fileName || null,
+      quote: body.quote || null,
     });
     res.json({ ok: true, ...result });
   } catch (e) {

@@ -224,6 +224,8 @@ menyalinnya lagi lewat `GET /api/v1/api-tokens/:id/reveal` selama token belum
 di-revoke. Token lama yang dibuat sebelum fitur ini tidak bisa dipulihkan; revoke
 lalu buat token baru satu kali.
 
+- **Reply / quote** (`replyToId`): kirim `replyToId` berisi ID pesan lokal dari chat yang sama saat memanggil endpoint kirim pesan/media. Pesan yang dikutip disimpan sebagai snapshot (`quoted_wa_message_id`, `quoted_from_me`, `quoted_sender_jid`, `quoted_sender_name`, `quoted_type`, `quoted_body`) dan diterjemahkan menjadi `contextInfo` WhatsApp saat dikirim. Balasan yang masuk dari HP/WA lain juga menangkap `contextInfo.quotedMessage` sehingga kutipannya terlihat di UI.
+
 ## Endpoint utama
 
 ### Health

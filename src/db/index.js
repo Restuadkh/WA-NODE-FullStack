@@ -381,6 +381,12 @@ const SQLITE_SCHEMA_SQL = `
       sender_number TEXT NULL,
       sender_lid TEXT NULL,
       sender_name TEXT NULL,
+      quoted_wa_message_id TEXT NULL,
+      quoted_from_me INTEGER NULL,
+      quoted_sender_jid TEXT NULL,
+      quoted_sender_name TEXT NULL,
+      quoted_type TEXT NULL,
+      quoted_body TEXT NULL,
       direction TEXT NOT NULL CHECK (direction IN ('in','out')),
       source TEXT NOT NULL CHECK (source IN ('rest_api','pesan_murni')),
       type TEXT NOT NULL DEFAULT 'text',
@@ -547,6 +553,12 @@ const MYSQL_SCHEMA_SQL = `
       sender_number VARCHAR(64) NULL,
       sender_lid VARCHAR(64) NULL,
       sender_name VARCHAR(255) NULL,
+      quoted_wa_message_id VARCHAR(191) NULL,
+      quoted_from_me TINYINT NULL,
+      quoted_sender_jid VARCHAR(191) NULL,
+      quoted_sender_name VARCHAR(255) NULL,
+      quoted_type VARCHAR(32) NULL,
+      quoted_body TEXT NULL,
       direction VARCHAR(8) NOT NULL,
       source VARCHAR(32) NOT NULL,
       type VARCHAR(32) NOT NULL DEFAULT 'text',
@@ -797,6 +809,25 @@ async function migrateMessageSender() {
   if (changed) console.log('[db] migrated messages to support pengirim grup');
 }
 
+async function migrateMessageReply() {
+  const columns = [
+    ['quoted_wa_message_id', 'VARCHAR(191) NULL'],
+    ['quoted_from_me', 'INTEGER NULL'],
+    ['quoted_sender_jid', 'VARCHAR(191) NULL'],
+    ['quoted_sender_name', 'VARCHAR(255) NULL'],
+    ['quoted_type', 'VARCHAR(32) NULL'],
+    ['quoted_body', 'TEXT NULL'],
+  ];
+  let changed = false;
+  for (const [name, type] of columns) {
+    if (!(await hasColumn('messages', name))) {
+      await db.exec(`ALTER TABLE messages ADD COLUMN ${name} ${type}`);
+      changed = true;
+    }
+  }
+  if (changed) console.log('[db] migrated messages to support quoted replies');
+}
+
 async function migrateApiTokenEncrypted() {
   if (await hasColumn('api_tokens', 'token_encrypted')) return;
   await db.exec('ALTER TABLE api_tokens ADD COLUMN token_encrypted TEXT NULL');
@@ -858,6 +889,7 @@ async function initDb() {
     migrateChatId();
   }
   await migrateMessageSender();
+  await migrateMessageReply();
   await migrateApiTokenEncrypted();
   await seedSuperAdmin();
   return db;

@@ -501,6 +501,85 @@ function extractContent(message) {
 }
 
 /**
+ * Ambil konteks pesan yang dikutip (reply) dari contextInfo salah satu node
+ * pesan Baileys. Mengembalikan snapshot yang cukup untuk disimpan di DB dan
+ * ditampilkan di UI, termasuk ketika pesan aslinya tidak ada di riwayat lokal.
+ */
+function extractQuotedInfo(message, socket) {
+  const content = unwrapMessageContent(message?.message) || {};
+  let ctx = null;
+  for (const value of Object.values(content)) {
+    if (!value || typeof value !== 'object') continue;
+    const ci = value.contextInfo;
+    if (ci && (ci.quotedMessage || ci.stanzaId)) {
+      ctx = ci;
+      break;
+    }
+  }
+  if (!ctx || (!ctx.stanzaId && !ctx.quotedMessage)) return null;
+
+  let quoted = { type: 'text', body: '', caption: '' };
+  if (ctx.quotedMessage) {
+    const quotedRaw = unwrapMessageContent(ctx.quotedMessage);
+    quoted = extractContent({ message: quotedRaw });
+  }
+  const senderJid = ctx.participant || null;
+  let fromMe = false;
+  if (senderJid) {
+    const senderUser = jidUser(senderJid);
+    const selfUsers = [socket?.user?.id, socket?.user?.lid].map(jidUser).filter(Boolean);
+    fromMe = Boolean(senderUser && selfUsers.includes(senderUser));
+  }
+  return {
+    quotedWaMessageId: ctx.stanzaId || null,
+    quotedFromMe: fromMe,
+    quotedSenderJid: senderJid,
+    quotedType: quoted.type || 'text',
+    quotedBody: quoted.body || quoted.caption || '',
+  };
+}
+
+/**
+ * Susun ulang WAMessage minimal untuk opsi `quoted` Baileys dari snapshot DB.
+ */
+function buildQuotedWAMessage(quote, remoteJid) {
+  if (!quote?.waMessageId) return null;
+  const type = String(quote.type || 'text').toLowerCase();
+  const body = quote.body || '';
+  let message;
+  switch (type) {
+    case 'image':
+      message = { imageMessage: { caption: body, mimetype: quote.mediaMime || 'image/jpeg' } };
+      break;
+    case 'video':
+      message = { videoMessage: { caption: body, mimetype: quote.mediaMime || 'video/mp4' } };
+      break;
+    case 'audio':
+      message = { audioMessage: { mimetype: quote.mediaMime || 'audio/ogg' } };
+      break;
+    case 'document':
+      message = {
+        documentMessage: {
+          caption: body,
+          fileName: quote.fileName || 'Dokumen',
+          mimetype: quote.mediaMime || 'application/octet-stream',
+        },
+      };
+      break;
+    default:
+      message = { conversation: body };
+      break;
+  }
+  const key = {
+    remoteJid,
+    fromMe: Boolean(quote.fromMe),
+    id: quote.waMessageId,
+  };
+  if (quote.senderJid) key.participant = quote.senderJid;
+  return { key, message };
+}
+
+/**
  * Simpan media pesan masuk ke folder media bersama (dibaca controller).
  * Return { mediaPath, mediaMime, mediaSize, fileName } atau null.
  */
@@ -543,6 +622,7 @@ async function handleIncoming(message, socket) {
     const number = identity.number;
     const lid = identity.lid;
     const content = extractContent(message);
+    const quoted = extractQuotedInfo(message, socket);
     const isGroupChat = /@(g\.us|newsletter)$/i.test(remoteJid);
     const sender = isGroupChat
       ? await resolveSenderIdentity(socket, message)
@@ -584,6 +664,7 @@ async function handleIncoming(message, socket) {
       mediaMime: media?.mediaMime || null,
       mediaSize: media?.mediaSize || null,
       fileName: media?.fileName || null,
+      ...(quoted || {}),
       timestamp: message.messageTimestamp
         ? new Date(Number(message.messageTimestamp) * 1000).toISOString()
         : new Date().toISOString(),
@@ -1244,7 +1325,10 @@ async function sendMessage(payload) {
   }
 
   try {
-    const result = await s.socket.sendMessage(jid, content);
+    const quoted = buildQuotedWAMessage(payload.quote, jid);
+    const result = quoted
+      ? await s.socket.sendMessage(jid, content, { quoted })
+      : await s.socket.sendMessage(jid, content);
     sendFailures = 0;
     const waMessageId = result?.key?.id || null;
     cacheSentMessage(waMessageId, result?.message || content);

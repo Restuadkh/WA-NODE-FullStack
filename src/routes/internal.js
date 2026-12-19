@@ -262,11 +262,19 @@ router.post(
     const direction = fromMe ? 'out' : 'in';
     const status = fromMe ? 'sent' : 'delivered';
     const id = newId('m');
+    const quotedFromMe = Boolean(body.quotedFromMe);
+    const quotedWaMessageId = cleanName(body.quotedWaMessageId);
+    const quotedSenderJid = cleanName(body.quotedSenderJid);
+    const quotedSenderName = quotedFromMe ? 'Anda' : cleanName(body.quotedSenderName);
+    const quotedType = cleanName(body.quotedType);
+    const quotedBody = body.quotedBody != null ? String(body.quotedBody).slice(0, 4000) : null;
     await db
       .prepare(
         `INSERT INTO messages
-         (id, device_id, wa_message_id, number, chat_id, sender_jid, sender_number, sender_lid, sender_name, direction, source, type, body, media_path, media_mime, media_size, caption, status, ack_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pesan_murni', ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'out' THEN NULL ELSE ${NOW_SQL} END)`
+         (id, device_id, wa_message_id, number, chat_id, sender_jid, sender_number, sender_lid, sender_name,
+          quoted_wa_message_id, quoted_from_me, quoted_sender_jid, quoted_sender_name, quoted_type, quoted_body,
+          direction, source, type, body, media_path, media_mime, media_size, caption, status, ack_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pesan_murni', ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'out' THEN NULL ELSE ${NOW_SQL} END)`
       )
       .run(
         id,
@@ -278,6 +286,12 @@ router.post(
         senderNumber,
         senderLid,
         senderName,
+        quotedWaMessageId,
+        quotedFromMe ? 1 : 0,
+        quotedSenderJid,
+        quotedSenderName,
+        quotedType,
+        quotedBody,
         direction,
         body.type || 'text',
         body.body || '',
