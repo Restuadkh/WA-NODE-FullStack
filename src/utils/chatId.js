@@ -1,11 +1,14 @@
 'use strict';
 
+const { normalizePhoneNumber } = require('./phone');
+
 /**
  * Normalisasi chat id / JID WhatsApp.
  *
  * Menerima:
  *   - JID penuh : 628123@s.whatsapp.net, 168930@lid, 120363...@g.us, ...@newsletter
- *   - nomor     : 6281234567890 (dianggap chat pribadi / PN)
+ *   - nomor     : 6281234567890 / 0812... / 812... / +62 812-... (semua
+ *                 dinormalisasi ke bentuk kanonik 6281234567890 + @s.whatsapp.net)
  *
  * Mengembalikan JID kanonik (huruf kecil untuk server) atau null.
  */
@@ -15,16 +18,21 @@ function normalizeChatId(value, fallbackNumber) {
     if (raw.includes('@')) {
       const [userPart, serverPart] = raw.split('@');
       const server = String(serverPart || '').trim().toLowerCase();
-      const user = String(userPart || '')
+      let user = String(userPart || '')
         .split(':')[0]
         .replace(/[^0-9-]/g, '');
+      // Untuk JID nomor telepon (bukan LID/grup/newsletter), normalisasi
+      // format nomornya supaya 0897...@s.whatsapp.net tetap menjadi 62897...
+      if (server === 's.whatsapp.net' || server === 'c.us') {
+        user = normalizePhoneNumber(user) || user;
+      }
       if (!user || !server) return null;
       return `${user}@${server}`;
     }
-    const digits = raw.replace(/[^0-9]/g, '');
+    const digits = normalizePhoneNumber(raw);
     if (digits) return `${digits}@s.whatsapp.net`;
   }
-  const fallback = String(fallbackNumber ?? '').replace(/[^0-9]/g, '');
+  const fallback = normalizePhoneNumber(fallbackNumber);
   return fallback ? `${fallback}@s.whatsapp.net` : null;
 }
 

@@ -112,6 +112,28 @@ test('crypto: encrypt/decrypt roundtrip + sha256 stabil', () => {
   assert.match(randomToken(), /^[A-Za-z0-9_-]+$/);
 });
 
+test('phone: variasi penulisan nomor Indonesia menjadi 62...', () => {
+  const { normalizePhoneNumber } = require('../src/utils/phone');
+  const want = '6289712345678';
+  for (const input of [
+    '+6289 7123 45678',
+    '+62 897-1234-5678',
+    '6289712345678',
+    '0897-1234-5678',
+    '897 1234 5678',
+    '62089712345678',
+    '0062 897 1234 5678',
+    '(+62) 897 1234 5678',
+    '00897 1234 5678',
+  ]) {
+    assert.equal(normalizePhoneNumber(input), want, input);
+  }
+  // Nomor negara lain tidak dipaksa menjadi 62.
+  assert.equal(normalizePhoneNumber('+44 7700 900123'), '447700900123');
+  assert.equal(normalizePhoneNumber('0044 7700 900123'), '447700900123');
+  assert.equal(normalizePhoneNumber(''), '');
+});
+
 test('crypto: decrypt kosong -> "", secret salah -> error jelas', () => {
   // Device tanpa token menyimpan string kosong; dulu ini melempar error.
   assert.equal(decrypt('', process.env.APP_SECRET), '');
@@ -1290,6 +1312,52 @@ test('register: user baru pending, tidak bisa login sebelum disetujui', async ()
   });
   assert.equal(login.status, 200);
   assert.ok(login.json.token);
+});
+
+test('number normalization: API pesan/blast menerima +62, 0, dan 8 sebagai 628...', async () => {
+  const port = 4750 + Math.floor(Math.random() * 90);
+  const device = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `norm-${port}`, number: '628123000555', token: 'devtok-norm', port },
+  });
+  assert.equal(device.status, 201);
+  const deviceId = device.json.item.id;
+  const canonical = '6289712345678';
+  const variants = [
+    '+62 897-1234-5678',
+    '0897-1234-5678',
+    '897 1234 5678',
+    '+6289712345678',
+    '0062 897 1234 5678',
+    '62089712345678',
+  ];
+
+  for (const number of variants) {
+    const sent = await req('POST', '/api/v1/messages/text', {
+      token: adminToken,
+      body: { deviceId, number, text: `tes ${number}` },
+    });
+    assert.equal(sent.status, 202, number);
+    assert.equal(sent.json.number, canonical, number);
+    assert.equal(sent.json.chatId, `${canonical}@s.whatsapp.net`, number);
+  }
+
+  const campaign = await req('POST', '/api/v1/blast/campaigns', {
+    token: adminToken,
+    body: {
+      deviceId,
+      name: 'Dedupe Nomor',
+      message: 'Halo',
+      recipients: variants.map((chatId, i) => ({ chatId, name: `Orang ${i}` })),
+    },
+  });
+  assert.equal(campaign.status, 201);
+  assert.equal(campaign.json.item.total, 1);
+  const detail = await req('GET', `/api/v1/blast/campaigns/${campaign.json.item.id}`, { token: adminToken });
+  assert.equal(detail.json.recipients.items[0].number, canonical);
+  assert.equal(detail.json.recipients.items[0].chat_id, `${canonical}@s.whatsapp.net`);
+
+  await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
 });
 
 test('register: admin bisa menolak -> user tidak bisa login', async () => {

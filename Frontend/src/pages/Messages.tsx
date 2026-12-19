@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, apiUrl, getToken } from '../lib/api';
+import { normalizePhoneNumber } from '../lib/phone';
 import { dayMeta, fmtClock, fmtListTime, fmtTime } from '../lib/time';
 
 type Device = { id: string; name: string };
@@ -123,13 +124,17 @@ function toChatId(raw: string) {
   if (!value) return '';
   if (value.includes('@')) {
     const [userPart, serverPart] = value.split('@');
-    const user = String(userPart || '')
+    const server = String(serverPart || '').trim().toLowerCase();
+    const rawUser = String(userPart || '')
       .split(':')[0]
       .replace(/[^0-9-]/g, '');
-    const server = String(serverPart || '').trim().toLowerCase();
+    const user =
+      server === 's.whatsapp.net' || server === 'c.us'
+        ? normalizePhoneNumber(rawUser) || rawUser
+        : rawUser;
     return user && server ? `${user}@${server}` : '';
   }
-  const digits = normalizeNumber(value);
+  const digits = normalizePhoneNumber(value);
   return digits ? `${digits}@s.whatsapp.net` : '';
 }
 
@@ -500,9 +505,9 @@ export default function Messages() {
     e.preventDefault();
     const raw = newNumber.trim();
     const chatId = toChatId(raw);
-    const digits = normalizeNumber(raw);
+    const digits = normalizePhoneNumber(raw);
     const validJid = raw.includes('@') && /^[^@\s]+@[a-z0-9.-]+$/i.test(raw);
-    const validNumber = !raw.includes('@') && digits.length >= 8 && digits.length <= 15;
+    const validNumber = !raw.includes('@') && digits.length >= 8 && digits.length <= 18;
     if (!chatId || (!validJid && !validNumber)) {
       setError(
         'Chat ID tidak valid. Masukkan nomor (mis. 6281234567890) atau JID penuh (mis. 120363...@g.us / ...@lid).'

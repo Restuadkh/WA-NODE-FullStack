@@ -2,7 +2,7 @@
 
 const { db, NOW_SQL } = require('../../db');
 const { newId } = require('../../utils/crypto');
-const { normalizeChatId, numberFromTarget } = require('../../utils/chatId');
+const { normalizeChatId, numberFromTarget, chatUser } = require('../../utils/chatId');
 const deviceClient = require('../deviceClient');
 
 const MAX_ATTEMPTS = 5;
@@ -45,7 +45,10 @@ function isPermanent(e) {
 async function enqueueMessage({ device, number, chatId = null, type = 'text', body = '', caption = '', mediaPath = null, mediaMime = null, mediaSize = null, fileName = null, source = 'rest_api', idempotencyKey = null, quote = null }) {
   const messageId = newId('m');
   const targetChatId = normalizeChatId(chatId, number);
-  const targetNumber = numberFromTarget(targetChatId, number);
+  const isPhoneTarget = /@(s\.whatsapp\.net|c\.us)$/i.test(targetChatId || '');
+  const targetNumber = isPhoneTarget
+    ? chatUser(targetChatId)
+    : numberFromTarget(targetChatId, number);
   if (!targetChatId || !targetNumber) {
     const { ApiError } = require('../../utils/errors');
     throw new ApiError(400, 'INVALID_NUMBER', 'Nomor tujuan atau chatId tidak valid.');

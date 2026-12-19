@@ -298,7 +298,7 @@ GET  /api/v1/messages
 GET  /api/v1/messages/:id
 ```
 
-Contoh kirim text:
+Kirim text:
 
 ```http
 POST /api/v1/messages/text
@@ -314,6 +314,8 @@ Authorization: Bearer <token>
   "idempotencyKey": "unique-key-001"
 }
 ```
+
+**Normalisasi nomor:** field `number` (dan `recipients` blast) menerima berbagai penulisan nomor Indonesia dan otomatis dipetakan ke bentuk kanonik `628...`: `+62812...`, `+62 812-...`, `0812...`, `812...`, `620812...`, `0062812...`. Ini berlaku untuk pengiriman API, chat baru di `/messages`, dan daftar penerima Blast (sehingga variasi nomor yang sama otomatis terdeteksi duplikat). Nomor internasional lain (mis. `+44 ...`) dipertahankan digitnya.
 
 Kirim media:
 

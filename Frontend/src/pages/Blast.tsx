@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import { normalizePhoneNumber } from '../lib/phone';
 import { fmtDateTime } from '../lib/time';
 
 type Device = { id: string; name: string; number: string };
@@ -88,27 +89,31 @@ function normalizeNumber(raw: string) {
   return String(raw || '').replace(/[^0-9]/g, '');
 }
 
-/** Normalisasi nomor / JID menjadi JID kanonik. */
+/** Normalisasi nomor / JID menjadi JID kanonik (format lokal ID -> 62...). */
 function toChatId(raw: string) {
   const value = String(raw || '').trim();
   if (!value) return '';
   if (value.includes('@')) {
     const [userPart, serverPart] = value.split('@');
-    const user = String(userPart || '')
+    const server = String(serverPart || '').trim().toLowerCase();
+    const rawUser = String(userPart || '')
       .split(':')[0]
       .replace(/[^0-9-]/g, '');
-    const server = String(serverPart || '').trim().toLowerCase();
+    const user =
+      server === 's.whatsapp.net' || server === 'c.us'
+        ? normalizePhoneNumber(rawUser) || rawUser
+        : rawUser;
     return user && server ? `${user}@${server}` : '';
   }
-  const digits = normalizeNumber(value);
-  return digits ? `${digits}@s.whatsapp.net` : '';
+  const normalized = normalizePhoneNumber(value);
+  return normalized ? `${normalized}@s.whatsapp.net` : '';
 }
 
 function validTarget(raw: string) {
   const value = String(raw || '').trim();
   if (!value) return false;
   if (value.includes('@')) return /^[^@\s]+@[a-z0-9.-]+$/i.test(value);
-  const digits = normalizeNumber(value);
+  const digits = normalizePhoneNumber(value);
   return digits.length >= 8 && digits.length <= 18;
 }
 
@@ -145,7 +150,9 @@ function parseCsvLine(line: string): string[] {
 function toDraftRecipient(target: string, name?: string): DraftRecipient | null {
   if (!validTarget(target)) return null;
   const chatId = toChatId(target);
-  const number = normalizeNumber(target.split('@')[0]);
+  const jidUser = String(target).split('@')[0].split(':')[0];
+  const isPhoneJid = !target.includes('@') || /@(s\.whatsapp\.net|c\.us)$/i.test(chatId);
+  const number = isPhoneJid ? normalizePhoneNumber(jidUser) : normalizeNumber(jidUser);
   if (!chatId || !number) return null;
   return { chatId, number, name: String(name || '').trim() };
 }
