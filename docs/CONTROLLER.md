@@ -166,14 +166,22 @@ POST /api/v1/devices/:id/webhooks/test
 Webhook dikirim dengan header:
 
 ```text
-X-WA-Signature: <hex HMAC-SHA256 dari body mentah>
+X-Webhook-Event: messages | message.update | connection | ...
+X-Webhook-Id: evt_...
+X-Signature: sha256=<hex HMAC-SHA256 dari body mentah>
+X-WA-Signature: <hex HMAC-SHA256 dari body mentah, tanpa prefix>
 ```
 
-Body berbentuk `{ event, timestamp, deviceId, data }`; event yang dikirim
-controller adalah `messages.upsert`, `message.status`, `connection.open`,
-`connection.close`, `pairing.code`, dan `device.error`. Retry 3× (timeout 5
-detik per attempt, jeda 300/600 ms), dan attempt dicatat ke tabel `logs`.
-Panduan lengkap: [`WEBHOOK.md`](WEBHOOK.md).
+Body berbentuk envelope `{ id, version, event, device_id, device_name,
+timestamp, data }` (alias lama `deviceId` tetap ada). Event internal
+`messages.upsert` dipetakan ke `messages`, `message.status` ke
+`message.update`, `connection.open/close` ke `connection`; event lain
+(`pairing.code`, `device.error`, kustom) memakai nama aslinya. Pada
+`messages`/`message.update`, `data.id` dan `data.chatid` berisi ID pesan
+WhatsApp (`3EB0...`) dan `data.jid` berisi JID chat. Pesan keluar lewat REST
+API juga memicu `messages` saat terkirim dan `message.update` saat gagal.
+Retry 3× (timeout 5 detik per attempt, jeda 300/600 ms), dan attempt dicatat
+ke tabel `logs`. Panduan lengkap: [`WEBHOOK.md`](WEBHOOK.md).
 
 ### Logs
 

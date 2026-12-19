@@ -4,6 +4,7 @@ const { db, NOW_SQL } = require('../../db');
 const { newId } = require('../../utils/crypto');
 const { normalizeChatId, numberFromTarget, chatUser } = require('../../utils/chatId');
 const deviceClient = require('../deviceClient');
+const { notifyDeviceWebhooks } = require('../webhook/webhookService');
 
 const MAX_ATTEMPTS = 5;
 
@@ -161,6 +162,18 @@ async function updateMessageStatus(messageId, status, patch = {}) {
   return db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId);
 }
 
+async function emitMessageUpdate(device, message, previousStatus = 'pending') {
+  if (!device || !message) return;
+  await notifyDeviceWebhooks(device, 'message.status', {
+    waMessageId: message.wa_message_id || message.id,
+    status: message.status,
+    previousStatus,
+    jid: message.chat_id || null,
+    fromMe: true,
+    messageId: message.id,
+  });
+}
+
 async function processPending(limit = 10) {
   const jobs = await db
     .prepare(
@@ -195,7 +208,8 @@ async function processPending(limit = 10) {
         const mediaPath = payload.mediaPath;
         if (!mediaPath) {
           await markJob(job.id, 'failed', { attempts: job.attempts + 1, error: 'File media belum tersimpan.' });
-          await updateMessageStatus(job.id, 'failed');
+          const failed = await updateMessageStatus(job.id, 'failed');
+          emitMessageUpdate(device, failed).catch(() => {});
           continue;
         }
         try {
@@ -207,7 +221,8 @@ async function processPending(limit = 10) {
             attempts: job.attempts + 1,
             error: `File media tidak ditemukan/kosong: ${e.message}`,
           });
-          await updateMessageStatus(job.id, 'failed');
+          const failed = await updateMessageStatus(job.id, 'failed');
+          emitMessageUpdate(device, failed).catch(() => {});
           continue;
         }
       }
@@ -226,12 +241,17 @@ async function processPending(limit = 10) {
       });
       await markJob(job.id, 'sent', { attempts: job.attempts + 1 });
       const message = await updateMessageStatus(job.id, 'sent', { waMessageId: sent.waMessageId });
+      // Pesan yang dikirim lewat REST API juga memicu webhook `messages`
+      // (dengan id = wa_message_id) supaya penerima bisa melacak pesan keluar.
+      notifyDeviceWebhooks(device, 'messages.upsert', message).catch(() => {});
       results.push(message);
     } catch (e) {
       if (isPermanent(e)) {
         // Ditolak WhatsApp (mis. nomor/konten tidak valid) — percuma diulang.
         await markJob(job.id, 'failed', { attempts: job.attempts + 1, error: e.message || 'Ditolak WhatsApp' });
-        await updateMessageStatus(job.id, 'failed');
+        const failed = await updateMessageStatus(job.id, 'failed');
+        const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(job.device_id);
+        emitMessageUpdate(device, failed).catch(() => {});
         continue;
       }
 
@@ -252,7 +272,9 @@ async function processPending(limit = 10) {
       const attempts = job.attempts + 1;
       if (attempts >= MAX_ATTEMPTS) {
         await markJob(job.id, 'failed', { attempts, error: e.message || 'Gagal kirim' });
-        await updateMessageStatus(job.id, 'failed');
+        const failed = await updateMessageStatus(job.id, 'failed');
+        const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(job.device_id);
+        emitMessageUpdate(device, failed).catch(() => {});
       } else {
         await markJob(job.id, 'pending', { attempts, nextRunAt: sqliteNow(5000), error: e.message || 'Gagal kirim' });
       }

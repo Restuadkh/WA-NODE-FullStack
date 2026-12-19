@@ -110,6 +110,11 @@ router.post(
       deviceId: device.id,
       number: message.number,
       chatId: message.chat_id || chatId,
+      jid: message.chat_id || chatId,
+      // Alias ID pesan WhatsApp (format 3EB0...). Saat masih pending nilainya
+      // null sampai worker selesai mengirim; pantau lewat GET /messages?chatid=.
+      chatid: message.wa_message_id || null,
+      waMessageId: message.wa_message_id || null,
       status: message.status,
       note: 'Pesan masuk antrean. Status nanti update ke sent/delivered/read.',
     });
@@ -158,6 +163,9 @@ router.post(
       deviceId: device.id,
       number: message.number,
       chatId: message.chat_id || chatId,
+      jid: message.chat_id || chatId,
+      chatid: message.wa_message_id || null,
+      waMessageId: message.wa_message_id || null,
       type,
       status: message.status,
       media,
@@ -313,6 +321,9 @@ async function decorateMessageRows(rows) {
 
     decorated.push({
       ...row,
+      chatid: row.wa_message_id || row.id,
+      jid: row.chat_id || row.number || null,
+      from_me: row.direction === 'out',
       display_number: displayNumber || row.number,
       display_name: displayName,
       sender_display_number: senderDisplayNumber,
@@ -338,7 +349,7 @@ const HAS_CONTENT_SQL = `(
   OR type IN ('image', 'video', 'audio', 'document')
 )`;
 
-async function buildMessageWhere(req, { deviceId, status, number, chatId, includeEmpty } = {}) {
+async function buildMessageWhere(req, { deviceId, status, number, chatId, chatid, includeEmpty } = {}) {
   if (deviceId) {
     await ensureDeviceAccess(req, deviceId);
   }
@@ -382,6 +393,11 @@ async function buildMessageWhere(req, { deviceId, status, number, chatId, includ
     where.push("COALESCE(NULLIF(chat_id, ''), number) = ?");
     params.push(normalized || String(chatId).trim());
   }
+  if (chatid) {
+    const value = String(chatid).trim();
+    where.push('(wa_message_id = ? OR id = ?)');
+    params.push(value, value);
+  }
   // Default: sembunyikan pesan tanpa isi. `?includeEmpty=1` untuk debugging.
   if (String(includeEmpty || '') !== '1') {
     where.push(HAS_CONTENT_SQL);
@@ -401,6 +417,7 @@ router.get(
       status: req.query.status,
       number: req.query.number,
       chatId: req.query.chatId,
+      chatid: req.query.chatid,
       includeEmpty: req.query.includeEmpty,
     });
     const order = String(req.query.order || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
@@ -489,7 +506,9 @@ router.get(
   requireAuthOrToken,
   requireScope('messages:read'),
   asyncHandler(async (req, res) => {
-    const message = await db.prepare('SELECT * FROM messages WHERE id = ?').get(req.params.id);
+    const message = await db
+      .prepare('SELECT * FROM messages WHERE id = ? OR wa_message_id = ? ORDER BY created_at DESC LIMIT 1')
+      .get(req.params.id, req.params.id);
     if (!message) throw new ApiError(404, 'MESSAGE_NOT_FOUND', 'Pesan tidak ditemukan.');
     const device = await getDevice(message.device_id);
     if (!canAccessDevice(device, req.user)) {

@@ -339,9 +339,14 @@ Daftar & riwayat pesan:
 
 ```http
 GET /api/v1/messages?deviceId=<id>&chatId=<jid>&page=1&limit=50
+GET /api/v1/messages?chatid=3EB0BD877FF4157C8AB89F
+GET /api/v1/messages/3EB0BD877FF4157C8AB89F
+GET /api/v1/messages/:id
 GET /api/v1/messages/conversations?deviceId=<id>
 GET /api/v1/messages/summary?deviceId=<id>
 ```
+
+**ID pesan / `chatid`:** field `chatid` (alias `waMessageId`) adalah ID pesan WhatsApp format `3EB0...` (`wa_message_id`). Pada response kirim (`202`) nilainya `null` selama status masih `pending`, lalu terisi setelah worker berhasil mengirim. Response kirim juga memuat `chatId`, `jid`, dan `chatid`. Pesan bisa dicari lewat `GET /api/v1/messages?chatid=<id>` atau `GET /api/v1/messages/<id>` (menerima ID internal `m_...` maupun `wa_message_id`). Setiap baris pesan yang dikembalikan juga menyertakan `chatid`, `jid`, dan `from_me`.
 
 Secara default pesan tanpa isi — tidak ada teks, caption, maupun media (mis.
 reaction, protocol, atau tipe yang belum didukung) — **tidak ditampilkan** di
@@ -495,11 +500,14 @@ POST /api/v1/devices/:id/webhooks/test
 Webhook dikirim dengan header:
 
 ```http
+Content-Type: application/json
+X-Webhook-Event: messages | message.update | connection | ...
+X-Webhook-Id: evt_...
+X-Signature: sha256=<hex HMAC-SHA256 dari body mentah>
 X-WA-Signature: <hex HMAC-SHA256 dari body mentah, tanpa prefix sha256=>
 ```
 
-Body selalu berbentuk `{ event, timestamp, deviceId, data }`. Detail event,
-payload, retry, dan contoh verifikasi ada di [`docs/WEBHOOK.md`](WEBHOOK.md).
+Body berbentuk envelope dokumen gateway `{ id, version, event, device_id, device_name, timestamp, data }` (timestamp Unix detik; `deviceId` tetap dikirim sebagai alias lama). Event: `messages` (`messages.upsert`), `message.update` (`message.status`), `connection` (`connection.open`/`connection.close`), dan event lain seperti `webhook.test`. Pada `messages`/`message.update`, `data.id` dan `data.chatid` berisi ID pesan WhatsApp (`3EB0...`) dan `data.jid` berisi alamat chat. Pesan yang dikirim lewat REST API juga memicu event `messages` saat berhasil terkirim dan `message.update` saat status berubah/gagal. Detail event, payload, retry, dan contoh verifikasi ada di [`docs/WEBHOOK.md`](WEBHOOK.md).
 
 ### Retensi & backup
 

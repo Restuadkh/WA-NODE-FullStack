@@ -15,7 +15,9 @@ router.get(
   requireAuthOrToken,
   requireScope('messages:read'),
   asyncHandler(async (req, res) => {
-    const message = await db.prepare('SELECT * FROM messages WHERE id = ?').get(req.params.messageId);
+    const message = await db
+      .prepare('SELECT * FROM messages WHERE id = ? OR wa_message_id = ? ORDER BY created_at DESC LIMIT 1')
+      .get(req.params.messageId, req.params.messageId);
     if (!message) throw new ApiError(404, 'MEDIA_NOT_FOUND', 'Media tidak ditemukan.');
     const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(message.device_id);
     if (!canAccessDevice(device, req.user)) {

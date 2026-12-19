@@ -337,6 +337,13 @@ router.post(
       return res.json({ ok: true, updated: 0 });
     }
 
+    const existing = await db
+      .prepare('SELECT * FROM messages WHERE device_id = ? AND wa_message_id = ? ORDER BY created_at DESC LIMIT 1')
+      .get(device.id, body.waMessageId);
+    if (!existing) {
+      return res.json({ ok: true, updated: 0 });
+    }
+
     const info = await db
       .prepare(
         `UPDATE messages
@@ -346,7 +353,14 @@ router.post(
       .run(status, status, device.id, body.waMessageId);
 
     if (info.changes > 0) {
-      deliverAll(device, 'message.status', { waMessageId: body.waMessageId, status }).catch(() => {});
+      deliverAll(device, 'message.status', {
+        waMessageId: body.waMessageId,
+        status,
+        previousStatus: existing.status,
+        jid: existing.chat_id || null,
+        fromMe: existing.direction === 'out',
+        messageId: existing.id,
+      }).catch(() => {});
     }
     res.json({ ok: true, updated: info.changes });
   })

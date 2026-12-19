@@ -433,14 +433,19 @@ test('webhook: test per device pakai :id (bukan 404) + signature + slot kosong',
     assert.equal(received.length, 1);
     const { headers, raw } = received[0];
     const expected = crypto.createHmac('sha256', 'secret-hook').update(raw).digest('hex');
-    assert.equal(headers['x-wa-signature'], expected, 'signature = hex HMAC-SHA256 body mentah');
-    assert.ok(!headers['x-wa-signature'].startsWith('sha256='), 'tanpa prefix sha256=');
+    assert.equal(headers['x-signature'], `sha256=${expected}`, 'X-Signature = sha256= + HMAC body mentah');
+    assert.equal(headers['x-wa-signature'], expected, 'X-WA-Signature lama tetap dikirim (hex tanpa prefix)');
+    assert.equal(headers['x-webhook-event'], 'webhook.test');
+    assert.ok(headers['x-webhook-id']);
 
     const envelope = JSON.parse(raw);
+    assert.equal(envelope.id, headers['x-webhook-id']);
+    assert.equal(envelope.version, '1');
     assert.equal(envelope.event, 'webhook.test');
+    assert.equal(envelope.device_id, deviceId);
     assert.equal(envelope.deviceId, deviceId);
+    assert.equal(Number.isInteger(envelope.timestamp), true);
     assert.deepEqual(envelope.data, { hello: 'world' });
-    assert.ok(envelope.timestamp);
 
     // Slot tanpa URL -> 400 WEBHOOK_NOT_CONFIGURED (bukan 404 device).
     const missing = await req('POST', `/api/v1/devices/${deviceId}/webhooks/test`, {
@@ -458,6 +463,153 @@ test('webhook: test per device pakai :id (bukan 404) + signature + slot kosong',
     assert.equal(notFound.status, 404);
     assert.equal(notFound.json.error.code, 'DEVICE_NOT_FOUND');
   } finally {
+    if (typeof receiver.closeAllConnections === 'function') receiver.closeAllConnections();
+    await new Promise((resolve) => receiver.close(resolve));
+    await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
+  }
+});
+
+test('webhook & API: format dokumen gateway + chatid (wa_message_id) untuk pesan API & update status', async () => {
+  const http = require('http');
+  const crypto = require('crypto');
+  const deviceClient = require('../src/services/deviceClient');
+  const { enqueueMessage, processPending } = require('../src/services/messages/messageQueue');
+
+  const received = [];
+  const receiver = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      received.push({ headers: req.headers, raw });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"error":false}');
+    });
+  });
+  await new Promise((resolve) => receiver.listen(0, '127.0.0.1', resolve));
+  const hookUrl = `http://127.0.0.1:${receiver.address().port}/api/whatsapp/webhook`;
+
+  const originalStatusSafe = deviceClient.statusSafe;
+  const originalSend = deviceClient.send;
+  const port = 4900 + Math.floor(Math.random() * 80);
+  const device = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: {
+      name: `doc-hook-${port}`,
+      number: '628123000888',
+      token: 'devtok-doc',
+      port,
+      webhook1: hookUrl,
+      wbtoken1: 'secret-doc',
+    },
+  });
+  assert.equal(device.status, 201);
+  const deviceId = device.json.item.id;
+  const row = await db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
+
+  const waitFor = async (predicate, timeoutMs = 4000) => {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      if (predicate()) return true;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    return predicate();
+  };
+
+  try {
+    const waId = '3EB0BD877FF4157C8AB89F';
+    deviceClient.statusSafe = async () => ({ status: 'connected' });
+    deviceClient.send = async () => ({ waMessageId: waId });
+
+    const sent = await enqueueMessage({
+      device: row,
+      number: '628123000888',
+      type: 'text',
+      body: 'Halo dari API',
+    });
+    assert.equal(sent.status, 'pending');
+
+    // API: bisa mencari pesan memakai chatid (ID pesan WhatsApp).
+    const before = await req('GET', `/api/v1/messages?chatid=${waId}`, { token: adminToken });
+    assert.equal(before.status, 200);
+    assert.equal(before.json.items.length, 0);
+
+    await processPending(10);
+    const message = await db.prepare('SELECT * FROM messages WHERE id = ?').get(sent.id);
+    assert.equal(message.status, 'sent');
+    assert.equal(message.wa_message_id, waId);
+
+    const foundByChatid = await req('GET', `/api/v1/messages?chatid=${waId}`, { token: adminToken });
+    assert.equal(foundByChatid.status, 200);
+    assert.equal(foundByChatid.json.items.length, 1);
+    assert.equal(foundByChatid.json.items[0].id, sent.id);
+    assert.equal(foundByChatid.json.items[0].chatid, waId);
+    assert.equal(foundByChatid.json.items[0].jid, '628123000888@s.whatsapp.net');
+    const foundById = await req('GET', `/api/v1/messages/${waId}`, { token: adminToken });
+    assert.equal(foundById.status, 200);
+    assert.equal(foundById.json.item.id, sent.id);
+
+    // Event `messages` untuk pesan keluar via REST API.
+    assert.equal(await waitFor(() => received.length >= 1), true);
+    const evMessages = received[0];
+    const sigMessages = crypto.createHmac('sha256', 'secret-doc').update(evMessages.raw).digest('hex');
+    assert.equal(evMessages.headers['x-signature'], `sha256=${sigMessages}`);
+    assert.equal(evMessages.headers['x-webhook-event'], 'messages');
+    const envMessages = JSON.parse(evMessages.raw);
+    assert.equal(envMessages.version, '1');
+    assert.equal(envMessages.event, 'messages');
+    assert.equal(envMessages.device_id, deviceId);
+    assert.equal(envMessages.device_name, `doc-hook-${port}`);
+    assert.equal(Number.isInteger(envMessages.timestamp), true);
+    assert.ok(envMessages.id.startsWith('evt_'));
+    assert.equal(envMessages.data.id, waId, 'data.id = wa_message_id (3EB0...)');
+    assert.equal(envMessages.data.chatid, waId);
+    assert.equal(envMessages.data.jid, '628123000888@s.whatsapp.net');
+    assert.equal(envMessages.data.from_me, true);
+    assert.equal(envMessages.data.type, 'text');
+    assert.equal(envMessages.data.body, 'Halo dari API');
+    assert.equal(envMessages.data.number, '628123000888');
+
+    // ACK delivered dari device -> webhook `message.update` dengan id + previous_status.
+    const ack = await req('POST', '/api/v1/internal/messages/status', {
+      body: { deviceId, waMessageId: waId, status: 3 },
+      headers: { 'X-Device-Token': 'devtok-doc' },
+    });
+    assert.equal(ack.status, 200);
+    assert.equal(ack.json.updated, 1);
+    assert.equal(await waitFor(() => received.some((r) => JSON.parse(r.raw).event === 'message.update')), true);
+    const evUpdate = received.map((r) => ({ ...r, json: JSON.parse(r.raw) })).find((r) => r.json.event === 'message.update');
+    assert.equal(evUpdate.headers['x-webhook-event'], 'message.update');
+    assert.equal(evUpdate.json.data.id, waId);
+    assert.equal(evUpdate.json.data.chatid, waId);
+    assert.equal(evUpdate.json.data.jid, '628123000888@s.whatsapp.net');
+    assert.equal(evUpdate.json.data.from_me, true);
+    assert.equal(evUpdate.json.data.status, 'delivered');
+    assert.equal(evUpdate.json.data.previous_status, 'sent');
+
+    // Event connection.open -> `connection` { status: connected, phone }.
+    const conn = await req('POST', '/api/v1/internal/events', {
+      body: { deviceId, event: 'connection.open', payload: { number: '628123000888' } },
+      headers: { 'X-Device-Token': 'devtok-doc' },
+    });
+    assert.equal(conn.status, 200);
+    assert.equal(await waitFor(() => received.some((r) => JSON.parse(r.raw).event === 'connection')), true);
+    const evConn = received.map((r) => JSON.parse(r.raw)).find((e) => e.event === 'connection');
+    assert.equal(evConn.data.status, 'connected');
+    assert.equal(evConn.data.phone, '628123000888');
+
+    // Response API mengembalikan alias chatid/jid.
+    const created = await req('POST', '/api/v1/messages/text', {
+      token: adminToken,
+      body: { deviceId, number: '628123000999', text: 'tes alias' },
+    });
+    assert.equal(created.status, 202);
+    assert.equal(created.json.chatId, '628123000999@s.whatsapp.net');
+    assert.equal(created.json.jid, '628123000999@s.whatsapp.net');
+    assert.equal(created.json.chatid, null);
+    assert.equal(created.json.waMessageId, null);
+  } finally {
+    deviceClient.statusSafe = originalStatusSafe;
+    deviceClient.send = originalSend;
     if (typeof receiver.closeAllConnections === 'function') receiver.closeAllConnections();
     await new Promise((resolve) => receiver.close(resolve));
     await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });

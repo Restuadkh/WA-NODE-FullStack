@@ -396,11 +396,14 @@ const endpoints: EndpointDoc[] = [
   "deviceId": "d_mxoxk9knciepsu",
   "number": "6281234567890",
   "chatId": "6281234567890@s.whatsapp.net",
+  "jid": "6281234567890@s.whatsapp.net",
+  "chatid": null,
+  "waMessageId": null,
   "status": "pending",
   "note": "Pesan masuk antrean. Status nanti update ke sent/delivered/read."
 }`,
     notes:
-      'Gunakan JID grup (…@g.us) untuk mengirim ke grup. Cek status via GET /api/v1/messages/:id. Isi replyToId dengan ID pesan lokal dari chat yang sama untuk membuat balasan yang mengutip pesan (quote/reply seperti WhatsApp).',
+      'Gunakan JID grup (…@g.us) untuk mengirim ke grup. Cek status via GET /api/v1/messages/:id atau GET /api/v1/messages?chatid=<ID pesan WA>. Isi replyToId dengan ID pesan lokal dari chat yang sama untuk membuat balasan yang mengutip pesan (quote/reply seperti WhatsApp). Setelah terkirim, chatid/waMessageId berisi ID pesan WhatsApp (format 3EB0..., sama dengan data.id di webhook).',
     errors: [
       '400 INVALID_PAYLOAD / REPLY_NOT_FOUND / REPLY_CHAT_MISMATCH / REPLY_NOT_SENT',
       '401 UNAUTHORIZED',
@@ -435,6 +438,9 @@ const endpoints: EndpointDoc[] = [
   "deviceId": "d_mxoxk9knciepsu",
   "number": "6281234567890",
   "chatId": "6281234567890@s.whatsapp.net",
+  "jid": "6281234567890@s.whatsapp.net",
+  "chatid": null,
+  "waMessageId": null,
   "type": "image",
   "status": "pending",
   "media": {
@@ -462,6 +468,7 @@ const endpoints: EndpointDoc[] = [
     params: [
       { name: 'deviceId', in: 'query', desc: 'Filter device.' },
       { name: 'chatId', in: 'query', desc: 'Filter percakapan (JID penuh; URL-encode, mis. 120363…%40g.us).' },
+      { name: 'chatid', in: 'query', desc: 'Filter ID pesan WhatsApp (format 3EB0..., sama dengan wa_message_id) atau ID internal pesan.' },
       { name: 'number', in: 'query', desc: 'Filter nomor.' },
       { name: 'status', in: 'query', desc: 'pending | sent | delivered | read | failed.' },
       { name: 'page', in: 'query', desc: 'Default 1.' },
@@ -479,6 +486,9 @@ const endpoints: EndpointDoc[] = [
       "wa_message_id": "3EB0...",
       "number": "6281234567890",
       "chat_id": "6281234567890@s.whatsapp.net",
+      "chatid": "3EB0...",
+      "jid": "6281234567890@s.whatsapp.net",
+      "from_me": true,
       "direction": "out",
       "source": "rest_api",
       "type": "text",
@@ -818,7 +828,7 @@ data: {"id":"l_yyy","level":"INFO","message":"..."}`,
     auth: 'JWT atau API Token',
     scope: 'webhook:test',
     notes:
-      'Body yang dikirim selalu { event, timestamp, deviceId, data }. Signature ada di header X-WA-Signature berupa hex HMAC-SHA256 dari body mentah (tanpa prefix sha256=). Attempt dicatat ke log source=webhook. Panduan lengkap: docs/WEBHOOK.md.',
+      'Body kompatibel dokumen gateway: { id, version, event, device_id, device_name, timestamp, data }. Event: messages (pesan baru, termasuk pesan keluar REST API), message.update (status), connection, dan event lain seperti webhook.test. Header: X-Webhook-Event, X-Webhook-Id, X-Signature: sha256=<HMAC-SHA256 body mentah>; X-WA-Signature (hex tanpa prefix) tetap dikirim untuk kompatibilitas. Pada messages/message.update, data.id & data.chatid = ID pesan WhatsApp (3EB0...), data.jid = alamat chat. Attempt dicatat ke log source=webhook. Panduan lengkap: docs/WEBHOOK.md.',
     params: [
       { name: 'id', in: 'path', required: true, desc: 'ID device.' },
       { name: 'webhook', in: 'body', desc: 'webhook1 (default) atau webhook2. Nilai lain dianggap webhook1.' },
