@@ -928,10 +928,10 @@ export default function ApiDocs() {
   });
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
       <header>
         <p className="text-sm text-muted">Integrasi REST API & webhook</p>
-        <h1 className="text-3xl font-extrabold mt-1">API Documentation</h1>
+        <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">API Documentation</h1>
         <p className="text-sm text-muted mt-1">
           Klik salah satu baris endpoint untuk melihat keterangan lengkap, parameter, contoh request, dan contoh response.
         </p>

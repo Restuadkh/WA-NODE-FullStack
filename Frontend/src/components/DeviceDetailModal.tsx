@@ -66,10 +66,10 @@ export default function DeviceDetailModal({ open, deviceId, deviceName, port, nu
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4 bg-black/30 backdrop-blur-[2px]">
-      <div className="w-full max-w-4xl bg-white rounded-3xl border border-orange-100 shadow-2xl overflow-hidden">
-        <div className="px-6 py-5 border-b border-orange-100 bg-[#FFFCFA] flex items-center justify-between">
+      <div className="w-full max-h-[92dvh] max-w-4xl bg-white rounded-3xl border border-orange-100 shadow-2xl overflow-hidden flex flex-col">
+        <div className="px-4 sm:px-6 py-4 border-b border-orange-100 bg-[#FFFCFA] flex items-center justify-between shrink-0">
           <div>
-            <h2 className="text-xl font-extrabold">Detail Device</h2>
+            <h2 className="text-lg sm:text-xl font-extrabold">Detail Device</h2>
             <p className="text-sm text-muted mt-0.5">{deviceName || 'Device'}</p>
           </div>
           <button onClick={onClose} className="px-3 py-1.5 rounded-xl border border-orange-100 hover:bg-brand-50 text-sm">
@@ -77,7 +77,7 @@ export default function DeviceDetailModal({ open, deviceId, deviceName, port, nu
           </button>
         </div>
 
-        <div className="p-6 grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 overflow-y-auto">
           <div className="space-y-3">
             <div className="p-4 rounded-2xl bg-brand-50/60 border border-orange-100">
               <p className="text-xs text-muted">Status</p>

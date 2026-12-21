@@ -2,6 +2,46 @@
 @tailwind components;
 @tailwind utilities;
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Skala ringkas untuk smartphone: semua ukuran berbasis rem ikut mengecil
+   sehingga halaman terasa lebih lega tanpa mengubah struktur desktop. */
+@media (max-width: 767px) {
+  html {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 420px) {
+  html {
+    font-size: 13px;
+  }
+}
+
 body {
   @apply font-sans antialiased bg-[#FFF8F3];
+  overflow-x: hidden;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+/* Scrollbar tipis supaya panel/tabel tidak memakan ruang di layar kecil. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #ffd4b8 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #ffd4b8;
+  border-radius: 999px;
 }

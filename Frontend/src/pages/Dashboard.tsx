@@ -265,10 +265,10 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen">
-      <header className="px-8 py-5 flex items-center justify-between gap-4">
+      <header className="px-4 py-4 sm:px-6 lg:px-8 sm:py-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div>
           <p className="text-sm text-muted">Selamat datang kembali 👋</p>
-          <h1 className="text-3xl font-extrabold tracking-tight text-ink mt-1">Device Dashboard</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ink mt-1">Device Dashboard</h1>
           <p className="text-sm text-muted mt-1">
             Kelola node WhatsApp, status proses, dan sharing akses user.
           </p>
@@ -306,17 +306,17 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <div className="px-8 pb-10 space-y-6">
+      <div className="px-4 pb-8 sm:px-6 lg:px-8 sm:pb-10 space-y-4 sm:space-y-6">
         {/* Stats */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+        <section className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+          <div className="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-orange-100 shadow-card">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-sm text-muted font-medium">Total Device</p>
-                <p className="text-3xl font-extrabold mt-2">{stats.total}</p>
-                <p className="text-xs text-muted mt-2 font-medium">Device yang bisa diakses</p>
+                <p className="text-xs sm:text-sm text-muted font-medium">Total Device</p>
+                <p className="text-2xl sm:text-3xl font-extrabold mt-1.5 sm:mt-2">{stats.total}</p>
+                <p className="text-[11px] sm:text-xs text-muted mt-1.5 sm:mt-2 font-medium">Device yang bisa diakses</p>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 grid place-items-center">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-2xl bg-brand-50 text-brand-600 grid place-items-center">
                 <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <rect x="2" y="3" width="20" height="14" rx="2" />
                   <path d="M8 21h8" />
@@ -324,28 +324,28 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
-          <div className="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+          <div className="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-orange-100 shadow-card">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-sm text-muted font-medium">Running</p>
-                <p className="text-3xl font-extrabold mt-2 text-emerald-600">{stats.running}</p>
-                <p className="text-xs text-muted mt-2">Proses aktif di PM2</p>
+                <p className="text-xs sm:text-sm text-muted font-medium">Running</p>
+                <p className="text-2xl sm:text-3xl font-extrabold mt-1.5 sm:mt-2 text-emerald-600">{stats.running}</p>
+                <p className="text-[11px] sm:text-xs text-muted mt-1.5 sm:mt-2">Proses aktif di PM2</p>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 grid place-items-center">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-2xl bg-emerald-50 text-emerald-600 grid place-items-center">
                 <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
                 </svg>
               </div>
             </div>
           </div>
-          <div className="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+          <div className="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-orange-100 shadow-card">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-sm text-muted font-medium">Stopped / Error</p>
-                <p className="text-3xl font-extrabold mt-2 text-brand-600">{stats.stopped}</p>
-                <p className="text-xs text-muted mt-2">Perlu dicek</p>
+                <p className="text-xs sm:text-sm text-muted font-medium">Stopped / Error</p>
+                <p className="text-2xl sm:text-3xl font-extrabold mt-1.5 sm:mt-2 text-brand-600">{stats.stopped}</p>
+                <p className="text-[11px] sm:text-xs text-muted mt-1.5 sm:mt-2">Perlu dicek</p>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 grid place-items-center">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-2xl bg-amber-50 text-amber-600 grid place-items-center">
                 <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
                   <path d="M12 9v4M12 17h.01" />
@@ -353,16 +353,16 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
-          <div className="bg-white rounded-3xl p-5 border border-orange-100 shadow-card">
+          <div className="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-orange-100 shadow-card">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-sm text-muted font-medium">Total Resource</p>
-                <p className="text-3xl font-extrabold mt-2">{cpuAvg.toFixed(0)}%</p>
+                <p className="text-xs sm:text-sm text-muted font-medium">Total Resource</p>
+                <p className="text-2xl sm:text-3xl font-extrabold mt-1.5 sm:mt-2">{cpuAvg.toFixed(0)}%</p>
                 <p className="text-xs text-muted mt-2">
                   CPU avg • {(ramBytes / 1024 / 1024 / 1024).toFixed(2)} GB RAM
                 </p>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-orange-50 text-brand-600 grid place-items-center">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-2xl bg-orange-50 text-brand-600 grid place-items-center">
                 <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M22 12A10 10 0 1 1 12 2" />
                   <path d="M22 2 12 12M16 2h6v6" />

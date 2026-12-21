@@ -592,11 +592,11 @@ export default function Logs() {
   }
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm text-muted">Monitoring & troubleshooting</p>
-          <h1 className="text-3xl font-extrabold mt-1">Logs</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">Logs</h1>
           <p className="text-sm text-muted mt-1">
             Klik satu baris untuk melihat detail terstruktur. Filter bisa dikombinasikan.
           </p>

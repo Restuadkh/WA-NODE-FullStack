@@ -71,10 +71,10 @@ export default function Settings() {
   ] as const;
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
       <header>
         <p className="text-sm text-muted">Konfigurasi sistem</p>
-        <h1 className="text-3xl font-extrabold mt-1">Pengaturan</h1>
+        <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">Pengaturan</h1>
       </header>
 
       {error && <p className="text-sm text-rose-600">{error}</p>}

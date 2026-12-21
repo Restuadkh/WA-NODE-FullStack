@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api, clearToken, type AuthUser } from '../lib/api';
 
 type NavItem = {
@@ -86,7 +86,7 @@ function Icon({ children }: { children: JSX.Element }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      className="w-5 h-5"
+      className="w-[1.15rem] h-[1.15rem]"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -97,9 +97,50 @@ function Icon({ children }: { children: JSX.Element }) {
   );
 }
 
+function IconMenu() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
+      <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconClose() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
+      <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconCollapse({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
+      <path
+        d={collapsed ? 'm9 18 6-6-6-6' : 'm15 18-6-6 6-6'}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconLogout() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const COLLAPSE_KEY = 'wa-manager-sidebar-collapsed';
+
 export default function Layout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1');
 
   useEffect(() => {
     api<{ user: AuthUser }>('/api/v1/auth/me')
@@ -108,6 +149,25 @@ export default function Layout() {
         /* ignore */
       });
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
+  }, [collapsed]);
+
+  // Tutup drawer mobile setiap pindah halaman.
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  // Kunci scroll body saat drawer mobile terbuka.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const old = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = old;
+    };
+  }, [mobileOpen]);
 
   function handleLogout() {
     clearToken();
@@ -118,86 +178,156 @@ export default function Layout() {
   const roleLabel = user?.role === 'admin' ? 'Admin' : 'Member';
 
   return (
-    <div className="min-h-screen bg-[#FFF8F3] text-ink flex">
-      <aside className="w-[260px] bg-white/80 backdrop-blur border-r border-orange-100/80 px-5 py-6 flex flex-col sticky top-0 h-screen">
-        <div className="flex items-center gap-3 px-2 mb-10">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 text-white grid place-items-center shadow-soft">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="w-6 h-6"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
+    <div className="min-h-screen bg-[#FFF8F3] text-ink">
+      {/* Topbar khusus mobile / tablet kecil */}
+      <header className="lg:hidden sticky top-0 z-30 border-b border-orange-100/80 bg-white/90 backdrop-blur px-3 py-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="w-10 h-10 shrink-0 grid place-items-center rounded-xl border border-orange-100 bg-white text-brand-700 hover:bg-brand-50"
+            aria-label="Buka menu"
+          >
+            <IconMenu />
+          </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-8 h-8 shrink-0 rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-white grid place-items-center shadow-soft">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <p className="font-extrabold text-sm leading-tight truncate">WA Manager</p>
+              <p className="text-[10px] text-muted leading-tight truncate">Node Controller</p>
+            </div>
           </div>
-          <div>
-            <p className="font-extrabold text-lg leading-tight tracking-tight">WA Manager</p>
-            <p className="text-xs text-muted">Node Controller</p>
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-brand-50 text-brand-700 grid place-items-center text-xs font-extrabold">
+            {initial}
           </div>
         </div>
+      </header>
 
-        <p className="px-3 text-[11px] font-bold tracking-[0.18em] text-orange-300 mb-3">MENU</p>
-        <nav className="space-y-1.5 flex-1">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-4 py-3 rounded-2xl transition ${
-                  isActive
-                    ? 'bg-brand-50 text-brand-700 font-semibold'
-                    : 'text-muted hover:bg-brand-50 hover:text-brand-700'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={`w-9 h-9 rounded-xl grid place-items-center ${
-                      isActive
-                        ? 'bg-brand-500 text-white shadow-sm'
-                        : 'bg-orange-50 text-brand-500'
-                    }`}
-                  >
-                    <Icon>{item.icon}</Icon>
-                  </span>
-                  {item.label}
-                </>
-              )}
-            </NavLink>
-          ))}
-        </nav>
+      <div className="flex min-h-[calc(100dvh-3.5rem)] lg:min-h-screen">
+        {mobileOpen && (
+          <button
+            type="button"
+            aria-label="Tutup menu"
+            onClick={() => setMobileOpen(false)}
+            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px] lg:hidden"
+          />
+        )}
 
-        <div className="mt-6 p-4 rounded-3xl bg-gradient-to-br from-brand-50 to-orange-100/70 border border-orange-100">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-white grid place-items-center text-brand-600 font-bold shadow-sm">
-              {initial}
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-[min(18rem,86vw)] flex-col border-r border-orange-100/80 bg-white/95 backdrop-blur px-3 py-4 shadow-2xl transition-[transform,width] duration-200 lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:translate-x-0 lg:shadow-none ${
+            mobileOpen ? 'translate-x-0' : '-translate-x-full'
+          } ${collapsed ? 'lg:w-[4.75rem] lg:px-2' : 'lg:w-[16rem] lg:px-4'}`}
+        >
+          <div className={`flex items-center gap-2 px-1 mb-5 ${collapsed ? 'lg:justify-center' : 'justify-between'}`}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-white grid place-items-center shadow-soft">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+              </div>
+              <div className={`min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
+                <p className="font-extrabold text-base leading-tight tracking-tight truncate">WA Manager</p>
+                <p className="text-[10px] text-muted truncate">Node Controller</p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="font-semibold text-sm truncate">{user?.name || 'Memuat...'}</p>
-              <p className="text-xs text-muted truncate">{user?.email || '-'}</p>
-            </div>
-          </div>
-          <div className="mt-3 flex items-center justify-between text-xs">
-            <span className="px-2.5 py-1 rounded-full bg-white text-brand-700 font-semibold">
-              {roleLabel}
-            </span>
+
             <button
-              onClick={handleLogout}
-              className="text-muted hover:text-brand-700 font-medium"
+              type="button"
+              onClick={() => setCollapsed((prev) => !prev)}
+              className="hidden lg:grid w-8 h-8 shrink-0 place-items-center rounded-lg border border-orange-100 text-muted hover:bg-brand-50 hover:text-brand-700"
+              title={collapsed ? 'Buka sidebar' : 'Tutup sidebar'}
+              aria-label={collapsed ? 'Buka sidebar' : 'Tutup sidebar'}
             >
-              Keluar
+              <IconCollapse collapsed={collapsed} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="lg:hidden w-8 h-8 shrink-0 grid place-items-center rounded-lg border border-orange-100 text-muted hover:bg-brand-50"
+              title="Tutup menu"
+              aria-label="Tutup menu"
+            >
+              <IconClose />
             </button>
           </div>
-        </div>
-      </aside>
 
-      <main className="flex-1 min-w-0">
-        <Outlet />
-      </main>
+          <p className={`px-2 text-[10px] font-bold tracking-[0.18em] text-orange-300 mb-2 ${collapsed ? 'lg:hidden' : ''}`}>
+            MENU
+          </p>
+          <nav className="space-y-1 flex-1 overflow-y-auto pr-0.5">
+            {navItems.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                title={collapsed ? item.label : undefined}
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-sm ${
+                    collapsed ? 'lg:justify-center lg:px-1.5' : ''
+                  } ${
+                    isActive
+                      ? 'bg-brand-50 text-brand-700 font-semibold'
+                      : 'text-muted hover:bg-brand-50 hover:text-brand-700'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span
+                      className={`w-8 h-8 shrink-0 rounded-lg grid place-items-center ${
+                        isActive ? 'bg-brand-500 text-white shadow-sm' : 'bg-orange-50 text-brand-500'
+                      }`}
+                    >
+                      <Icon>{item.icon}</Icon>
+                    </span>
+                    <span className={`truncate ${collapsed ? 'lg:hidden' : ''}`}>{item.label}</span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+
+          <div
+            className={`mt-4 rounded-2xl border border-orange-100 bg-gradient-to-br from-brand-50 to-orange-100/70 ${
+              collapsed ? 'lg:p-1.5 p-3' : 'p-3'
+            }`}
+          >
+            <div className={`flex items-center gap-2.5 ${collapsed ? 'lg:flex-col' : ''}`}>
+              <div className="w-8 h-8 shrink-0 rounded-lg bg-white grid place-items-center text-brand-600 text-xs font-bold shadow-sm">
+                {initial}
+              </div>
+              <div className={`min-w-0 flex-1 ${collapsed ? 'lg:hidden' : ''}`}>
+                <p className="font-semibold text-xs truncate">{user?.name || 'Memuat...'}</p>
+                <p className="text-[10px] text-muted truncate">{user?.email || '-'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Keluar"
+                aria-label="Keluar"
+                className={`shrink-0 w-7 h-7 place-items-center rounded-lg text-muted hover:bg-white hover:text-brand-700 ${
+                  collapsed ? 'lg:grid hidden' : 'hidden'
+                }`}
+              >
+                <IconLogout />
+              </button>
+            </div>
+            <div className={`mt-2 flex items-center justify-between gap-2 text-[10px] ${collapsed ? 'lg:hidden' : ''}`}>
+              <span className="px-2 py-0.5 rounded-full bg-white text-brand-700 font-semibold">{roleLabel}</span>
+              <button onClick={handleLogout} className="text-muted hover:text-brand-700 font-medium">
+                Keluar
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <main className="flex-1 min-w-0 w-full">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

@@ -581,11 +581,11 @@ export default function Blast() {
   }, [campaigns]);
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
-      <header className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6">
+      <header className="flex flex-col md:flex-row md:items-end md:justify-between gap-3 sm:gap-4">
         <div>
           <p className="text-sm text-muted">Kirim pesan bertahap ke banyak nomor</p>
-          <h1 className="text-3xl font-extrabold mt-1">Blast</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">Blast</h1>
           <p className="text-sm text-muted mt-2 max-w-2xl">
             Pengiriman masuk antrean satu per satu dengan jeda acak, bisa dijeda, dilanjutkan, dan
             status tiap nomor terlacak. Gunakan secara bertanggung jawab.
@@ -611,7 +611,7 @@ export default function Blast() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         {[
           { label: 'Total campaign', value: summary.total, tone: 'bg-brand-50 text-brand-700' },
           { label: 'Sedang berjalan', value: summary.running, tone: 'bg-emerald-50 text-emerald-700' },

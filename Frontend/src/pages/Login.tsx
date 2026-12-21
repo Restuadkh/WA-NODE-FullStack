@@ -33,8 +33,8 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FFF8F3] grid place-items-center p-6">
-      <div className="w-full max-w-md bg-white rounded-3xl border border-orange-100 shadow-soft p-8">
+    <div className="min-h-[100dvh] bg-[#FFF8F3] grid place-items-center p-4 sm:p-6">
+      <div className="w-full max-w-md bg-white rounded-3xl border border-orange-100 shadow-soft p-5 sm:p-8">
         <div className="text-center mb-6">
           <div className="w-14 h-14 mx-auto rounded-3xl bg-gradient-to-br from-brand-400 to-brand-600 text-white grid place-items-center font-bold shadow-soft">
             WA

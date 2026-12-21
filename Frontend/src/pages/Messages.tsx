@@ -701,11 +701,11 @@ export default function Messages() {
   const canSend = Boolean(activeChatId && text.trim()) && !sending;
 
   return (
-    <div className="p-6 md:p-8 space-y-5">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-muted">Percakapan & riwayat pesan per device</p>
-          <h1 className="text-3xl font-extrabold mt-1">Riwayat Pesan</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">Riwayat Pesan</h1>
         </div>
       </header>
 
@@ -753,7 +753,7 @@ export default function Messages() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {[
             { label: 'Total', value: summary.total, className: 'text-slate-700' },
             { label: 'Masuk', value: summary.masuk, className: 'text-sky-700' },
@@ -791,7 +791,7 @@ export default function Messages() {
         <section className="grid grid-cols-1 xl:grid-cols-[340px_1fr] gap-4 items-stretch">
           {/* Daftar percakapan */}
           <div
-            className={`bg-white rounded-3xl border border-orange-100 shadow-card overflow-hidden h-[70vh] min-h-[520px] flex-col ${
+            className={`bg-white rounded-3xl border border-orange-100 shadow-card overflow-hidden h-[calc(100dvh-15rem)] min-h-[22rem] sm:h-[70vh] sm:min-h-[520px] flex-col ${
               hasActiveChat ? 'hidden xl:flex' : 'flex'
             }`}
           >
@@ -916,7 +916,7 @@ export default function Messages() {
 
           {/* Panel chat */}
           <div
-            className={`bg-white rounded-3xl border border-orange-100 shadow-card overflow-hidden h-[70vh] min-h-[520px] flex-col ${
+            className={`bg-white rounded-3xl border border-orange-100 shadow-card overflow-hidden h-[calc(100dvh-15rem)] min-h-[22rem] sm:h-[70vh] sm:min-h-[520px] flex-col ${
               hasActiveChat ? 'flex' : 'hidden xl:flex'
             }`}
           >

@@ -177,10 +177,10 @@ export default function DeviceFormModal({ open, mode, deviceId, initial, onClose
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4 bg-black/30 backdrop-blur-[2px]">
-      <div className="w-full max-w-2xl bg-white rounded-3xl border border-orange-100 shadow-2xl overflow-hidden">
-        <div className="px-6 py-5 border-b border-orange-100 bg-[#FFFCFA] flex items-center justify-between">
+      <div className="w-full max-h-[92dvh] max-w-2xl bg-white rounded-3xl border border-orange-100 shadow-2xl overflow-hidden flex flex-col">
+        <div className="px-4 sm:px-6 py-4 border-b border-orange-100 bg-[#FFFCFA] flex items-center justify-between shrink-0">
           <div>
-            <h2 className="text-xl font-extrabold">
+            <h2 className="text-lg sm:text-xl font-extrabold">
               {mode === 'create' ? 'Tambah Device' : 'Edit Device'}
             </h2>
             <p className="text-sm text-muted mt-0.5">Config disimpan di DB dan dipakai oleh PM2.</p>
@@ -190,7 +190,7 @@ export default function DeviceFormModal({ open, mode, deviceId, initial, onClose
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 overflow-y-auto">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="block">
               <span className="text-sm font-semibold">Nama device</span>
