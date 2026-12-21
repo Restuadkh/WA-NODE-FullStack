@@ -21,6 +21,7 @@ const mediaRouter = require('./routes/media');
 const systemRouter = require('./routes/system');
 const usersRouter = require('./routes/users');
 const blastRouter = require('./routes/blast');
+const jobsRouter = require('./routes/jobs');
 const { startMessageWorker } = require('./services/messages/messageQueue');
 const { startBlastScheduler } = require('./services/blast/blastService');
 const { startRetentionScheduler } = require('./services/retention/retentionService');
@@ -52,6 +53,7 @@ function createApp() {
   app.use('/api/v1/system', systemRouter);
   app.use('/api/v1/users', usersRouter);
   app.use('/api/v1/blast', blastRouter);
+  app.use('/api/v1/jobs', jobsRouter);
 
   app.use(notFound);
   app.use(errorHandler);

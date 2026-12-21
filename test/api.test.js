@@ -1636,6 +1636,84 @@ test('number normalization: API pesan/blast menerima +62, 0, dan 8 sebagai 628..
   await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
 });
 
+test('jobs: monitoring antrean, filter, retry gagal, dan batas akses device', async () => {
+  const port = 4850 + Math.floor(Math.random() * 90);
+  const created = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `jobs-${port}`, number: '628123000321', token: 'devtok-jobs', port },
+  });
+  assert.equal(created.status, 201);
+  const deviceId = created.json.item.id;
+
+  const first = await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: { deviceId, number: '628123000111', text: 'Job pertama' },
+  });
+  const second = await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: { deviceId, number: '628123000222', text: 'Job kedua' },
+  });
+  assert.equal(first.status, 202);
+  assert.equal(second.status, 202);
+
+  // Jadikan job pertama gagal, job kedua tetap pending.
+  await db
+    .prepare("UPDATE message_jobs SET status = 'failed', attempts = 3, error = 'Nomor tidak terdaftar di WhatsApp.' WHERE id = ?")
+    .run(first.json.id);
+  await db.prepare("UPDATE messages SET status = 'failed' WHERE id = ?").run(first.json.id);
+
+  const list = await req('GET', `/api/v1/jobs?deviceId=${deviceId}&limit=10`, { token: adminToken });
+  assert.equal(list.status, 200);
+  assert.equal(list.json.total, 2);
+  assert.equal(list.json.summary.total, 2);
+  assert.equal(list.json.summary.failed, 1);
+  assert.equal(list.json.summary.pending, 1);
+  const failedItem = list.json.items.find((j) => j.id === first.json.id);
+  assert.equal(failedItem.status, 'failed');
+  assert.equal(failedItem.error, 'Nomor tidak terdaftar di WhatsApp.');
+  assert.equal(failedItem.attempts, 3);
+  assert.equal(failedItem.device_name, `jobs-${port}`);
+
+  const filtered = await req('GET', `/api/v1/jobs?deviceId=${deviceId}&status=failed&q=tidak+terdaftar`, { token: adminToken });
+  assert.equal(filtered.status, 200);
+  assert.equal(filtered.json.total, 1);
+  assert.equal(filtered.json.items[0].id, first.json.id);
+
+  // Kirim ulang satu job gagal -> kembali pending, error & wa_message_id dibersihkan.
+  const retry = await req('POST', `/api/v1/jobs/${first.json.id}/retry`, { token: adminToken });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.json.action, 'retry');
+  assert.equal(retry.json.item.status, 'pending');
+  assert.equal(retry.json.item.error, null);
+  assert.equal(retry.json.item.attempts, 0);
+  assert.equal(retry.json.item.wa_message_id, null);
+
+  // Gagalkan lagi keduanya, lalu pakai bulk retry-failed.
+  await db
+    .prepare("UPDATE message_jobs SET status = 'failed', error = 'gagal massal' WHERE id IN (?, ?)")
+    .run(first.json.id, second.json.id);
+  await db
+    .prepare("UPDATE messages SET status = 'failed' WHERE id IN (?, ?)")
+    .run(first.json.id, second.json.id);
+  const bulk = await req('POST', '/api/v1/jobs/retry-failed', {
+    token: adminToken,
+    body: { deviceId },
+  });
+  assert.equal(bulk.status, 200);
+  assert.equal(bulk.json.updated, 2);
+  const afterBulk = await db.prepare('SELECT COUNT(*) AS c FROM message_jobs WHERE device_id = ? AND status = ?').get(deviceId, 'pending');
+  assert.equal(Number(afterBulk.c), 2);
+
+  // Member tanpa akses tidak boleh melihat atau me-retry job device ini.
+  const memberToken = await loginAs('member-a@test.local');
+  const forbiddenList = await req('GET', `/api/v1/jobs?deviceId=${deviceId}`, { token: memberToken });
+  assert.equal(forbiddenList.status, 403);
+  const forbiddenRetry = await req('POST', `/api/v1/jobs/${first.json.id}/retry`, { token: memberToken });
+  assert.equal(forbiddenRetry.status, 403);
+
+  await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
+});
+
 test('register: admin bisa menolak -> user tidak bisa login', async () => {
   const email = `tolak-${Date.now()}@test.local`;
   await req('POST', '/api/v1/auth/register', {

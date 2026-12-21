@@ -368,6 +368,22 @@ POST   /api/v1/blast/campaigns/:id/pause
 POST   /api/v1/blast/campaigns/:id/resume
 POST   /api/v1/blast/campaigns/:id/cancel
 POST   /api/v1/blast/campaigns/:id/retry-failed
+
+### Jobs (monitoring antrean)
+Semua pengiriman tercatat di `message_jobs` dan bisa dipantau/dikirim ulang lewat halaman **Antrian Jobs**.
+
+```text
+GET    /api/v1/jobs?deviceId=&status=pending|sent|delivered|read|failed&q=&page=&limit=
+GET    /api/v1/jobs/:id
+POST   /api/v1/jobs/:id/retry          # failed/sent/delivered/read -> pending; pending -> percepat
+POST   /api/v1/jobs/retry-failed       # { deviceId? } kirim ulang semua job failed yang bisa diakses
+```
+
+- Respons list berisi `items`, `total`, `summary` (total/pending/sent/delivered/read/failed), dan `hasMore`.
+- Item memuat status job & pesan, nomor, device, `wa_message_id`, `error`, `attempts`, jadwal berikutnya, payload, dan detail media/quote.
+- Akses mengikuti device: admin melihat semua, member hanya device miliknya/dibagikan.
+- Retry job Blast otomatis mengembalikan `blast_recipients` terkait ke `pending` dan mencatat log `job.retry`.
+- `POST /:id/retry` butuh scope `messages:send`; list/detail butuh `messages:read`.
 POST   /api/v1/blast/campaigns/:id/test     { number }
 DELETE /api/v1/blast/campaigns/:id          (draft/canceled/completed)
 ```

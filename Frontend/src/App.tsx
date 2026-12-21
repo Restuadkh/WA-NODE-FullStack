@@ -4,6 +4,7 @@ import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import Messages from './pages/Messages';
 import Blast from './pages/Blast';
+import Jobs from './pages/Jobs';
 import Logs from './pages/Logs';
 import Settings from './pages/Settings';
 import ApiDocs from './pages/ApiDocs';
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/blast" element={<Blast />} />
+          <Route path="/jobs" element={<Jobs />} />
           <Route path="/logs" element={<Logs />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/api-docs" element={<ApiDocs />} />

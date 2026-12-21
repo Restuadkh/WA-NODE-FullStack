@@ -42,6 +42,16 @@ const navItems: NavItem[] = [
     )
   },
   {
+    to: '/jobs',
+    label: 'Antrian Jobs',
+    icon: (
+      <>
+        <path d="M4 6h16M4 12h16M4 18h10" />
+        <circle cx="19" cy="18" r="1.5" />
+      </>
+    )
+  },
+  {
     to: '/logs',
     label: 'Logs',
     icon: (

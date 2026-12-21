@@ -201,6 +201,13 @@ GET /api/v1/logs
 GET /api/v1/logs/stream
 ```
 
+### Antrian Jobs
+- Route `/jobs`, menu **Antrian Jobs**.
+- Kartu ringkasan status: Total, Menunggu, Terkirim, Sampai, Dibaca, Gagal (klik untuk filter).
+- Filter device, pencarian nomor/ID/isi/error, auto refresh 5 detik, dan pagination.
+- Detail job menampilkan payload, media, quote, ID WhatsApp, jadwal, attempts, dan error lengkap.
+- Aksi **Kirim sekarang** untuk job pending, **Kirim ulang** per job, dan **Kirim ulang semua gagal** (dengan konfirmasi).
+
 ### Pengaturan
 
 - profil user
