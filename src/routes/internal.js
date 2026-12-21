@@ -17,6 +17,7 @@ const { decryptDeviceToken } = require('../services/pm2/deviceProcess');
 const { deliverWebhook } = require('../services/webhook/webhookService');
 const { logEvent } = require('../services/logs/logger');
 const { normalizeChatId, numberFromTarget, chatServer } = require('../utils/chatId');
+const { rememberEarlyStatus } = require('../services/messages/messageQueue');
 
 const router = express.Router();
 
@@ -347,7 +348,23 @@ router.post(
       .prepare('SELECT * FROM messages WHERE device_id = ? AND wa_message_id = ? ORDER BY created_at DESC LIMIT 1')
       .get(device.id, body.waMessageId);
     if (!existing) {
-      return res.json({ ok: true, updated: 0 });
+      // ACK bisa tiba sebelum worker menyimpan wa_message_id. Simpan dulu
+      // supaya status failed/delivered/read tidak hilang.
+      rememberEarlyStatus(device.id, body.waMessageId, status);
+      await logEvent({
+        deviceId: device.id,
+        level: status === 'failed' ? 'WARN' : 'INFO',
+        source: 'device',
+        category: 'message',
+        message: `Status awal pesan ${body.waMessageId}: ${status} (sebelum pesan tercatat)`,
+        detail: {
+          waMessageId: body.waMessageId,
+          status,
+          rawStatus: body.status,
+          early: true,
+        },
+      }).catch(() => {});
+      return res.json({ ok: true, updated: 0, early: true });
     }
 
     const info = await db

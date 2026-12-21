@@ -1310,17 +1310,23 @@ async function sendMessage(payload) {
   // Cek nomor terdaftar di WhatsApp hanya untuk chat pribadi (PN). Grup, LID,
   // dan newsletter punya JID sendiri yang tidak bisa dicek dengan onWhatsApp.
   if (isPnJid(jid)) {
+    let check;
     try {
-      const [onWa] = await Promise.race([
+      check = await Promise.race([
         s.socket.onWhatsApp(jid),
         new Promise((_, reject) => setTimeout(() => reject(new Error('preflight timeout')), 8000)),
       ]);
-      if (onWa && onWa.exists === false) {
+    } catch (e) {
+      // Gagal cek nomor (timeout/jaringan): jangan blokir pengiriman.
+      check = null;
+    }
+    // Baileys 7 mengembalikan array yang hanya berisi kontak yang terdaftar.
+    // Nomor tidak terdaftar -> array kosong (bukan [{ exists: false }]).
+    if (Array.isArray(check)) {
+      const onWa = check[0];
+      if (!onWa || onWa.exists === false) {
         throw deviceError('NUMBER_NOT_ON_WHATSAPP', `Nomor ${number} tidak terdaftar di WhatsApp.`, 422);
       }
-    } catch (e) {
-      if (e.code === 'NUMBER_NOT_ON_WHATSAPP') throw e;
-      // abaikan error cek nomor; lanjut coba kirim
     }
   }
 

@@ -8,6 +8,43 @@ const { notifyDeviceWebhooks } = require('../webhook/webhookService');
 
 const MAX_ATTEMPTS = 5;
 
+/**
+ * ACK dari device bisa tiba sebelum worker sempat menyimpan wa_message_id
+ * (mis. server WhatsApp langsung menolak pesan dengan status ERROR). Simpan
+ * sementara per (device, waMessageId) supaya status itu tidak hilang dan
+ * langsung diterapkan begitu pesan selesai ditandai `sent`.
+ */
+const EARLY_STATUS_TTL_MS = 120000;
+const earlyStatuses = new Map();
+
+function earlyStatusKey(deviceId, waMessageId) {
+  return `${deviceId}:${waMessageId}`;
+}
+
+function rememberEarlyStatus(deviceId, waMessageId, status) {
+  if (!deviceId || !waMessageId || !status) return;
+  if (earlyStatuses.size > 500) {
+    const now = Date.now();
+    for (const [key, entry] of earlyStatuses) {
+      if (now - entry.at > EARLY_STATUS_TTL_MS) earlyStatuses.delete(key);
+    }
+    while (earlyStatuses.size > 500) {
+      earlyStatuses.delete(earlyStatuses.keys().next().value);
+    }
+  }
+  earlyStatuses.set(earlyStatusKey(deviceId, waMessageId), { status, at: Date.now() });
+}
+
+function takeEarlyStatus(deviceId, waMessageId) {
+  if (!deviceId || !waMessageId) return null;
+  const key = earlyStatusKey(deviceId, waMessageId);
+  const entry = earlyStatuses.get(key);
+  if (!entry) return null;
+  earlyStatuses.delete(key);
+  if (Date.now() - entry.at > EARLY_STATUS_TTL_MS) return null;
+  return entry.status;
+}
+
 /** Format waktu UTC yang cocok dengan format timestamp SQLite/MySQL. */
 function sqliteNow(offsetMs = 0) {
   return new Date(Date.now() + offsetMs).toISOString().slice(0, 19).replace('T', ' ');
@@ -240,7 +277,20 @@ async function processPending(limit = 10) {
         quote: payload.quote || null,
       });
       await markJob(job.id, 'sent', { attempts: job.attempts + 1 });
-      const message = await updateMessageStatus(job.id, 'sent', { waMessageId: sent.waMessageId });
+      let message = await updateMessageStatus(job.id, 'sent', { waMessageId: sent.waMessageId });
+      // Terapkan ACK awal yang tiba sebelum wa_message_id tersimpan.
+      const earlyStatus = sent.waMessageId ? takeEarlyStatus(device.id, sent.waMessageId) : null;
+      if (earlyStatus && earlyStatus !== 'sent' && earlyStatus !== 'pending') {
+        const previousStatus = message.status;
+        message = await updateMessageStatus(job.id, earlyStatus);
+        if (earlyStatus === 'failed') {
+          await markJob(job.id, 'failed', {
+            attempts: job.attempts + 1,
+            error: 'Pesan ditolak WhatsApp (ACK error).',
+          });
+        }
+        emitMessageUpdate(device, message, previousStatus).catch(() => {});
+      }
       // Pesan yang dikirim lewat REST API juga memicu webhook `messages`
       // (dengan id = wa_message_id) supaya penerima bisa melacak pesan keluar.
       notifyDeviceWebhooks(device, 'messages.upsert', message).catch(() => {});
@@ -299,5 +349,7 @@ module.exports = {
   enqueueMessage,
   processPending,
   startMessageWorker,
+  rememberEarlyStatus,
+  takeEarlyStatus,
   MAX_ATTEMPTS,
 };

@@ -607,6 +607,33 @@ test('webhook & API: format dokumen gateway + chatid (wa_message_id) untuk pesan
     assert.equal(created.json.jid, '628123000999@s.whatsapp.net');
     assert.equal(created.json.chatid, null);
     assert.equal(created.json.waMessageId, null);
+
+    // Bersihkan job antrean sisa tes sebelumnya agar waMessageId unik di bawah.
+    await processPending(1000);
+
+    // ACK error dari server yang tiba SEBELUM worker menyimpan wa_message_id
+    // tidak boleh hilang: pesan harus berakhir failed, bukan sent.
+    const earlyWaId = '3EB0EARLYFAIL0000000001';
+    deviceClient.send = async () => ({ waMessageId: earlyWaId });
+    const early = await enqueueMessage({
+      device: row,
+      number: '628123000777',
+      type: 'text',
+      body: 'Pesan ditolak server',
+    });
+    const earlyAck = await req('POST', '/api/v1/internal/messages/status', {
+      body: { deviceId, waMessageId: earlyWaId, status: 0 },
+      headers: { 'X-Device-Token': 'devtok-doc' },
+    });
+    assert.equal(earlyAck.status, 200);
+    assert.equal(earlyAck.json.updated, 0);
+    assert.equal(earlyAck.json.early, true);
+    await processPending(1000);
+    const earlyMsg = await db.prepare('SELECT * FROM messages WHERE id = ?').get(early.id);
+    const earlyJob = await db.prepare('SELECT * FROM message_jobs WHERE id = ?').get(early.id);
+    assert.equal(earlyMsg.status, 'failed');
+    assert.equal(earlyMsg.wa_message_id, earlyWaId);
+    assert.equal(earlyJob.status, 'failed');
   } finally {
     deviceClient.statusSafe = originalStatusSafe;
     deviceClient.send = originalSend;
