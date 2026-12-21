@@ -994,4 +994,12 @@ async function initDb() {
   return db;
 }
 
-module.exports = { db, initDb, DB_PATH, DB_CLIENT: IS_MYSQL ? 'mysql' : 'sqlite', NOW_SQL };
+module.exports = {
+  db,
+  initDb,
+  DB_PATH,
+  DB_CLIENT: IS_MYSQL ? 'mysql' : 'sqlite',
+  NOW_SQL,
+  MYSQL_SCHEMA_SQL,
+  mysqlConfig,
+};

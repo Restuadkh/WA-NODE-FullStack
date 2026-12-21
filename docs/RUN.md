@@ -112,9 +112,43 @@ DB_PASSWORD=rahasia
 DB_NAME=wa_manager
 ```
 
-Skema & data tidak dipindah otomatis antar database. Untuk pindah dari SQLite
-ke MySQL, buat database MySQL baru lalu migrasikan datanya sendiri (mis. lewat
-skrip/ETL) sebelum mengganti `DB_CLIENT`.
+Skema & data tidak dipindah otomatis saat mengganti `DB_CLIENT`. Untuk
+memindahkan data SQLite ke MySQL, gunakan skrip migrasi bawaan:
+
+```bash
+# 1. Backup SQLite (wajib)
+cp storage/controller.db "storage/backups/controller-$(date +%F-%H%M).db"
+
+# 2. Isi kredensial MySQL di .env (DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME).
+#    DB_CLIENT boleh tetap sqlite; skrip migrasi selalu memakai MySQL.
+# 3. Cek dulu jumlah baris sumber (tidak menyentuh MySQL)
+npm run migrate:mysql -- --dry-run
+
+# 4. Hentikan controller agar tidak ada data baru masuk
+pm2 stop wa-manager-controller
+
+# 5. Salin semua tabel ke database MySQL (dibuat otomatis bila belum ada)
+npm run migrate:mysql
+
+# 6. Ubah .env -> DB_CLIENT=mysql, lalu start lagi controller
+pm2 start wa-manager-controller
+```
+
+Catatan migrasi:
+
+- Skrip `scripts/migrate-sqlite-to-mysql.js` menyalin seluruh tabel aplikasi
+  dalam satu transaksi dan memverifikasi jumlah baris di akhir.
+- Database MySQL tujuan harus kosong. Jika ingin menimpa isi database yang
+  sudah ada, jalankan `npm run migrate:mysql -- --force` (**menghapus semua
+  data di tabel aplikasi MySQL tujuan**).
+- File media/session di `storage/` tidak ikut dipindah (tetap di disk yang
+  sama).
+- `APP_SECRET` jangan diubah; token device/API di database dienkripsi dengan
+  secret tersebut.
+- Setelah pindah ke MySQL, data baru masuk ke MySQL. Rollback cukup
+  mengembalikan `DB_CLIENT=sqlite` + restore file backup SQLite, tetapi data
+  yang dibuat selama mode MySQL tidak otomatis kembali.
+- Backup MySQL memakai `mysqldump` (endpoint backup `.db` hanya untuk SQLite).
 
 Atau production:
 

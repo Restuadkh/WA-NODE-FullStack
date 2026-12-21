@@ -591,3 +591,4 @@ Semua error pakai format konsisten:
 - Proses device dijalankan PM2 dari `WA_PROJECT_PATH`, satu proses per device.
 - Media dan session tidak boleh di-commit ke git.
 - Backup database berada di `storage/backups`.
+- Migrasi data SQLite ke MySQL memakai `npm run migrate:mysql` (lihat `docs/RUN.md`); skrip membuat skema, menyalin semua tabel, dan memverifikasi jumlah baris.

@@ -109,6 +109,23 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 > Kalau diganti setelah ada device, token device lama tidak bisa didekripsi —
 > perlu input ulang token device.
 
+### Pindah database SQLite -> MySQL (opsional)
+
+Jika sebelumnya memakai SQLite dan ingin pindah ke MySQL, setelah kredensial
+`DB_*` diisi di `.env`:
+
+```bash
+cp storage/controller.db "storage/backups/controller-sebelum-migrasi.db"
+npm run migrate:mysql -- --dry-run     # cek jumlah baris sumber
+pm2 stop wa-manager-controller          # atau nama proses controller Anda
+npm run migrate:mysql                   # salin semua tabel + verifikasi
+# ubah DB_CLIENT=mysql di .env, lalu:
+pm2 start wa-manager-controller
+```
+
+Gunakan `--force` hanya jika ingin mengosongkan tabel aplikasi MySQL tujuan
+sebelum menyalin ulang (destruktif). Detail lengkap ada di `docs/RUN.md`.
+
 ## 4. Build frontend
 
 ```bash
