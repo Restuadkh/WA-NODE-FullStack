@@ -51,6 +51,7 @@ type Summary = {
   delivered: number;
   read: number;
   failed: number;
+  skipped: number;
 };
 
 type JobsResponse = {
@@ -62,7 +63,7 @@ type JobsResponse = {
   summary: Summary;
 };
 
-const EMPTY_SUMMARY: Summary = { total: 0, pending: 0, sent: 0, delivered: 0, read: 0, failed: 0 };
+const EMPTY_SUMMARY: Summary = { total: 0, pending: 0, sent: 0, delivered: 0, read: 0, failed: 0, skipped: 0 };
 
 const PAGE_SIZE = 20;
 
@@ -96,6 +97,12 @@ const STATUS_META: Record<string, { label: string; badge: string; dot: string; s
     badge: 'bg-rose-50 text-rose-700 border-rose-200',
     dot: 'bg-rose-500',
     solid: 'from-rose-400 to-red-500'
+  },
+  skipped: {
+    label: 'Dilewati',
+    badge: 'bg-slate-100 text-slate-600 border-slate-200',
+    dot: 'bg-slate-400',
+    solid: 'from-slate-400 to-slate-500'
   }
 };
 
@@ -103,6 +110,7 @@ const STATUS_TABS: Array<{ value: string; label: string }> = [
   { value: 'all', label: 'Semua' },
   { value: 'pending', label: 'Menunggu' },
   { value: 'failed', label: 'Gagal' },
+  { value: 'skipped', label: 'Dilewati' },
   { value: 'sent', label: 'Terkirim' },
   { value: 'delivered', label: 'Sampai' },
   { value: 'read', label: 'Dibaca' }
@@ -114,7 +122,8 @@ const SUMMARY_CARDS: Array<{ key: keyof Summary; status: string; label: string; 
   { key: 'sent', status: 'sent', label: 'Terkirim', hint: 'Diterima server WA' },
   { key: 'delivered', status: 'delivered', label: 'Sampai', hint: 'Sampai di penerima' },
   { key: 'read', status: 'read', label: 'Dibaca', hint: 'Sudah dibaca' },
-  { key: 'failed', status: 'failed', label: 'Gagal', hint: 'Perlu ditindaklanjuti' }
+  { key: 'failed', status: 'failed', label: 'Gagal', hint: 'Perlu ditindaklanjuti' },
+  { key: 'skipped', status: 'skipped', label: 'Dilewati', hint: 'Tidak dijalankan ulang' }
 ];
 
 function statusMeta(status: string) {
@@ -358,6 +367,28 @@ export default function Jobs() {
     }
   }
 
+  async function skipJob(job: Job) {
+    if (job.status !== 'failed') return;
+    const ok = window.confirm(
+      `Lewati job ke ${job.number}? Job akan ditandai "Dilewati" dan tidak dijalankan lagi kecuali Anda menekan Kirim ulang.`
+    );
+    if (!ok) return;
+    setBusyId(job.id);
+    setError(null);
+    try {
+      await api<{ ok: boolean; action: string; item: Job }>(
+        `/api/v1/jobs/${encodeURIComponent(job.id)}/skip`,
+        { method: 'POST' }
+      );
+      setNotice(`Job ${job.number} dilewati. Tidak akan dijalankan lagi kecuali dikirim ulang manual.`);
+      await loadJobs({ silent: true });
+    } catch (err: any) {
+      setError(err.message || 'Gagal melewati job.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function retryAllFailed() {
     const count = data.summary.failed;
     if (!count) return;
@@ -482,7 +513,7 @@ export default function Jobs() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 mb-5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-7 gap-3 mb-5">
         {SUMMARY_CARDS.map((card) => {
           const meta = statusMeta(card.status);
           const active = status === card.status;
@@ -640,6 +671,17 @@ export default function Jobs() {
                       >
                         {expanded ? 'Tutup' : 'Detail'}
                       </button>
+                      {job.status === 'failed' ? (
+                        <button
+                          type="button"
+                          onClick={() => skipJob(job)}
+                          disabled={busy}
+                          title="Tandai job gagal sebagai Dilewati agar tidak dijalankan lagi"
+                          className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:border-slate-300 transition disabled:opacity-50"
+                        >
+                          Lewati
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => retryJob(job)}

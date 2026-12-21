@@ -373,18 +373,20 @@ POST   /api/v1/blast/campaigns/:id/retry-failed
 Semua pengiriman tercatat di `message_jobs` dan bisa dipantau/dikirim ulang lewat halaman **Antrian Jobs**.
 
 ```text
-GET    /api/v1/jobs?deviceId=&status=pending|sent|delivered|read|failed&q=&page=&limit=
+GET    /api/v1/jobs?deviceId=&status=pending|sent|delivered|read|failed|skipped&q=&page=&limit=
 GET    /api/v1/jobs/:id
-POST   /api/v1/jobs/:id/retry          # failed/sent/delivered/read -> pending; pending -> percepat
+POST   /api/v1/jobs/:id/retry          # failed/sent/delivered/read/skipped -> pending; pending -> percepat
+POST   /api/v1/jobs/:id/skip           # hanya job failed -> skipped (tidak dijalankan lagi)
 POST   /api/v1/jobs/retry-failed       # { deviceId? } kirim ulang semua job failed yang bisa diakses
 DELETE /api/v1/jobs/:id                # hapus job; pending dibatalkan, final menyimpan riwayat pesan
 ```
 
-- Respons list berisi `items`, `total`, `summary` (total/pending/sent/delivered/read/failed), dan `hasMore`.
+- Respons list berisi `items`, `total`, `summary` (total/pending/sent/delivered/read/failed/skipped), dan `hasMore`.
 - Item memuat status job & pesan, nomor, device, `wa_message_id`, `error`, `attempts`, jadwal berikutnya, payload, dan detail media/quote.
 - Akses mengikuti device: admin melihat semua, member hanya device miliknya/dibagikan.
 - Retry job Blast otomatis mengembalikan `blast_recipients` terkait ke `pending` dan mencatat log `job.retry`.
 - `POST /:id/retry` butuh scope `messages:send`; list/detail butuh `messages:read`.
+- `POST /:id/skip` hanya untuk job berstatus `failed` (selain itu `409 JOB_NOT_FAILED`). Status job & pesan menjadi `skipped`, penerima Blast terkait ikut `skipped`, dan worker tidak akan memprosesnya lagi karena worker hanya mengambil job `pending`. Job `skipped` hanya kembali ke antrean lewat aksi manual `retry`; retry massal `retry-failed` tidak menyentuh job `skipped`. Aksi tercatat di log `job.skip`.
 - `DELETE /:id` butuh scope `messages:send` dan akses device. Job `pending` dibatalkan (pesan pending ikut dihapus, penerima Blast terkait jadi `skipped`); job final (`failed/sent/delivered/read`) hanya dihapus dari antrean dan riwayat pesannya tetap di `messages`. Aksi tercatat di log `job.delete` / `job.cancel_delete`.
 POST   /api/v1/blast/campaigns/:id/test     { number }
 DELETE /api/v1/blast/campaigns/:id          (draft/canceled/completed)

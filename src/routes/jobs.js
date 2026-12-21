@@ -24,7 +24,7 @@ function likeParam(value) {
   return `%${String(value).replace(/[!%_\\]/g, '!$&')}%`;
 }
 
-const STATUS_LIST = ['pending', 'sent', 'delivered', 'read', 'failed'];
+const STATUS_LIST = ['pending', 'sent', 'delivered', 'read', 'failed', 'skipped'];
 
 async function accessibleDevices(user) {
   if (user.role === 'admin') {
@@ -190,6 +190,7 @@ router.get(
       delivered: 0,
       read: 0,
       failed: 0,
+      skipped: 0,
     };
     for (const row of summaryRows) {
       const n = Number(row.c || 0);
@@ -333,6 +334,83 @@ router.post(
   asyncHandler(async (req, res) => {
     const result = await retryOne(req.params.id, req);
     res.json({ ok: true, action: result.action, item: result.item });
+  })
+);
+
+/**
+ * Lewati job yang gagal: tandai terminal `skipped` supaya tidak pernah
+ * dijalankan worker lagi. Job hanya bisa dikirim ulang lewat aksi manual
+ * (`POST /:id/retry`).
+ */
+router.post(
+  '/:id/skip',
+  requireAuthOrToken,
+  requireScope('messages:send'),
+  asyncHandler(async (req, res) => {
+    const id = String(req.params.id);
+    const job = await db
+      .prepare(
+        `SELECT j.*, d.name AS device_name, m.status AS message_status
+         FROM message_jobs j
+         JOIN devices d ON d.id = j.device_id
+         LEFT JOIN messages m ON m.id = j.id
+         WHERE j.id = ?`
+      )
+      .get(id);
+    if (!job) throw new ApiError(404, 'JOB_NOT_FOUND', 'Job tidak ditemukan.');
+
+    const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(job.device_id);
+    if (!canAccessDevice(device, req.user)) {
+      throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke job device ini.');
+    }
+
+    const effectiveStatus = String(job.message_status || job.status || '').toLowerCase();
+    if (effectiveStatus !== 'failed') {
+      throw new ApiError(
+        409,
+        'JOB_NOT_FAILED',
+        'Hanya job berstatus Gagal yang bisa dilewati.'
+      );
+    }
+
+    await db.transaction(async (tx) => {
+      await tx
+        .prepare(
+          `UPDATE message_jobs
+           SET status = 'skipped', next_run_at = NULL, updated_at = ${NOW_SQL}
+           WHERE id = ?`
+        )
+        .run(id);
+      await tx.prepare("UPDATE messages SET status = 'skipped' WHERE id = ?").run(id);
+      // Penerima Blast ikut terminal supaya campaign tidak berhenti di status
+      // pending/failed dan tidak memicu pengiriman ulang otomatis.
+      await tx
+        .prepare(
+          `UPDATE blast_recipients
+           SET status = 'skipped', error = COALESCE(?, error)
+           WHERE message_id = ?`
+        )
+        .run(job.error || null, id);
+    });
+
+    await logEvent({
+      deviceId: job.device_id,
+      level: 'INFO',
+      source: 'controller',
+      category: 'message',
+      message: `Lewati job gagal ${job.id} ke ${job.number}`,
+      detail: {
+        action: 'job.skip',
+        jobId: job.id,
+        messageId: job.id,
+        deviceName: job.device_name,
+        number: job.number,
+        previousStatus: effectiveStatus,
+        previousError: job.error || null,
+      },
+    }).catch(() => {});
+
+    res.json({ ok: true, action: 'skip', item: await fetchItem(job.id) });
   })
 );
 

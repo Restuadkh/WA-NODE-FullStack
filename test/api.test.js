@@ -1713,6 +1713,50 @@ test('jobs: monitoring antrean, filter, retry gagal, dan batas akses device', as
   const forbiddenDelete = await req('DELETE', `/api/v1/jobs/${first.json.id}`, { token: memberToken });
   assert.equal(forbiddenDelete.status, 403);
 
+  // Job failed bisa dilewati -> status skipped, tidak ikut retry massal dan
+  // tidak diproses worker lagi kecuali dikirim ulang manual.
+  await db
+    .prepare("UPDATE message_jobs SET status = 'failed', error = 'gagal sebelum dilewati' WHERE id = ?")
+    .run(first.json.id);
+  await db.prepare("UPDATE messages SET status = 'failed' WHERE id = ?").run(first.json.id);
+  const forbiddenSkip = await req('POST', `/api/v1/jobs/${first.json.id}/skip`, { token: memberToken });
+  assert.equal(forbiddenSkip.status, 403);
+  const skipPending = await req('POST', `/api/v1/jobs/${second.json.id}/skip`, { token: adminToken });
+  assert.equal(skipPending.status, 409);
+
+  const skipped = await req('POST', `/api/v1/jobs/${first.json.id}/skip`, { token: adminToken });
+  assert.equal(skipped.status, 200);
+  assert.equal(skipped.json.action, 'skip');
+  assert.equal(skipped.json.item.status, 'skipped');
+  assert.equal(skipped.json.item.job_status, 'skipped');
+  assert.equal(skipped.json.item.message_status, 'skipped');
+  assert.equal(skipped.json.item.error, 'gagal sebelum dilewati');
+
+  const skippedList = await req('GET', `/api/v1/jobs?deviceId=${deviceId}&status=skipped`, { token: adminToken });
+  assert.equal(skippedList.status, 200);
+  assert.equal(skippedList.json.total, 1);
+  assert.equal(skippedList.json.summary.skipped, 1);
+  assert.equal(skippedList.json.summary.failed, 0);
+
+  // Retry massal hanya menyentuh failed; skipped tetap terminal.
+  const bulkAfterSkip = await req('POST', '/api/v1/jobs/retry-failed', {
+    token: adminToken,
+    body: { deviceId },
+  });
+  assert.equal(bulkAfterSkip.status, 200);
+  assert.equal(bulkAfterSkip.json.updated, 0);
+  assert.equal(
+    (await db.prepare('SELECT status FROM message_jobs WHERE id = ?').get(first.json.id)).status,
+    'skipped'
+  );
+
+  // Kirim ulang manual mengembalikan skipped ke antrean pending.
+  const retrySkipped = await req('POST', `/api/v1/jobs/${first.json.id}/retry`, { token: adminToken });
+  assert.equal(retrySkipped.status, 200);
+  assert.equal(retrySkipped.json.item.status, 'pending');
+  assert.equal(retrySkipped.json.item.job_status, 'pending');
+  assert.equal(retrySkipped.json.item.message_status, 'pending');
+
   // Hapus job final (failed): job hilang, riwayat pesan tetap tersimpan.
   await db
     .prepare("UPDATE message_jobs SET status = 'failed', error = 'error untuk dihapus' WHERE id = ?")
