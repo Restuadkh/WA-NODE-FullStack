@@ -665,6 +665,22 @@ test('messages: enqueue text + idempotency', async () => {
   });
   assert.equal(second.status, 202);
   assert.equal(second.json.id, first.json.id, 'idempotency harus mengembalikan pesan sama');
+  assert.equal(second.json.idempotentReplay, true);
+  assert.equal(first.json.idempotentReplay, false);
+
+  // Key yang sama untuk tujuan/isi berbeda harus ditolak, bukan diam-diam
+  // mengembalikan pesan lama.
+  const conflict = await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: { deviceId, number: '628123000555', text: 'halo', idempotencyKey: key },
+  });
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.json.error.code, 'IDEMPOTENCY_CONFLICT');
+  const afterConflict = await req('GET', `/api/v1/messages?deviceId=${deviceId}&number=628123000555`, {
+    token: adminToken,
+  });
+  assert.equal(afterConflict.status, 200);
+  assert.equal(afterConflict.json.items.length, 0);
 
   const list = await req('GET', `/api/v1/messages?deviceId=${deviceId}`, { token: adminToken });
   assert.equal(list.status, 200);

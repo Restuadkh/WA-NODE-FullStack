@@ -380,7 +380,7 @@ const endpoints: EndpointDoc[] = [
       { name: 'number', in: 'body', desc: 'Alternatif tujuan berupa nomor saja, mis. 6281234567890.' },
       { name: 'text', in: 'body', required: true, desc: 'Isi pesan.' },
       { name: 'replyToId', in: 'body', desc: 'Opsional: ID pesan lokal (dari daftar pesan di chat yang sama) yang mau dikutip/dibalas.' },
-      { name: 'idempotencyKey', in: 'body', desc: 'Opsional: cegah pesan dobel jika request diulang.' },
+      { name: 'idempotencyKey', in: 'body', desc: 'Opsional, harus unik per pesan. Key sama + payload sama = replay pesan lama; key sama + payload beda = 409 IDEMPOTENCY_CONFLICT.' },
     ],
     request: `curl -X POST ${BASE_URL}/api/v1/messages/text \\
   -H "Authorization: Bearer $API_TOKEN" \\
@@ -400,6 +400,7 @@ const endpoints: EndpointDoc[] = [
   "chatid": null,
   "waMessageId": null,
   "status": "pending",
+  "idempotentReplay": false,
   "note": "Pesan masuk antrean. Status nanti update ke sent/delivered/read."
 }`,
     notes:
@@ -407,7 +408,8 @@ const endpoints: EndpointDoc[] = [
     errors: [
       '400 INVALID_PAYLOAD / REPLY_NOT_FOUND / REPLY_CHAT_MISMATCH / REPLY_NOT_SENT',
       '401 UNAUTHORIZED',
-      '403 DEVICE_FORBIDDEN / scope tidak cukup'
+      '403 DEVICE_FORBIDDEN / scope tidak cukup',
+      '409 IDEMPOTENCY_CONFLICT (idempotencyKey sudah dipakai untuk pesan lain)'
     ],
   },
   {

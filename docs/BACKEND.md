@@ -315,6 +315,8 @@ Authorization: Bearer <token>
 }
 ```
 
+**Idempotency:** `idempotencyKey` harus unik untuk setiap pesan. Kalau request diulang dengan key, tujuan, isi, media, dan device yang **sama**, API mengembalikan pesan lama dengan `idempotentReplay: true` (tidak membuat/mengirim pesan baru). Kalau key yang sama dipakai untuk tujuan/isi berbeda, API menolak dengan `409 IDEMPOTENCY_CONFLICT` — bukan diam-diam mengembalikan pesan lama. Untuk pesan baru, gunakan key baru atau hilangkan `idempotencyKey`.
+
 **Normalisasi nomor:** field `number` (dan `recipients` blast) menerima berbagai penulisan nomor Indonesia dan otomatis dipetakan ke bentuk kanonik `628...`: `+62812...`, `+62 812-...`, `0812...`, `812...`, `620812...`, `0062812...`. Ini berlaku untuk pengiriman API, chat baru di `/messages`, dan daftar penerima Blast (sehingga variasi nomor yang sama otomatis terdeteksi duplikat). Nomor internasional lain (mis. `+44 ...`) dipertahankan digitnya.
 
 Kirim media:

@@ -2,6 +2,7 @@
 
 const { db, NOW_SQL } = require('../../db');
 const { newId } = require('../../utils/crypto');
+const { ApiError } = require('../../utils/errors');
 const { normalizeChatId, numberFromTarget, chatUser } = require('../../utils/chatId');
 const deviceClient = require('../deviceClient');
 const { notifyDeviceWebhooks } = require('../webhook/webhookService');
@@ -80,6 +81,36 @@ function isPermanent(e) {
   return PERMANENT_CODES.includes(e?.code);
 }
 
+/**
+ * Pastikan request dengan idempotencyKey yang sama benar-benar request yang
+ * sama. Tanpa ini, key yang dipakai ulang untuk nomor/isi berbeda akan
+ * mengembalikan pesan lama secara diam-diam (terlihat "sent" padahal pesan
+ * baru tidak pernah masuk antrean).
+ */
+function sameIdempotentRequest(existingJob, existingMessage, request) {
+  if (!existingJob || !existingMessage) return false;
+  if (String(existingJob.device_id || '') !== String(request.deviceId || '')) return false;
+  if (String(existingJob.type || '') !== String(request.type || '')) return false;
+  if (String(existingJob.chat_id || '') !== String(request.chatId || '')) return false;
+  if (String(existingMessage.body || '') !== String(request.body || '')) return false;
+  if (String(existingMessage.caption || '') !== String(request.caption || '')) return false;
+
+  let payload = {};
+  try {
+    payload = JSON.parse(existingJob.payload || '{}');
+  } catch {
+    payload = {};
+  }
+  if (String(payload.mediaPath || '') !== String(request.mediaPath || '')) return false;
+  if (String(payload.fileName || '') !== String(request.fileName || '')) return false;
+  if (String(payload.mediaMime || '') !== String(request.mediaMime || '')) return false;
+  if (Number(payload.mediaSize || 0) !== Number(request.mediaSize || 0)) return false;
+
+  const oldQuoteId = payload.quote?.waMessageId || null;
+  const newQuoteId = request.quote?.waMessageId || null;
+  return oldQuoteId === newQuoteId;
+}
+
 async function enqueueMessage({ device, number, chatId = null, type = 'text', body = '', caption = '', mediaPath = null, mediaMime = null, mediaSize = null, fileName = null, source = 'rest_api', idempotencyKey = null, quote = null }) {
   const messageId = newId('m');
   const targetChatId = normalizeChatId(chatId, number);
@@ -88,18 +119,47 @@ async function enqueueMessage({ device, number, chatId = null, type = 'text', bo
     ? chatUser(targetChatId)
     : numberFromTarget(targetChatId, number);
   if (!targetChatId || !targetNumber) {
-    const { ApiError } = require('../../utils/errors');
     throw new ApiError(400, 'INVALID_NUMBER', 'Nomor tujuan atau chatId tidak valid.');
   }
 
-  // Idempotency: kalau key sama sudah ada, kembalikan pesan lama, jangan dobel kirim.
+  // Idempotency: key yang sama hanya boleh mengembalikan pesan lama kalau
+  // device, tujuan, tipe, isi, media, dan quote-nya identik. Key yang dipakai
+  // ulang untuk request berbeda harus ditolak supaya tidak ada pesan yang
+  // terlihat "sent" tetapi sebenarnya tidak pernah masuk antrean.
   if (idempotencyKey) {
     const existingJob = await db
       .prepare('SELECT * FROM message_jobs WHERE idempotency_key = ?')
       .get(idempotencyKey);
     if (existingJob) {
       const existingMessage = await db.prepare('SELECT * FROM messages WHERE id = ?').get(existingJob.id);
-      if (existingMessage) return existingMessage;
+      const same = sameIdempotentRequest(existingJob, existingMessage, {
+        deviceId: device.id,
+        type,
+        chatId: targetChatId,
+        body,
+        caption,
+        mediaPath,
+        mediaMime,
+        mediaSize,
+        fileName,
+        quote,
+      });
+      if (same) {
+        return { ...existingMessage, idempotentReplay: true };
+      }
+      throw new ApiError(
+        409,
+        'IDEMPOTENCY_CONFLICT',
+        `idempotencyKey "${idempotencyKey}" sudah dipakai untuk pesan lain ke ${existingJob.number}. Gunakan idempotencyKey baru untuk pesan ini.`,
+        {
+          idempotencyKey,
+          existingId: existingJob.id,
+          existingDeviceId: existingJob.device_id,
+          existingNumber: existingJob.number,
+          existingChatId: existingJob.chat_id,
+          existingStatus: existingMessage?.status || existingJob.status,
+        }
+      );
     }
   }
 

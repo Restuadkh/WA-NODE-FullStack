@@ -116,7 +116,10 @@ router.post(
       chatid: message.wa_message_id || null,
       waMessageId: message.wa_message_id || null,
       status: message.status,
-      note: 'Pesan masuk antrean. Status nanti update ke sent/delivered/read.',
+      idempotentReplay: Boolean(message.idempotentReplay),
+      note: message.idempotentReplay
+        ? 'Request idempotent: pesan dengan idempotencyKey ini sudah pernah masuk. Tidak ada pesan baru yang dibuat atau dikirim.'
+        : 'Pesan masuk antrean. Status nanti update ke sent/delivered/read.',
     });
   })
 );
@@ -169,7 +172,10 @@ router.post(
       type,
       status: message.status,
       media,
-      note: 'Pesan media masuk antrean. Status nanti update ke sent/delivered/read.',
+      idempotentReplay: Boolean(message.idempotentReplay),
+      note: message.idempotentReplay
+        ? 'Request idempotent: pesan dengan idempotencyKey ini sudah pernah masuk. Tidak ada pesan baru yang dibuat atau dikirim.'
+        : 'Pesan media masuk antrean. Status nanti update ke sent/delivered/read.',
     });
   })
 );
