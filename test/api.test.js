@@ -1710,6 +1710,61 @@ test('jobs: monitoring antrean, filter, retry gagal, dan batas akses device', as
   assert.equal(forbiddenList.status, 403);
   const forbiddenRetry = await req('POST', `/api/v1/jobs/${first.json.id}/retry`, { token: memberToken });
   assert.equal(forbiddenRetry.status, 403);
+  const forbiddenDelete = await req('DELETE', `/api/v1/jobs/${first.json.id}`, { token: memberToken });
+  assert.equal(forbiddenDelete.status, 403);
+
+  // Hapus job final (failed): job hilang, riwayat pesan tetap tersimpan.
+  await db
+    .prepare("UPDATE message_jobs SET status = 'failed', error = 'error untuk dihapus' WHERE id = ?")
+    .run(first.json.id);
+  await db.prepare("UPDATE messages SET status = 'failed' WHERE id = ?").run(first.json.id);
+  const delFailed = await req('DELETE', `/api/v1/jobs/${first.json.id}`, { token: adminToken });
+  assert.equal(delFailed.status, 200);
+  assert.equal(delFailed.json.deleted, first.json.id);
+  assert.equal(delFailed.json.messageKept, true);
+  assert.equal(
+    Number((await db.prepare('SELECT COUNT(*) AS c FROM message_jobs WHERE id = ?').get(first.json.id)).c),
+    0
+  );
+  const keptMessage = await db.prepare('SELECT status FROM messages WHERE id = ?').get(first.json.id);
+  assert.ok(keptMessage);
+  assert.equal(keptMessage.status, 'failed');
+
+  // Hapus job pending: job + pesan pending ikut dihapus dan penerima Blast
+  // ditandai skipped supaya campaign tidak macet.
+  const adminUser = await db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
+  const campaignId = `bc_jobs_${port}`;
+  const recipientId = `br_jobs_${port}`;
+  await db
+    .prepare('INSERT INTO blast_campaigns (id, device_id, user_id, name) VALUES (?, ?, ?, ?)')
+    .run(campaignId, deviceId, adminUser.id, `Jobs delete ${port}`);
+  await db
+    .prepare(
+      `INSERT INTO blast_recipients (id, campaign_id, chat_id, number, status, message_id)
+       VALUES (?, ?, ?, ?, 'pending', ?)`
+    )
+    .run(recipientId, campaignId, '628123000222@s.whatsapp.net', '628123000222', second.json.id);
+
+  const delPending = await req('DELETE', `/api/v1/jobs/${second.json.id}`, { token: adminToken });
+  assert.equal(delPending.status, 200);
+  assert.equal(delPending.json.messageKept, false);
+  assert.equal(
+    Number((await db.prepare('SELECT COUNT(*) AS c FROM message_jobs WHERE id = ?').get(second.json.id)).c),
+    0
+  );
+  assert.equal(
+    Number((await db.prepare('SELECT COUNT(*) AS c FROM messages WHERE id = ?').get(second.json.id)).c),
+    0
+  );
+  const skippedRecipient = await db
+    .prepare('SELECT status, message_id, error FROM blast_recipients WHERE id = ?')
+    .get(recipientId);
+  assert.equal(skippedRecipient.status, 'skipped');
+  assert.equal(skippedRecipient.message_id, null);
+  assert.ok(/dihapus/i.test(skippedRecipient.error));
+
+  const delAgain = await req('DELETE', `/api/v1/jobs/${first.json.id}`, { token: adminToken });
+  assert.equal(delAgain.status, 404);
 
   await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
 });

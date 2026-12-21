@@ -336,6 +336,110 @@ router.post(
   })
 );
 
+/**
+ * Hapus satu job dari antrean.
+ *
+ * - Job yang masih pending dibatalkan: baris pesan pending ikut dihapus dan
+ *   penerima Blast terkait ditandai `skipped` agar campaign tidak macet.
+ * - Job yang sudah final (failed/sent/delivered/read) hanya dihapus dari
+ *   `message_jobs`; riwayat pesannya di `messages` tetap tersimpan.
+ */
+router.delete(
+  '/:id',
+  requireAuthOrToken,
+  requireScope('messages:send'),
+  asyncHandler(async (req, res) => {
+    const id = String(req.params.id);
+    const job = await db
+      .prepare(
+        `SELECT j.*, d.name AS device_name, m.status AS message_status, m.wa_message_id AS message_wa_id
+         FROM message_jobs j
+         JOIN devices d ON d.id = j.device_id
+         LEFT JOIN messages m ON m.id = j.id
+         WHERE j.id = ?`
+      )
+      .get(id);
+    if (!job) throw new ApiError(404, 'JOB_NOT_FOUND', 'Job tidak ditemukan.');
+
+    const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(job.device_id);
+    if (!canAccessDevice(device, req.user)) {
+      throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke job device ini.');
+    }
+
+    const effectiveStatus = String(job.message_status || job.status || '').toLowerCase();
+    const isPending = job.status === 'pending' && effectiveStatus === 'pending';
+    const recipients = await db
+      .prepare('SELECT * FROM blast_recipients WHERE message_id = ?')
+      .all(id);
+    const now = sqlNow();
+
+    await db.transaction(async (tx) => {
+      for (const recipient of recipients) {
+        if (isPending) {
+          await tx
+            .prepare(
+              `UPDATE blast_recipients
+               SET status = 'skipped', message_id = NULL, wa_message_id = NULL,
+                   error = 'Job dihapus dari antrean', sent_at = NULL
+               WHERE id = ?`
+            )
+            .run(recipient.id);
+        } else {
+          const nextStatus = effectiveStatus;
+          const nextWaId = job.message_wa_id || recipient.wa_message_id || null;
+          const nextError =
+            nextStatus === 'failed'
+              ? String(job.error || recipient.error || '').slice(0, 1000) || null
+              : null;
+          await tx
+            .prepare(
+              `UPDATE blast_recipients
+               SET status = ?, wa_message_id = ?, error = ?,
+                   sent_at = CASE
+                     WHEN sent_at IS NULL AND ? IN ('sent','delivered','read') THEN ?
+                     ELSE sent_at
+                   END
+               WHERE id = ?`
+            )
+            .run(nextStatus, nextWaId, nextError, nextStatus, now, recipient.id);
+        }
+      }
+
+      await tx.prepare('DELETE FROM message_jobs WHERE id = ?').run(id);
+      if (isPending) {
+        // Pesan yang belum pernah terkirim tidak perlu meninggalkan riwayat
+        // berstatus pending selamanya.
+        await tx.prepare('DELETE FROM messages WHERE id = ?').run(id);
+      }
+    });
+
+    await logEvent({
+      deviceId: job.device_id,
+      level: 'INFO',
+      source: 'controller',
+      category: 'message',
+      message: `${isPending ? 'Batalkan & hapus' : 'Hapus'} job ${job.id} ke ${job.number}`,
+      detail: {
+        action: isPending ? 'job.cancel_delete' : 'job.delete',
+        jobId: job.id,
+        messageId: job.id,
+        deviceName: job.device_name,
+        number: job.number,
+        previousStatus: effectiveStatus,
+        previousError: job.error || null,
+        messageKept: !isPending,
+      },
+    }).catch(() => {});
+
+    res.json({
+      ok: true,
+      deleted: id,
+      status: effectiveStatus,
+      messageKept: !isPending,
+    });
+  })
+);
+
 router.get(
   '/:id',
   requireAuthOrToken,

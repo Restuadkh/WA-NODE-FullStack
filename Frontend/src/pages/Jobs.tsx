@@ -381,6 +381,42 @@ export default function Jobs() {
     }
   }
 
+  async function deleteJob(job: Job) {
+    const isPending = job.status === 'pending';
+    const ok = window.confirm(
+      isPending
+        ? `Hapus job ke ${job.number}? Job yang masih menunggu akan dibatalkan dan dihapus dari antrean.`
+        : `Hapus job ke ${job.number} dari daftar? Riwayat pesan tetap tersimpan di menu Riwayat Pesan.`
+    );
+    if (!ok) return;
+    setBusyId(job.id);
+    setError(null);
+    try {
+      const res = await api<{ ok: boolean; deleted: string; messageKept: boolean; status: string }>(
+        `/api/v1/jobs/${encodeURIComponent(job.id)}`,
+        { method: 'DELETE' }
+      );
+      setNotice(
+        res.messageKept
+          ? `Job ${job.number} dihapus. Riwayat pesan tetap tersimpan.`
+          : `Job ${job.number} dibatalkan dan dihapus.`
+      );
+      if (expandedId === job.id) setExpandedId(null);
+      const remaining = items.filter((item) => item.id !== job.id).length;
+      if (!remaining && page > 1) {
+        const nextPage = page - 1;
+        filtersRef.current = { ...filtersRef.current, page: nextPage };
+        setPage(nextPage);
+      } else {
+        await loadJobs({ silent: true });
+      }
+    } catch (err: any) {
+      setError(err.message || 'Gagal menghapus job.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   function copyText(text: string) {
     if (!text) return;
     navigator.clipboard?.writeText(text).then(
@@ -596,7 +632,7 @@ export default function Jobs() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0 pl-5 lg:pl-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 pl-5 lg:pl-0">
                       <button
                         type="button"
                         onClick={() => setExpandedId(expanded ? null : job.id)}
@@ -617,6 +653,14 @@ export default function Jobs() {
                         }`}
                       >
                         {busy ? 'Memproses...' : isPending ? 'Kirim sekarang' : job.status === 'failed' ? 'Kirim ulang' : 'Kirim ulang'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteJob(job)}
+                        disabled={busy}
+                        className="px-3.5 py-2 rounded-xl border border-rose-100 bg-white text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition disabled:opacity-50"
+                      >
+                        Hapus
                       </button>
                     </div>
                   </div>

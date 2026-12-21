@@ -206,7 +206,7 @@ GET /api/v1/logs/stream
 - Kartu ringkasan status: Total, Menunggu, Terkirim, Sampai, Dibaca, Gagal (klik untuk filter).
 - Filter device, pencarian nomor/ID/isi/error, auto refresh 5 detik, dan pagination.
 - Detail job menampilkan payload, media, quote, ID WhatsApp, jadwal, attempts, dan error lengkap.
-- Aksi **Kirim sekarang** untuk job pending, **Kirim ulang** per job, dan **Kirim ulang semua gagal** (dengan konfirmasi).
+- Aksi **Kirim sekarang** untuk job pending, **Kirim ulang** per job, **Kirim ulang semua gagal**, dan **Hapus** per job (dengan konfirmasi; job pending dibatalkan, job final dihapus dari antrean dengan riwayat pesan tetap tersimpan).
 
 ### Pengaturan
 
