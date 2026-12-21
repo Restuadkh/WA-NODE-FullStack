@@ -157,7 +157,7 @@ POST /api/v1/devices/:id/wa/logout
 - dua mode tampilan:
   - `Chat`
   - `Tabel`
-- percakapan dikelompokkan per nomor
+- percakapan dikelompokkan per nomor; thread PN dan `@lid` yang sudah dipetakan ke nomor yang sama tampil sebagai satu percakapan kanonik
 - preview media:
   - image
   - video

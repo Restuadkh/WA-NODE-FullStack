@@ -65,8 +65,41 @@ function isLidChat(chatId) {
   return server === 'lid' || server === 'hosted.lid';
 }
 
+/**
+ * ID kanonik untuk menggabungkan percakapan yang nomornya sama.
+ *
+ * - Grup/newsletter : JID aslinya dipertahankan.
+ * - Chat @lid yang sudah dipetakan ke nomor asli (`resolvedNumber`) atau
+ *   barisnya membawa nomor asli : digabung ke `<nomor>@s.whatsapp.net`.
+ * - Chat @lid yang belum terpetakan : tetap `<lid>@lid` (tidak digabung).
+ * - Chat pribadi PN : nomor dinormalisasi ke `<nomor>@s.whatsapp.net`.
+ */
+function canonicalConversationId(chatId, number, resolvedNumber) {
+  const raw = String(chatId ?? '').trim();
+  const server = chatServer(raw);
+  if (server === 'g.us' || server === 'newsletter') {
+    return normalizeChatId(raw) || raw.toLowerCase();
+  }
+  if (server === 'lid' || server === 'hosted.lid') {
+    const lid = chatUser(raw);
+    const rawResolved = String(resolvedNumber ?? '')
+      .split('@')[0]
+      .replace(/[^0-9]/g, '');
+    if (rawResolved && rawResolved !== lid) {
+      const pn = normalizePhoneNumber(rawResolved);
+      if (pn && pn !== lid) return `${pn}@s.whatsapp.net`;
+    }
+    return lid ? `${lid}@lid` : null;
+  }
+  const fromChat = normalizePhoneNumber(chatUser(raw));
+  const pn = fromChat || normalizePhoneNumber(number);
+  if (pn) return `${pn}@s.whatsapp.net`;
+  return normalizeChatId(raw, number);
+}
+
 module.exports = {
   normalizeChatId,
+  canonicalConversationId,
   chatUser,
   numberFromTarget,
   chatServer,

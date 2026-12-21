@@ -515,7 +515,7 @@ const endpoints: EndpointDoc[] = [
   {
     method: 'GET',
     path: '/api/v1/messages/conversations',
-    desc: 'Ringkasan percakapan unik (pesan terakhir + jumlah pesan) untuk daftar chat.',
+    desc: 'Ringkasan percakapan unik (pesan terakhir + jumlah pesan) untuk daftar chat. Thread dengan nomor sama (PN dan @lid yang sudah dipetakan) digabung jadi satu percakapan kanonik.',
     group: 'Pesan',
     auth: 'JWT atau API Token',
     scope: 'messages:read',
@@ -529,8 +529,8 @@ const endpoints: EndpointDoc[] = [
     response: `{
   "items": [
     {
-      "chatId": "250546934001670@lid",
-      "number": "250546934001670",
+      "chatId": "6289671533195@s.whatsapp.net",
+      "number": "6289671533195",
       "displayNumber": "6289671533195",
       "displayName": "Restu Adimas Kh",
       "last": { "id": "m_xxx", "body": "halo", "direction": "in", "created_at": "..." },

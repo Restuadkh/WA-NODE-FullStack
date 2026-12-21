@@ -7,7 +7,13 @@ const { requireAuthOrToken, requireScope, canAccessDevice } = require('../middle
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { enqueueMessage } = require('../services/messages/messageQueue');
 const { saveMedia, MAX_SIZE } = require('../services/media/storage');
-const { normalizeChatId, numberFromTarget, chatUser, chatServer } = require('../utils/chatId');
+const {
+  normalizeChatId,
+  canonicalConversationId,
+  numberFromTarget,
+  chatUser,
+  chatServer,
+} = require('../utils/chatId');
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -29,6 +35,61 @@ async function ensureDeviceAccess(req, deviceId) {
   return device;
 }
 
+async function lookupResolvedLidNumber(deviceId, lid) {
+  if (!lid) return null;
+  const row = deviceId
+    ? await db
+        .prepare(
+          `SELECT number FROM lid_map
+           WHERE device_id = ? AND lid = ?
+             AND number IS NOT NULL AND number <> '' AND number <> lid
+           ORDER BY updated_at DESC, id DESC LIMIT 1`
+        )
+        .get(deviceId, lid)
+    : await db
+        .prepare(
+          `SELECT number FROM lid_map
+           WHERE lid = ?
+             AND number IS NOT NULL AND number <> '' AND number <> lid
+           ORDER BY updated_at DESC, id DESC LIMIT 1`
+        )
+        .get(lid);
+  return row?.number || null;
+}
+
+/**
+ * Kunci percakapan kanonik. Chat @lid yang sudah terpetakan ke nomor asli
+ * digabung dengan chat PN nomor yang sama supaya tidak muncul dua percakapan.
+ */
+async function resolveConversationKey(deviceId, chatId, number, lidCache = null) {
+  const rawChat = String(chatId ?? '').trim();
+  const server = chatServer(rawChat);
+  if (server === 'lid' || server === 'hosted.lid') {
+    const lid = chatUser(rawChat);
+    const cacheKey = `${deviceId}:${lid}`;
+    let mapped = null;
+    if (lidCache && lidCache.has(cacheKey)) {
+      mapped = lidCache.get(cacheKey);
+    } else {
+      mapped = await lookupResolvedLidNumber(deviceId, lid);
+      if (lidCache) lidCache.set(cacheKey, mapped);
+    }
+    const rawNumber = String(number ?? '').split('@')[0].replace(/[^0-9]/g, '');
+    const fallback = mapped || (rawNumber && rawNumber !== lid ? rawNumber : null);
+    return canonicalConversationId(rawChat, number, fallback);
+  }
+  return canonicalConversationId(rawChat, number, null);
+}
+
+function compareMessageOrder(a, b) {
+  const at = String(a?.created_at || '');
+  const bt = String(b?.created_at || '');
+  if (at !== bt) return at > bt ? 1 : -1;
+  const ai = String(a?.id || '');
+  const bi = String(b?.id || '');
+  return ai > bi ? 1 : ai < bi ? -1 : 0;
+}
+
 /**
  * Siapkan snapshot pesan yang dikutip untuk balasan (reply).
  * `replyToId` adalah ID pesan lokal di tabel `messages`.
@@ -40,7 +101,17 @@ async function resolveReplyQuote(deviceId, chatId, replyToId) {
     throw new ApiError(400, 'REPLY_NOT_FOUND', 'Pesan yang ingin dibalas tidak ditemukan di device ini.');
   }
   const origChat = normalizeChatId(orig.chat_id, orig.number) || orig.chat_id || orig.number;
-  if (origChat !== chatId) {
+  const origKey = await resolveConversationKey(
+    deviceId,
+    orig.chat_id || orig.number,
+    orig.number
+  );
+  const targetKey = await resolveConversationKey(
+    deviceId,
+    chatId,
+    numberFromTarget(chatId)
+  );
+  if (origKey && targetKey && origKey !== targetKey) {
     throw new ApiError(400, 'REPLY_CHAT_MISMATCH', 'Pesan yang dibalas berasal dari percakapan lain.');
   }
   if (!orig.wa_message_id) {
@@ -396,8 +467,36 @@ async function buildMessageWhere(req, { deviceId, status, number, chatId, chatid
   }
   if (chatId) {
     const normalized = normalizeChatId(chatId);
-    where.push("COALESCE(NULLIF(chat_id, ''), number) = ?");
-    params.push(normalized || String(chatId).trim());
+    const key = await resolveConversationKey(
+      deviceId || null,
+      normalized || chatId,
+      numberFromTarget(chatId)
+    );
+    const server = chatServer(key || normalized || chatId);
+    if (server === 'g.us' || server === 'newsletter') {
+      where.push("LOWER(COALESCE(NULLIF(messages.chat_id, ''), messages.number)) = ?");
+      params.push(String(key || normalized || chatId).toLowerCase());
+    } else if (server === 'lid' || server === 'hosted.lid') {
+      const lid = chatUser(key);
+      where.push('LOWER(messages.chat_id) IN (?, ?)');
+      params.push(`${lid}@lid`, `${lid}@hosted.lid`);
+    } else {
+      const pn = chatUser(key || '');
+      const pnJid = `${pn}@s.whatsapp.net`;
+      const lidDigitsSql =
+        "REPLACE(REPLACE(LOWER(messages.chat_id), '@hosted.lid', ''), '@lid', '')";
+      where.push(
+        `(messages.number = ?
+          OR REPLACE(LOWER(messages.chat_id), '@c.us', '@s.whatsapp.net') = ?
+          OR EXISTS (
+            SELECT 1 FROM lid_map lm
+            WHERE lm.device_id = messages.device_id
+              AND lm.lid = ${lidDigitsSql}
+              AND lm.number = ?
+          ))`
+      );
+      params.push(pn, pnJid, pn);
+    }
   }
   if (chatid) {
     const value = String(chatid).trim();
@@ -451,28 +550,63 @@ router.get(
       deviceId: req.query.deviceId,
       includeEmpty: req.query.includeEmpty,
     });
-    const chatKey = "COALESCE(NULLIF(m.chat_id, ''), m.number)";
-    const rows = await db
+    const chatKey = "COALESCE(NULLIF(messages.chat_id, ''), messages.number)";
+    // Ambil ringkasan per chat_id mentah dulu, lalu gabungkan di JS memakai
+    // kunci kanonik (LID yang sudah terpetakan ke nomor asli = chat PN nomor
+    // yang sama) supaya satu nomor hanya tampil satu percakapan.
+    const rawRows = await db
       .prepare(
         `SELECT * FROM (
-           SELECT m.*,
-             ROW_NUMBER() OVER (PARTITION BY ${chatKey} ORDER BY m.created_at DESC, m.id DESC) AS rn,
+           SELECT messages.*,
+             ROW_NUMBER() OVER (PARTITION BY ${chatKey} ORDER BY messages.created_at DESC, messages.id DESC) AS rn,
              COUNT(*) OVER (PARTITION BY ${chatKey}) AS message_count
-           FROM messages m ${whereSql}
+           FROM messages ${whereSql}
          ) t WHERE rn = 1
-         ORDER BY created_at DESC, id DESC
-         LIMIT ?`
+         ORDER BY created_at DESC, id DESC`
       )
-      .all(...params, limit);
-    const enriched = await decorateMessageRows(rows);
-    const items = enriched.map((r) => ({
-      chatId: r.chat_id || r.number,
-      number: r.number,
-      displayNumber: r.display_number || r.number,
-      displayName: r.display_name || null,
-      last: r,
-      count: r.message_count,
-    }));
+      .all(...params);
+
+    const lidCache = new Map();
+    const grouped = new Map();
+    for (const row of rawRows) {
+      const key = await resolveConversationKey(
+        row.device_id,
+        row.chat_id || row.number,
+        row.number,
+        lidCache
+      );
+      if (!key) continue;
+      const count = Number(row.message_count || 1);
+      const server = chatServer(key);
+      const canonicalNumber =
+        server === 's.whatsapp.net' || server === 'c.us' ? chatUser(key) : row.number;
+      const existing = grouped.get(key);
+      if (!existing) {
+        grouped.set(key, { chatId: key, number: canonicalNumber, last: row, count });
+      } else {
+        existing.count += count;
+        if (compareMessageOrder(row, existing.last) > 0) {
+          existing.last = row;
+          existing.number = canonicalNumber || existing.number;
+        }
+      }
+    }
+
+    const merged = [...grouped.values()]
+      .sort((a, b) => compareMessageOrder(b.last, a.last))
+      .slice(0, limit);
+    const enriched = await decorateMessageRows(merged.map((g) => g.last));
+    const items = enriched.map((r, idx) => {
+      const g = merged[idx];
+      return {
+        chatId: g.chatId,
+        number: g.number,
+        displayNumber: r.display_number || g.number,
+        displayName: r.display_name || null,
+        last: r,
+        count: g.count,
+      };
+    });
     res.json({ items, total: items.length });
   })
 );

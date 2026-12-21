@@ -742,6 +742,110 @@ test('messages: enqueue text + idempotency', async () => {
   await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
 });
 
+test('messages: nomor sama lewat @lid dan PN digabung jadi satu percakapan', async () => {
+  const port = 3950 + Math.floor(Math.random() * 40);
+  const device = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `merge-${port}`, number: '628123000320', token: 'devtok-merge', port },
+  });
+  assert.equal(device.status, 201);
+  const deviceId = device.json.item.id;
+  const devHeaders = { 'X-Device-Token': 'devtok-merge' };
+  const number = '628123000321';
+  const lid = '888001@lid';
+  const pnChatId = `${number}@s.whatsapp.net`;
+
+  await req('POST', '/api/v1/internal/contacts', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      contacts: [{ lid, number, name: 'Toko Satu' }],
+    },
+  });
+
+  const lidIn = await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      number,
+      chatId: lid,
+      waMessageId: 'WA-MERGE-LID',
+      type: 'text',
+      body: 'dari lid',
+    },
+  });
+  assert.equal(lidIn.status, 201);
+  const pnIn = await req('POST', '/api/v1/internal/messages/incoming', {
+    headers: devHeaders,
+    body: {
+      deviceId,
+      number,
+      chatId: pnChatId,
+      waMessageId: 'WA-MERGE-PN',
+      type: 'text',
+      body: 'dari pn',
+    },
+  });
+  assert.equal(pnIn.status, 201);
+
+  const convs = await req('GET', `/api/v1/messages/conversations?deviceId=${deviceId}`, {
+    token: adminToken,
+  });
+  assert.equal(convs.status, 200);
+  const matching = convs.json.items.filter(
+    (c) => c.number === number || c.displayNumber === number
+  );
+  assert.equal(matching.length, 1, 'nomor yang sama hanya boleh muncul satu percakapan');
+  assert.equal(matching[0].chatId, pnChatId);
+  assert.equal(matching[0].displayNumber, number);
+  assert.equal(matching[0].displayName, 'Toko Satu');
+  assert.equal(matching[0].count, 2);
+
+  const byPn = await req(
+    'GET',
+    `/api/v1/messages?deviceId=${deviceId}&chatId=${encodeURIComponent(pnChatId)}&order=asc`,
+    { token: adminToken }
+  );
+  assert.equal(byPn.status, 200);
+  assert.deepEqual(
+    byPn.json.items.map((m) => m.wa_message_id).sort(),
+    ['WA-MERGE-LID', 'WA-MERGE-PN']
+  );
+
+  const byLid = await req(
+    'GET',
+    `/api/v1/messages?deviceId=${deviceId}&chatId=${encodeURIComponent(lid)}&order=asc`,
+    { token: adminToken }
+  );
+  assert.equal(byLid.status, 200);
+  assert.deepEqual(
+    byLid.json.items.map((m) => m.wa_message_id).sort(),
+    ['WA-MERGE-LID', 'WA-MERGE-PN']
+  );
+
+  // Balasan dari percakapan PN boleh mengutip pesan yang tersimpan via LID.
+  const reply = await req('POST', '/api/v1/messages/text', {
+    token: adminToken,
+    body: {
+      deviceId,
+      chatId: pnChatId,
+      text: 'balasan gabungan',
+      replyToId: lidIn.json.item.id,
+    },
+  });
+  assert.equal(reply.status, 202);
+  const replyRow = await db.prepare('SELECT * FROM messages WHERE id = ?').get(reply.json.id);
+  assert.equal(replyRow.quoted_wa_message_id, 'WA-MERGE-LID');
+
+  const convsAfter = await req('GET', `/api/v1/messages/conversations?deviceId=${deviceId}`, {
+    token: adminToken,
+  });
+  const merged = convsAfter.json.items.find((c) => c.chatId === pnChatId);
+  assert.equal(merged.count, 3);
+
+  await req('DELETE', `/api/v1/devices/${deviceId}`, { token: adminToken });
+});
+
 test('internal: pesan masuk device + ACK status', async () => {
   const port = 4100 + Math.floor(Math.random() * 90);
   const device = await req('POST', '/api/v1/devices', {
@@ -1077,8 +1181,10 @@ test('lid mapping: simpan LID <-> nomor, resolve pesan masuk, query API', async 
   const convs = await req('GET', `/api/v1/messages/conversations?deviceId=${deviceId}`, {
     token: adminToken,
   });
-  const lidConv = convs.json.items.find((c) => c.chatId === '999333@lid');
-  assert.ok(lidConv);
+  const lidConv = convs.json.items.find(
+    (c) => c.chatId === '628123999333@s.whatsapp.net'
+  );
+  assert.ok(lidConv, 'LID yang terpetakan digabung ke percakapan PN nomor yang sama');
   assert.equal(lidConv.displayNumber, '628123999333');
   assert.equal(lidConv.displayName, 'Budi Santoso');
   const groupConv = convs.json.items.find(

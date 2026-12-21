@@ -350,6 +350,8 @@ GET /api/v1/messages/summary?deviceId=<id>
 
 **ID pesan / `chatid`:** field `chatid` (alias `waMessageId`) adalah ID pesan WhatsApp format `3EB0...` (`wa_message_id`). Pada response kirim (`202`) nilainya `null` selama status masih `pending`, lalu terisi setelah worker berhasil mengirim. Response kirim juga memuat `chatId`, `jid`, dan `chatid`. Pesan bisa dicari lewat `GET /api/v1/messages?chatid=<id>` atau `GET /api/v1/messages/<id>` (menerima ID internal `m_...` maupun `wa_message_id`). Setiap baris pesan yang dikembalikan juga menyertakan `chatid`, `jid`, dan `from_me`.
 
+**Satu nomor = satu percakapan:** `GET /api/v1/messages/conversations` menggabungkan thread dengan nomor yang sama walau tersimpan dengan JID berbeda (mis. `628xxx@s.whatsapp.net` dan `<lid>@lid` yang sudah dipetakan lewat `lid_map`). `chatId` percakapan hasil gabungan memakai bentuk kanonik `628xxx@s.whatsapp.net`, `count` adalah total gabungan, dan `last` adalah pesan terbaru. Filter `GET /api/v1/messages?chatId=...` menerima JID PN maupun JID `@lid` terkait dan mengembalikan seluruh pesan dalam percakapan gabungan tersebut; balasan (`replyToId`) juga boleh mengutip pesan dari thread LID yang sudah digabung ke nomor yang sama. Grup (`@g.us`) dan newsletter tetap dipisah berdasarkan JID-nya.
+
 Secara default pesan tanpa isi — tidak ada teks, caption, maupun media (mis.
 reaction, protocol, atau tipe yang belum didukung) — **tidak ditampilkan** di
 ketiga endpoint ini. Tambahkan `includeEmpty=1` untuk debugging.
