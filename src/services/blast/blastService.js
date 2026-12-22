@@ -271,7 +271,13 @@ async function processBlastTick({ checkDevice = true, limit = 5 } = {}) {
         1,
         'blast_send',
         recipient.id,
-        quotaService.ledgerNote(`Blast ${campaign.name}`, recipient.number, renderTemplate(campaign.body || '', recipient))
+        quotaService.ledgerNote(
+          device,
+          recipient.chat_id,
+          recipient.number,
+          renderTemplate(campaign.body || '', recipient),
+          `Blast ${campaign.name}`
+        )
       );
       if (!consume.ok) {
         await db

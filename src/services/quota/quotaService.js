@@ -217,19 +217,49 @@ async function listLedger(userId, limit = 50) {
 }
 
 /**
- * Note ledger yang seragam: "Keterangan — 62812xxx: text pesan maks 20 char".
- * Dipakai semua jalur pemotongan kuota agar riwayat mudah dibaca.
+ * Note ledger yang seragam & mudah dibaca di Riwayat Kuota:
+ *   personal : "NamaKontak (62812xxx) — text pesan"
+ *   grup     : "Nama Grup (id-grup) — text pesan"
+ * Cuplikan text dibatasi 20 karakter. Nama kontak/grup diambil dari
+ * lid_map & wa_groups; kalau tidak ketemu, tampil nomor/ID saja.
  */
-function ledgerNote(label, number, text) {
-  const parts = [String(label || '').trim()];
-  const num = String(number || '').trim();
+function ledgerNote(device, chatId, number, text, label = '') {
+  let who = String(number || chatUserSafe(chatId) || '').trim();
+  const isGroup = /@g\.us$/i.test(String(chatId || ''));
+  try {
+    if (device?.id) {
+      if (isGroup) {
+        const g = db
+          .prepare('SELECT subject FROM wa_groups WHERE device_id = ? AND (group_id = ? OR group_id = ?)')
+          .get(String(device.id), String(chatId || ''), `${who}@g.us`);
+        if (g?.subject) who = `${g.subject} (${chatId})`;
+      } else if (who) {
+        const c = db
+          .prepare(
+            'SELECT contact_name, notify_name FROM lid_map WHERE device_id = ? AND number = ? ORDER BY updated_at DESC LIMIT 1'
+          )
+          .get(String(device.id), who);
+        const name = c?.contact_name || c?.notify_name || null;
+        if (name) who = `${name} (${who})`;
+      }
+    }
+  } catch {
+    // dekorasi nama gagal -> pakai nomor/ID saja
+  }
+  const parts = [String(label || '').trim(), who].filter(Boolean);
   const snippet = String(text || '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 20);
-  if (num) parts.push(num);
   if (snippet) parts.push(snippet);
   return parts.join(' — ').slice(0, 191);
+}
+
+/** chatUser tanpa import tambahan: ambil bagian sebelum @. */
+function chatUserSafe(jid) {
+  const s = String(jid || '');
+  const at = s.indexOf('@');
+  return at > 0 ? s.slice(0, at) : '';
 }
 
 /**

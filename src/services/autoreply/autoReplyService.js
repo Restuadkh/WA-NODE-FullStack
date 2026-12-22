@@ -162,7 +162,7 @@ async function maybeAutoReply(device, { chatId, number, body, senderNumber, from
           1,
           'auto_reply',
           message?.id || null,
-          quotaService.ledgerNote('Balasan auto-reply', senderNumber || number, rule.reply)
+          quotaService.ledgerNote(device, chatId, senderNumber || number, rule.reply, 'Balasan auto-reply')
         );
       }
     } catch {

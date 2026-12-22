@@ -43,7 +43,7 @@ const REASON_LABEL: Record<string, string> = {
   ai_reply: 'Balasan AI',
 };
 
-/** Pisahkan note "label — nomor: text" agar nomor & cuplikan tampil rapi. */
+/** Pisahkan note "label — penerima — text" agar tampil rapi di tabel. */
 function splitNote(note: string): { label: string; rest: string } {
   const idx = note.indexOf(' — ');
   if (idx === -1) return { label: note, rest: '' };

@@ -173,7 +173,7 @@ router.post(
       1,
       'api_send',
       null,
-      quotaService.ledgerNote('Kirim pesan API', body.number || numberFromTarget(chatId), text)
+      quotaService.ledgerNote(device, chatId, body.number || numberFromTarget(chatId), text, 'Kirim pesan API')
     );
     if (!consume.ok) {
       throw new ApiError(
@@ -241,7 +241,13 @@ router.post(
       1,
       'api_send',
       null,
-      quotaService.ledgerNote('Kirim media API', number || numberFromTarget(chatId), caption || `[${type}]`)
+      quotaService.ledgerNote(
+        device,
+        chatId,
+        number || numberFromTarget(chatId),
+        caption || `[${type}]`,
+        'Kirim media API'
+      )
     );
     if (!consume.ok) {
       throw new ApiError(

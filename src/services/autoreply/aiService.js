@@ -457,7 +457,7 @@ async function maybeAiReply(device, { chatId, number, body, senderNumber }) {
         1,
         'ai_reply',
         message?.id || null,
-        quotaService.ledgerNote('Balasan AI', senderNumber || number, reply)
+        quotaService.ledgerNote(device, chatId, senderNumber || number, reply, 'Balasan AI')
       );
     }
   } catch {
