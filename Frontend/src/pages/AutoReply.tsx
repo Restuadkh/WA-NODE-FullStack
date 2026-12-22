@@ -25,6 +25,7 @@ type AiSettings = {
   context: string;
   dailyLimit: number;
   cooldownSeconds: number;
+  dailyNotice: string;
   usedToday: number;
   hasApiKey: boolean;
 };
@@ -63,6 +64,7 @@ function AiSettingsModal({
     context: '',
     dailyLimit: 100,
     cooldownSeconds: 300,
+    dailyNotice: '',
     apiKey: '',
   });
   const [hasApiKey, setHasApiKey] = useState(false);
@@ -91,6 +93,7 @@ function AiSettingsModal({
           context: item.context || '',
           dailyLimit: item.dailyLimit ?? 100,
           cooldownSeconds: item.cooldownSeconds ?? 300,
+          dailyNotice: item.dailyNotice || '',
           apiKey: '',
         });
         setHasApiKey(Boolean(item.hasApiKey));
@@ -316,6 +319,23 @@ function AiSettingsModal({
               </div>
               <span className="block text-xs text-muted mt-1">
                 Berlaku untuk balasan AI dan balasan keyword. Isi 0 untuk menonaktifkan jeda. Default 300 detik (5 menit).
+              </span>
+            </label>
+
+            <label className="block">
+              <span className="text-sm font-semibold">
+                Info hari ini{' '}
+                <span className="font-normal text-muted">(opsional — promo, gangguan, atau pengumuman khusus hari ini)</span>
+              </span>
+              <textarea
+                rows={3}
+                value={form.dailyNotice}
+                onChange={(e) => setForm({ ...form, dailyNotice: e.target.value })}
+                className="mt-1.5 w-full px-3 py-2.5 rounded-xl border border-orange-100 text-sm"
+                placeholder={'Contoh: Promo hari ini paket Max hanya Rp130.000 (normal Rp150.000)\nAtau: Sedang ada gangguan jaringan area X, teknisi sedang menangani.'}
+              />
+              <span className="block text-xs text-muted mt-1">
+                AI hanya menyebut info ini hari ini saja — besok otomatis tidak dipakai lagi. Kosongkan saat tidak ada.
               </span>
             </label>
 

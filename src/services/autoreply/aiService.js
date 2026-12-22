@@ -76,6 +76,7 @@ async function ensureAiSchema() {
         context TEXT NULL,
         daily_limit INT NOT NULL DEFAULT 100,
         cooldown_seconds INT NOT NULL DEFAULT 300,
+        daily_notice TEXT NULL,
         used_today INT NOT NULL DEFAULT 0,
         used_date VARCHAR(10) NOT NULL DEFAULT '',
         updated_at VARCHAR(32) NOT NULL DEFAULT (DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:%i:%s'))
@@ -94,6 +95,7 @@ async function ensureAiSchema() {
         context TEXT NULL,
         daily_limit INTEGER NOT NULL DEFAULT 100,
         cooldown_seconds INTEGER NOT NULL DEFAULT 300,
+        daily_notice TEXT NULL,
         used_today INTEGER NOT NULL DEFAULT 0,
         used_date TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -102,10 +104,29 @@ async function ensureAiSchema() {
   }
 }
 
-/** Migrasi cooldown: menit -> detik (nilai lama dikali 60). */
+/** Migrasi kolom daily_notice (pengumuman harian) & cooldown detik. */
 async function ensureCooldownColumn() {
   const renameMysql = `ALTER TABLE device_ai_settings CHANGE COLUMN cooldown_minutes cooldown_seconds INT NOT NULL DEFAULT 300`;
   const renameSqlite = `ALTER TABLE device_ai_settings RENAME COLUMN cooldown_minutes TO cooldown_seconds`;
+  const ensureDailyNotice = async () => {
+    if (db.dialect === 'mysql') {
+      const rows = await db
+        .prepare(
+          `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'device_ai_settings' AND COLUMN_NAME = 'daily_notice'`
+        )
+        .all();
+      if (!rows?.length) {
+        await db.exec('ALTER TABLE device_ai_settings ADD COLUMN daily_notice TEXT NULL');
+        console.log('[db] device_ai_settings: tambah kolom daily_notice');
+      }
+    } else if (
+      !db.prepare('PRAGMA table_info(device_ai_settings)').all().some((c) => c.name === 'daily_notice')
+    ) {
+      await db.exec('ALTER TABLE device_ai_settings ADD COLUMN daily_notice TEXT NULL');
+      console.log('[db] device_ai_settings: tambah kolom daily_notice');
+    }
+  };
   if (db.dialect === 'mysql') {
     const cols = await db
       .prepare(
@@ -133,6 +154,7 @@ async function ensureCooldownColumn() {
       console.log('[db] device_ai_settings: tambah kolom cooldown_seconds');
     }
   }
+  await ensureDailyNotice();
 }
 
 function todayUtc() {
@@ -158,6 +180,7 @@ function publicSettings(row) {
       context: '',
       dailyLimit: 100,
       cooldownSeconds: 300,
+      dailyNotice: '',
       usedToday: 0,
       hasApiKey: false,
     };
@@ -171,6 +194,7 @@ function publicSettings(row) {
     context: row.context || '',
     dailyLimit: row.daily_limit,
     cooldownSeconds: Number(row.cooldown_seconds ?? 300),
+    dailyNotice: row.daily_notice || '',
     usedToday: row.used_date === todayUtc() ? row.used_today : 0,
     hasApiKey: Boolean(row.api_key_encrypted),
   };
@@ -203,6 +227,10 @@ async function upsertSettings(deviceId, patch) {
       patch.cooldownSeconds !== undefined
         ? Math.min(86400, Math.max(0, Math.round(Number(patch.cooldownSeconds) || 0)))
         : existing?.cooldown_seconds ?? 300,
+    daily_notice:
+      patch.dailyNotice !== undefined
+        ? String(patch.dailyNotice || '').trim().slice(0, 2000) || null
+        : existing?.daily_notice ?? null,
   };
 
   // API key hanya ditimpa jika dikirim non-kosong; string kosong = hapus.
@@ -216,7 +244,7 @@ async function upsertSettings(deviceId, patch) {
     await db
       .prepare(
         `UPDATE device_ai_settings SET enabled = ?, provider = ?, api_url = ?, api_key_encrypted = ?,
-         model = ?, persona = ?, context = ?, daily_limit = ?, cooldown_seconds = ?, updated_at = ${NOW_SQL} WHERE device_id = ?`
+         model = ?, persona = ?, context = ?, daily_limit = ?, cooldown_seconds = ?, daily_notice = ?, updated_at = ${NOW_SQL} WHERE device_id = ?`
       )
       .run(
         values.enabled,
@@ -228,14 +256,15 @@ async function upsertSettings(deviceId, patch) {
         values.context,
         values.daily_limit,
         values.cooldown_seconds,
+        values.daily_notice,
         String(deviceId)
       );
   } else {
     await db
       .prepare(
         `INSERT INTO device_ai_settings
-         (device_id, enabled, provider, api_url, api_key_encrypted, model, persona, context, daily_limit, cooldown_seconds)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (device_id, enabled, provider, api_url, api_key_encrypted, model, persona, context, daily_limit, cooldown_seconds, daily_notice)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         String(deviceId),
@@ -247,7 +276,8 @@ async function upsertSettings(deviceId, patch) {
         values.persona,
         values.context,
         values.daily_limit,
-        values.cooldown_minutes
+        values.cooldown_seconds,
+        values.daily_notice
       );
   }
   return publicSettings(await getSettings(deviceId));
@@ -289,7 +319,11 @@ async function callProvider(settings, history, userText) {
     normalizeBaseUrl(settings.provider, settings.api_url) || provider.defaultUrl;
   const model = settings.model || provider.defaultModel;
   const apiKey = decrypt(settings.api_key_encrypted, process.env.APP_SECRET || 'wa-manager');
-  const system = [settings.persona || DEFAULT_PERSONA, settings.context ? `Info bisnis:\n${settings.context}` : '']
+  const system = [
+    settings.persona || DEFAULT_PERSONA,
+    settings.context ? `Info bisnis (permanen):\n${settings.context}` : '',
+    settings.daily_notice ? `Pengumuman khusus HARI INI saja (jangan disebut di hari lain):\n${settings.daily_notice}` : '',
+  ]
     .filter(Boolean)
     .join('\n\n');
 
