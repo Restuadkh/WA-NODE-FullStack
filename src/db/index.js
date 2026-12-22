@@ -404,7 +404,7 @@ const SQLITE_SCHEMA_SQL = `
       quoted_type TEXT NULL,
       quoted_body TEXT NULL,
       direction TEXT NOT NULL CHECK (direction IN ('in','out')),
-      source TEXT NOT NULL CHECK (source IN ('rest_api','pesan_murni')),
+      source TEXT NOT NULL CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply')),
       type TEXT NOT NULL DEFAULT 'text',
       body TEXT,
       media_path TEXT,
@@ -656,7 +656,7 @@ const MYSQL_SCHEMA_SQL = `
       KEY idx_messages_device_time (device_id, created_at),
       KEY idx_messages_device_chat (device_id, chat_id, created_at),
       CONSTRAINT chk_messages_direction CHECK (direction IN ('in','out')),
-      CONSTRAINT chk_messages_source CHECK (source IN ('rest_api','pesan_murni')),
+      CONSTRAINT chk_messages_source CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply')),
       CONSTRAINT fk_messages_device FOREIGN KEY (device_id) REFERENCES devices(id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -923,6 +923,64 @@ function migrateChatId() {
  * Kolom pengirim pesan grup: `sender_jid` (participant asli), `sender_number`
  * (PN hasil resolve LID), `sender_lid`, dan `sender_name` (pushName saat kirim).
  */
+function migrateMessagesSource() {
+  // DB SQLite lama punya CHECK (source IN ('rest_api','pesan_murni')).
+  // Tambahkan 'auto_reply' dan 'ai_reply' untuk fitur auto-reply. Rebuild tabel
+  // hanya kalau constraint lama masih terdeteksi.
+  const row = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'")
+    .get();
+  if (!row || /'auto_reply'/.test(row.sql)) return;
+
+  rawSqlite.pragma('foreign_keys = OFF');
+  try {
+    db.exec(`
+      CREATE TABLE messages_new (
+        id TEXT PRIMARY KEY,
+        device_id TEXT NOT NULL,
+        wa_message_id TEXT NULL,
+        number TEXT NOT NULL,
+        chat_id TEXT NULL,
+        sender_jid TEXT NULL,
+        sender_number TEXT NULL,
+        sender_lid TEXT NULL,
+        sender_name TEXT NULL,
+        quoted_wa_message_id TEXT NULL,
+        quoted_from_me INTEGER NULL,
+        quoted_sender_jid TEXT NULL,
+        quoted_sender_name TEXT NULL,
+        quoted_type TEXT NULL,
+        quoted_body TEXT NULL,
+        direction TEXT NOT NULL CHECK (direction IN ('in','out')),
+        source TEXT NOT NULL CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply')),
+        type TEXT NOT NULL DEFAULT 'text',
+        body TEXT,
+        media_path TEXT,
+        media_mime TEXT,
+        media_size INTEGER,
+        caption TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        ack_at TEXT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO messages_new (id, device_id, wa_message_id, number, direction, source, type, body, media_path,
+        media_mime, media_size, caption, status, ack_at, created_at, chat_id, sender_jid, sender_number, sender_lid,
+        sender_name, quoted_wa_message_id, quoted_from_me, quoted_sender_jid, quoted_sender_name, quoted_type, quoted_body)
+      SELECT id, device_id, wa_message_id, number, direction, source, type, body, media_path,
+        media_mime, media_size, caption, status, ack_at, created_at, chat_id, sender_jid, sender_number, sender_lid,
+        sender_name, quoted_wa_message_id, quoted_from_me, quoted_sender_jid, quoted_sender_name, quoted_type, quoted_body
+      FROM messages;
+      DROP TABLE messages;
+      ALTER TABLE messages_new RENAME TO messages;
+      CREATE INDEX IF NOT EXISTS idx_messages_device_time ON messages(device_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_messages_device_chat ON messages(device_id, chat_id, created_at);
+    `);
+  } finally {
+    rawSqlite.pragma('foreign_keys = ON');
+  }
+  console.log("[db] migrated messages.source to support auto_reply/ai_reply");
+}
+
 async function migrateMessageSender() {
   const columns = [
     ['sender_jid', 'VARCHAR(191) NULL'],
@@ -963,6 +1021,32 @@ async function migrateApiTokenEncrypted() {
   if (await hasColumn('api_tokens', 'token_encrypted')) return;
   await db.exec('ALTER TABLE api_tokens ADD COLUMN token_encrypted TEXT NULL');
   console.log('[db] migrated api_tokens to support encrypted raw token');
+}
+
+async function migrateMysqlMessagesSource() {
+  // MySQL 8.0.16+ menegakkan CHECK constraint. Constraint lama hanya
+  // mengizinkan ('rest_api','pesan_murni') -> balasan auto-reply/ai ditolak.
+  // Ganti constraint dengan drop + re-add (aman & idempoten).
+  if (!IS_MYSQL) return;
+  try {
+    const rows = await db.prepare(
+      `SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS
+       WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'chk_messages_source'`
+    ).all();
+    const clause = rows?.[0]?.CHECK_CLAUSE || rows?.[0]?.CHECK_CLAUSE || '';
+    if (clause && /auto_reply/.test(clause)) return;
+    if (!clause && rows?.length) return; // ada tapi tak terbaca -> skip
+    if (rows?.length) {
+      await db.exec('ALTER TABLE messages DROP CHECK chk_messages_source');
+      await db.exec(
+        "ALTER TABLE messages ADD CONSTRAINT chk_messages_source CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply'))"
+      );
+      console.log('[db] migrated messages.source check to support auto_reply/ai_reply');
+    }
+  } catch (e) {
+    // MariaDB lama tidak menegakkan CHECK -> aman diabaikan.
+    console.log('[db] skip migrate messages source check:', e.message);
+  }
 }
 
 async function seedSuperAdmin() {
@@ -1018,10 +1102,12 @@ async function initDb() {
     migrateUsersStatus();
     migrateLidMap();
     migrateChatId();
+    migrateMessagesSource();
   }
   await migrateMessageSender();
   await migrateMessageReply();
   await migrateApiTokenEncrypted();
+  await migrateMysqlMessagesSource();
   await seedSuperAdmin();
   return db;
 }

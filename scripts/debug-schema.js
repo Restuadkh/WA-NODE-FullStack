@@ -1,0 +1,11 @@
+'use strict';
+const fs = require('fs');
+fs.copyFileSync('storage/controller.db', 'storage/mig-test.db');
+process.env.DB_PATH = 'storage/mig-test.db';
+const Database = require('better-sqlite3');
+const raw = new Database('storage/mig-test.db');
+const cols = raw.prepare('PRAGMA table_info(messages)').all().map((c) => c.name);
+console.log('kolom messages:', cols.join(', '));
+const ddl = raw.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='messages'").get();
+console.log('DDL:', ddl?.sql?.slice(0, 400));
+raw.close();
