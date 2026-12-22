@@ -5,6 +5,7 @@ import Landing from './pages/Landing';
 import Dashboard from './pages/Dashboard';
 import Messages from './pages/Messages';
 import Blast from './pages/Blast';
+import AutoReply from './pages/AutoReply';
 import Jobs from './pages/Jobs';
 import Logs from './pages/Logs';
 import Settings from './pages/Settings';
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="/app" element={<Dashboard />} />
           <Route path="/app/messages" element={<Messages />} />
           <Route path="/app/blast" element={<Blast />} />
+          <Route path="/app/auto-reply" element={<AutoReply />} />
           <Route path="/app/jobs" element={<Jobs />} />
           <Route path="/app/logs" element={<Logs />} />
           <Route path="/app/settings" element={<Settings />} />
