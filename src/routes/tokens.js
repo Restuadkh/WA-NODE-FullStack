@@ -2,9 +2,10 @@
 
 const express = require('express');
 const { db, NOW_SQL } = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, canAccessDevice, DEVICE_SCOPE_ALL } = require('../middleware/auth');
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { randomToken, sha256, encrypt, decrypt } = require('../utils/crypto');
+const { logAudit } = require('../services/logs/logger');
 
 const router = express.Router();
 
@@ -40,13 +41,15 @@ router.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const onlyOwn = req.user.role !== 'admin';
+    // `owner_name` lewat subquery supaya kolom PUBLIC_COLUMNS tidak ambigu saat JOIN.
+    const withOwner = `SELECT ${PUBLIC_COLUMNS},
+      (SELECT u.name FROM users u WHERE u.id = api_tokens.user_id) AS owner_name
+      FROM api_tokens`;
     const rows = onlyOwn
       ? await db
-          .prepare(`SELECT ${PUBLIC_COLUMNS} FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC`)
+          .prepare(`${withOwner} WHERE user_id = ? ORDER BY created_at DESC`)
           .all(req.user.id)
-      : await db
-          .prepare(`SELECT ${PUBLIC_COLUMNS} FROM api_tokens ORDER BY created_at DESC`)
-          .all();
+      : await db.prepare(`${withOwner} ORDER BY created_at DESC`).all();
     res.json({ items: rows.map(publicToken), total: rows.length });
   })
 );
@@ -58,13 +61,41 @@ router.post(
     const body = req.body || {};
     const name = String(body.name || '').trim();
     const scopes = Array.isArray(body.scopes) ? body.scopes : [];
-    const deviceScope = body.deviceScope || null;
+    const rawDeviceScope = body.deviceScope === undefined ? null : body.deviceScope;
     const expiresInDays = body.expiresInDays || 90;
+    const isAdmin = req.user.role === 'admin';
+
+    // Admin boleh membuat token atas nama user lain; user biasa hanya miliknya.
+    const ownerUserId = isAdmin && body.ownerUserId ? String(body.ownerUserId) : req.user.id;
 
     if (!name) throw new ApiError(400, 'INVALID_PAYLOAD', 'Nama token wajib diisi.');
     if (!scopes.length) throw new ApiError(400, 'INVALID_SCOPE', 'Pilih minimal satu scope.');
     const invalid = scopes.filter((s) => !ALLOWED_SCOPES.includes(s));
     if (invalid.length) throw new ApiError(400, 'INVALID_SCOPE', `Scope tidak dikenal: ${invalid.join(', ')}`);
+
+    if (ownerUserId !== req.user.id) {
+      const owner = await db.prepare('SELECT id, role, status FROM users WHERE id = ?').get(ownerUserId);
+      if (!owner) throw new ApiError(400, 'INVALID_OWNER', 'User pemilik token tidak ditemukan.');
+      if (owner.status !== 'active') {
+        throw new ApiError(400, 'INVALID_OWNER', 'User pemilik token tidak aktif.');
+      }
+    }
+
+    // deviceScope: null/'all'/'' = semua device milik owner, selain itu harus ID
+    // device yang valid dan bisa diakses owner token.
+    let deviceScope = null;
+    if (rawDeviceScope !== null && rawDeviceScope !== undefined) {
+      const value = String(rawDeviceScope).trim();
+      if (value && value !== DEVICE_SCOPE_ALL) {
+        const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(value);
+        if (!device) throw new ApiError(400, 'INVALID_DEVICE_SCOPE', 'Device untuk deviceScope tidak ditemukan.');
+        const owner = await db.prepare('SELECT id, role, status FROM users WHERE id = ?').get(ownerUserId);
+        if (!canAccessDevice(device, owner)) {
+          throw new ApiError(400, 'INVALID_DEVICE_SCOPE', 'Device tidak bisa diakses oleh owner token.');
+        }
+        deviceScope = device.id;
+      }
+    }
 
     const raw = randomToken();
     const expiresAt = expiresInDays
@@ -79,7 +110,7 @@ router.post(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id,
-      req.user.id,
+      ownerUserId,
       name,
       hint,
       sha256(raw),
@@ -88,6 +119,13 @@ router.post(
       deviceScope,
       expiresAt
     );
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'api_token.create',
+      detail: { tokenId: id, name, ownerUserId, scopes, deviceScope },
+      ip: req.ip,
+    });
 
     const item = await db
       .prepare(`SELECT ${PUBLIC_COLUMNS} FROM api_tokens WHERE id = ?`)

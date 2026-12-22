@@ -3,7 +3,7 @@
 const express = require('express');
 const multer = require('multer');
 const { db } = require('../db');
-const { requireAuthOrToken, requireScope, canAccessDevice } = require('../middleware/auth');
+const { requireAuthOrToken, requireScope, canAccessDevice, apiTokenDeviceScope, effectiveRole } = require('../middleware/auth');
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { enqueueMessage } = require('../services/messages/messageQueue');
 const { saveMedia, MAX_SIZE } = require('../services/media/storage');
@@ -30,7 +30,7 @@ function getDevice(id) {
 async function ensureDeviceAccess(req, deviceId) {
   const device = await getDevice(deviceId);
   if (!device) throw new ApiError(404, 'DEVICE_NOT_FOUND', 'Device tidak ditemukan.');
-  if (!canAccessDevice(device, req.user)) {
+  if (!canAccessDevice(device, req.user, req.apiToken)) {
     throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke device ini.');
   }
   return device;
@@ -465,12 +465,18 @@ const HAS_CONTENT_SQL = `(
   OR type IN ('image', 'video', 'audio', 'document')
 )`;
 
-async function buildMessageWhere(req, { deviceId, status, number, chatId, chatid, includeEmpty } = {}) {
-  if (deviceId) {
-    await ensureDeviceAccess(req, deviceId);
+/**
+ * Daftar ID device yang boleh dibaca user/token pada request ini.
+ * `device_scope` pada API token mempersempit hasil ke satu device saja,
+ * termasuk untuk owner ber-role admin (token selalu dipakai sebagai member).
+ */
+async function accessibleDeviceIds(req) {
+  const scope = apiTokenDeviceScope(req.apiToken);
+  if (scope) return [scope];
+  if (effectiveRole(req.user, req.apiToken) === 'admin') {
+    return (await db.prepare('SELECT id FROM devices').all()).map((d) => d.id);
   }
-
-  const accessibleDevices = (
+  return (
     await db
       .prepare(
         `SELECT id FROM devices
@@ -478,23 +484,31 @@ async function buildMessageWhere(req, { deviceId, status, number, chatId, chatid
       )
       .all(req.user.id, req.user.id)
   ).map((d) => d.id);
+}
+
+async function buildMessageWhere(req, { deviceId, status, number, chatId, chatid, includeEmpty } = {}) {
+  if (deviceId) {
+    await ensureDeviceAccess(req, deviceId);
+  }
+
+  const accessibleDevices = await accessibleDeviceIds(req);
 
   const where = [];
   const params = [];
-  if (req.user.role === 'admin') {
-    if (deviceId) {
-      where.push('device_id = ?');
-      params.push(deviceId);
-    }
-  } else if (deviceId) {
-    if (!accessibleDevices.includes(deviceId)) {
-      throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke device ini.');
-    }
+  if (deviceId) {
     where.push('device_id = ?');
     params.push(deviceId);
+  } else if (effectiveRole(req.user, req.apiToken) === 'admin' && !apiTokenDeviceScope(req.apiToken)) {
+    // Admin via JWT tanpa batas device: lihat semua pesan.
   } else {
-    where.push(`device_id IN (${accessibleDevices.map(() => '?').join(',') || "''"})`);
-    params.push(...accessibleDevices);
+    if (!accessibleDevices.length) {
+      // Tidak ada device yang boleh diakses: hasil kosong, bukan error, supaya
+      // perilaku klien lama (user tanpa device) tetap sama.
+      where.push('1 = 0');
+    } else {
+      where.push(`device_id IN (${accessibleDevices.map(() => '?').join(',')})`);
+      params.push(...accessibleDevices);
+    }
   }
   if (status) {
     where.push('status = ?');
@@ -741,7 +755,7 @@ router.get(
       .get(req.params.id, req.params.id);
     if (!message) throw new ApiError(404, 'MESSAGE_NOT_FOUND', 'Pesan tidak ditemukan.');
     const device = await getDevice(message.device_id);
-    if (!canAccessDevice(device, req.user)) {
+    if (!canAccessDevice(device, req.user, req.apiToken)) {
       throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke pesan ini.');
     }
     res.json({ item: await decorateMessageRows(message) });

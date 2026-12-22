@@ -118,9 +118,9 @@ const endpoints: EndpointDoc[] = [
   {
     method: 'GET',
     path: '/api/v1/devices',
-    desc: 'Daftar device yang bisa diakses user (admin: semua, member: miliknya/shared).',
+    desc: 'Daftar device yang bisa diakses user (admin: semua, member: miliknya/shared). Bisa dipakai JWT atau API token scope devices:read.',
     group: 'Device',
-    auth: 'JWT',
+    auth: 'JWT / API token (devices:read)',
     params: [
       { name: 'page', in: 'query', desc: 'Halaman, default 1.' },
       { name: 'limit', in: 'query', desc: 'Jumlah per halaman, default 20, max 100.' },
@@ -153,9 +153,9 @@ const endpoints: EndpointDoc[] = [
   {
     method: 'GET',
     path: '/api/v1/devices/:id',
-    desc: 'Detail satu device. Token device hanya dikembalikan ke admin/owner.',
+    desc: 'Detail satu device. Token device hanya dikembalikan lewat JWT admin/owner (API token tidak pernah menerima token device).',
     group: 'Device',
-    auth: 'JWT (admin/owner/shared)',
+    auth: 'JWT / API token (devices:read)',
     params: [{ name: 'id', in: 'path', required: true, desc: 'ID device, mis. d_mxoxk9knciepsu.' }],
     request: `curl ${BASE_URL}/api/v1/devices/d_mxoxk9knciepsu \\
   -H "Authorization: Bearer $TOKEN"`,
@@ -242,7 +242,7 @@ const endpoints: EndpointDoc[] = [
     path: '/api/v1/devices/:id/start',
     desc: 'Start proses PM2 device (memulai koneksi WhatsApp).',
     group: 'Device',
-    auth: 'JWT (admin/owner/shared)',
+    auth: 'JWT / API token (devices:control)',
     params: [{ name: 'id', in: 'path', required: true, desc: 'ID device.' }],
     request: `curl -X POST ${BASE_URL}/api/v1/devices/d_xxx/start \\
   -H "Authorization: Bearer $TOKEN"`,
@@ -253,7 +253,7 @@ const endpoints: EndpointDoc[] = [
     path: '/api/v1/devices/:id/stop',
     desc: 'Stop proses PM2 device.',
     group: 'Device',
-    auth: 'JWT (admin/owner/shared)',
+    auth: 'JWT / API token (devices:control)',
     params: [{ name: 'id', in: 'path', required: true, desc: 'ID device.' }],
     request: `curl -X POST ${BASE_URL}/api/v1/devices/d_xxx/stop \\
   -H "Authorization: Bearer $TOKEN"`,
@@ -264,7 +264,7 @@ const endpoints: EndpointDoc[] = [
     path: '/api/v1/devices/:id/restart',
     desc: 'Restart proses PM2 device.',
     group: 'Device',
-    auth: 'JWT (admin/owner/shared)',
+    auth: 'JWT / API token (devices:control)',
     params: [{ name: 'id', in: 'path', required: true, desc: 'ID device.' }],
     request: `curl -X POST ${BASE_URL}/api/v1/devices/d_xxx/restart \\
   -H "Authorization: Bearer $TOKEN"`,
@@ -275,7 +275,7 @@ const endpoints: EndpointDoc[] = [
     path: '/api/v1/devices/:id/process',
     desc: 'Status proses PM2 device (status, pid, CPU, RAM, uptime).',
     group: 'Device',
-    auth: 'JWT',
+    auth: 'JWT / API token (devices:read)',
     params: [{ name: 'id', in: 'path', required: true, desc: 'ID device.' }],
     request: `curl ${BASE_URL}/api/v1/devices/d_xxx/process \\
   -H "Authorization: Bearer $TOKEN"`,
@@ -795,19 +795,20 @@ data: {"id":"l_yyy","level":"INFO","message":"..."}`,
     params: [
       { name: 'name', in: 'body', required: true, desc: 'Nama token.' },
       { name: 'scopes', in: 'body', required: true, desc: 'Array scope: messages:send, messages:read, devices:read, devices:control, logs:read, webhook:test.' },
-      { name: 'deviceScope', in: 'body', desc: 'all atau null.' },
+      { name: 'deviceScope', in: 'body', desc: 'null = semua device milik owner, atau ID satu device untuk membatasi token.' },
+      { name: 'ownerUserId', in: 'body', desc: 'Khusus admin: buat token atas nama user lain. User biasa selalu membuat token miliknya sendiri.' },
       { name: 'expiresInDays', in: 'body', desc: 'Default 90 hari.' },
     ],
     request: `curl -X POST ${BASE_URL}/api/v1/api-tokens \\
   -H "Authorization: Bearer $TOKEN" \\
   -H "Content-Type: application/json" \\
-  -d '{"name":"Postman","scopes":["messages:send","messages:read"],"expiresInDays":90}'`,
+  -d '{"name":"Postman","scopes":["messages:send","messages:read"],"deviceScope":"d_xxx","expiresInDays":90}'`,
     response: `{
   "item": { "id": "tok_xxx", "name": "Postman", "has_key": true, "scopes": "[\\"messages:send\\",\\"messages:read\\"]" },
   "rawToken": "wa_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
   "note": "Token bisa dilihat lagi dari daftar token selama belum di-revoke."
 }`,
-    errors: ['400 INVALID_SCOPE'],
+    errors: ['400 INVALID_SCOPE', '400 INVALID_DEVICE_SCOPE', '400 INVALID_OWNER'],
   },
   {
     method: 'DELETE',

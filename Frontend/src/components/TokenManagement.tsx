@@ -3,6 +3,8 @@ import { api } from '../lib/api';
 
 type ApiToken = {
   id: string;
+  user_id: string;
+  owner_name?: string;
   name: string;
   token_hint: string;
   has_key: boolean;
@@ -14,6 +16,11 @@ type ApiToken = {
   created_at: string;
 };
 
+type DeviceOption = { id: string; name: string; number: string };
+type UserOption = { id: string; name: string; email: string };
+
+type Props = { currentUser?: { id: string; role: string } | null };
+
 const SCOPES = [
   'messages:send',
   'messages:read',
@@ -23,11 +30,14 @@ const SCOPES = [
   'webhook:test'
 ];
 
-export default function TokenManagement() {
+export default function TokenManagement({ currentUser }: Props) {
   const [tokens, setTokens] = useState<ApiToken[]>([]);
+  const [devices, setDevices] = useState<DeviceOption[]>([]);
+  const [users, setUsers] = useState<UserOption[]>([]);
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<string[]>(['messages:send']);
   const [deviceScope, setDeviceScope] = useState('');
+  const [ownerUserId, setOwnerUserId] = useState('');
   const [expiresInDays, setExpiresInDays] = useState(90);
   const [rawToken, setRawToken] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Record<string, string>>({});
@@ -36,6 +46,8 @@ export default function TokenManagement() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+
+  const isAdmin = currentUser?.role === 'admin';
 
   async function load() {
     setLoading(true);
@@ -50,12 +62,34 @@ export default function TokenManagement() {
     }
   }
 
+  async function loadOptions() {
+    try {
+      const [devRes, userRes] = await Promise.all([
+        api<{ items: DeviceOption[] }>('/api/v1/devices?page=1&limit=100'),
+        isAdmin
+          ? api<{ items: UserOption[] }>('/api/v1/users')
+          : Promise.resolve({ items: [] as UserOption[] })
+      ]);
+      setDevices(devRes.items);
+      setUsers(userRes.items);
+    } catch {
+      // opsi tambahan bersifat pelengkap; form tetap bisa dipakai tanpa ini
+    }
+  }
+
   useEffect(() => {
     load();
+    loadOptions();
   }, []);
 
   function toggleScope(scope: string) {
     setScopes((p) => (p.includes(scope) ? p.filter((s) => s !== scope) : [...p, scope]));
+  }
+
+  function deviceLabel(id: string | null) {
+    if (!id) return 'Semua device';
+    const found = devices.find((d) => d.id === id);
+    return found ? `${found.name} (${found.number})` : id;
   }
 
   async function createToken(e: React.FormEvent) {
@@ -69,6 +103,7 @@ export default function TokenManagement() {
           name,
           scopes,
           deviceScope: deviceScope || null,
+          ownerUserId: ownerUserId || undefined,
           expiresInDays
         })
       });
@@ -76,6 +111,7 @@ export default function TokenManagement() {
       setName('');
       setScopes(['messages:send']);
       setDeviceScope('');
+      setOwnerUserId('');
       setExpiresInDays(90);
       await load();
     } catch (err: any) {
@@ -150,7 +186,8 @@ export default function TokenManagement() {
       <div>
         <h2 className="font-bold text-lg">API Token</h2>
         <p className="text-sm text-muted">
-          Token integrasi pihak ke-3. Key yang sudah ada bisa dilihat dan disalin dari daftar selama belum di-revoke.
+          Token integrasi pihak ke-3. Bisa dibatasi ke satu device dan dimiliki user tertentu. Key yang
+          sudah ada bisa dilihat dan disalin dari daftar selama belum di-revoke.
         </p>
       </div>
 
@@ -169,8 +206,26 @@ export default function TokenManagement() {
             className="rounded-xl border border-orange-100 bg-brand-50/40 px-4 py-3 text-sm"
           >
             <option value="">Semua device yang diizinkan</option>
-            <option value="all">Semua device</option>
+            {devices.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} ({d.number})
+              </option>
+            ))}
           </select>
+          {isAdmin && (
+            <select
+              value={ownerUserId}
+              onChange={(e) => setOwnerUserId(e.target.value)}
+              className="rounded-xl border border-orange-100 bg-brand-50/40 px-4 py-3 text-sm"
+            >
+              <option value="">Pemilik: saya sendiri</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name} ({u.email})
+                </option>
+              ))}
+            </select>
+          )}
           <select
             value={expiresInDays}
             onChange={(e) => setExpiresInDays(Number(e.target.value))}
@@ -180,10 +235,11 @@ export default function TokenManagement() {
             <option value={90}>90 hari</option>
             <option value={365}>1 tahun</option>
           </select>
+
           <button
             type="submit"
             disabled={busy}
-            className="rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold py-3 shadow-soft disabled:opacity-60"
+            className="rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold py-3 shadow-soft disabled:opacity-60 md:col-span-4"
           >
             Generate Token
           </button>
@@ -238,8 +294,10 @@ export default function TokenManagement() {
           <thead className="bg-[#FFFBF8] text-left text-xs uppercase text-muted">
             <tr>
               <th className="px-5 py-3">Nama</th>
+              {isAdmin && <th className="px-4 py-3">Pemilik</th>}
               <th className="px-4 py-3">Token</th>
               <th className="px-4 py-3">Scope</th>
+              <th className="px-4 py-3">Device</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Aksi</th>
             </tr>
@@ -247,7 +305,16 @@ export default function TokenManagement() {
           <tbody className="divide-y divide-orange-50">
             {loading && (
               <tr>
-                <td colSpan={5} className="px-5 py-6 text-center text-muted">Memuat...</td>
+                <td colSpan={isAdmin ? 7 : 6} className="px-5 py-6 text-center text-muted">
+                  Memuat...
+                </td>
+              </tr>
+            )}
+            {!loading && tokens.length === 0 && (
+              <tr>
+                <td colSpan={isAdmin ? 7 : 6} className="px-5 py-6 text-center text-muted">
+                  Belum ada token.
+                </td>
               </tr>
             )}
             {!loading &&
@@ -256,6 +323,11 @@ export default function TokenManagement() {
                 return (
                   <tr key={t.id} className="hover:bg-brand-50/30">
                     <td className="px-5 py-3 font-semibold">{t.name}</td>
+                    {isAdmin && (
+                      <td className="px-4 py-3 text-xs text-muted">
+                        {t.owner_name || t.user_id}
+                      </td>
+                    )}
                     <td className="px-4 py-3 font-mono text-xs">
                       {active ? (
                         <div className="flex items-center gap-2 min-w-[260px]">
@@ -306,7 +378,9 @@ export default function TokenManagement() {
                         <span className="text-muted">{t.token_hint}</span>
                       )}
                     </td>
+
                     <td className="px-4 py-3 text-xs text-muted">{t.scopes}</td>
+                    <td className="px-4 py-3 text-xs text-muted">{deviceLabel(t.device_scope)}</td>
                     <td className="px-4 py-3">
                       <span
                         className={`px-2.5 py-1 rounded-full text-xs font-semibold ${

@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { db } = require('../db');
-const { requireAuthOrToken, requireScope } = require('../middleware/auth');
+const { requireAuthOrToken, requireScope, canAccessDevice, apiTokenDeviceScope, effectiveRole } = require('../middleware/auth');
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { subscribe } = require('../services/logs/logger');
 
@@ -10,8 +10,12 @@ const router = express.Router();
 
 const LEVELS = ['DEBUG', 'INFO', 'WARN', 'ERROR'];
 
-async function accessibleDevices(user) {
-  if (user.role === 'admin') {
+async function accessibleDevices(user, apiToken) {
+  const scope = apiTokenDeviceScope(apiToken);
+  if (scope) {
+    return db.prepare('SELECT id, name FROM devices WHERE id = ?').all(scope);
+  }
+  if (effectiveRole(user, apiToken) === 'admin') {
     return db.prepare('SELECT id, name FROM devices ORDER BY name ASC').all();
   }
   return db
@@ -26,11 +30,9 @@ async function accessibleDevices(user) {
 async function ensureDeviceAccess(req, deviceId) {
   const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
   if (!device) throw new ApiError(404, 'DEVICE_NOT_FOUND', 'Device tidak ditemukan.');
-  const allowed =
-    req.user.role === 'admin' ||
-    device.owner_user_id === req.user.id ||
-    device.shared_with_user_id === req.user.id;
-  if (!allowed) throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke device ini.');
+  if (!canAccessDevice(device, req.user, req.apiToken)) {
+    throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke device ini.');
+  }
   return device;
 }
 
@@ -90,13 +92,13 @@ router.get(
       q: { sql: [], params: [] },
     };
 
-    const devices = await accessibleDevices(req.user);
+    const devices = await accessibleDevices(req.user, req.apiToken);
 
     if (deviceId) {
       const device = await ensureDeviceAccess(req, String(deviceId));
       groups.device.sql.push('l.device_id = ?');
       groups.device.params.push(device.id);
-    } else if (req.user.role !== 'admin') {
+    } else if (effectiveRole(req.user, req.apiToken) !== 'admin' || apiTokenDeviceScope(req.apiToken)) {
       if (!devices.length) {
         return res.json({
           items: [],
@@ -233,10 +235,11 @@ router.get(
   requireAuthOrToken,
   requireScope('logs:read'),
   asyncHandler(async (req, res) => {
+    const scope = apiTokenDeviceScope(req.apiToken);
     const ids =
-      req.user.role === 'admin'
+      effectiveRole(req.user, req.apiToken) === 'admin' && !scope
         ? null
-        : (await accessibleDevices(req.user)).map((d) => d.id);
+        : (await accessibleDevices(req.user, req.apiToken)).map((d) => d.id);
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',

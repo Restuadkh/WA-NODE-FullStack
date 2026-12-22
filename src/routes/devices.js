@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { db, NOW_SQL } = require('../db');
-const { requireAuth, deviceGuard } = require('../middleware/auth');
+const { requireAuth, requireAuthOrToken, requireScope, deviceGuard, apiTokenDeviceScope, canAccessDevice, effectiveRole } = require('../middleware/auth');
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { encrypt, decrypt, randomToken } = require('../utils/crypto');
 const deviceProcess = require('../services/pm2/deviceProcess');
@@ -11,7 +11,13 @@ const { logAudit, logEvent } = require('../services/logs/logger');
 const router = express.Router();
 
 async function listDevices(req) {
-  if (req.user.role === 'admin') {
+  const scope = apiTokenDeviceScope(req.apiToken);
+  if (scope) {
+    // Token berbatas device: hanya boleh melihat device itu (kalau user punya akses).
+    const scoped = await db.prepare('SELECT * FROM devices WHERE id = ?').all(scope);
+    return scoped.filter((d) => canAccessDevice(d, req.user, req.apiToken));
+  }
+  if (effectiveRole(req.user, req.apiToken) === 'admin') {
     return db.prepare('SELECT * FROM devices ORDER BY created_at DESC').all();
   }
   return db
@@ -36,8 +42,12 @@ function findDevice(id) {
 function presentDevice(device, req) {
   if (!device) return device;
   const { token_encrypted, ...rest } = device;
+  // API token integrasi tidak pernah menerima token device, walaupun owner-nya
+  // punya hak melihat lewat sesi login.
   const canSeeToken =
-    req?.user && (req.user.role === 'admin' || device.owner_user_id === req.user.id);
+    !req?.apiToken &&
+    req?.user &&
+    (effectiveRole(req.user, req.apiToken) === 'admin' || device.owner_user_id === req.user.id);
   if (canSeeToken) {
     try {
       rest.token = token_encrypted ? decrypt(token_encrypted, process.env.APP_SECRET) : '';
@@ -66,7 +76,8 @@ async function assertUnique({ name, port, pmName, id }) {
 
 router.get(
   '/',
-  requireAuth,
+  requireAuthOrToken,
+  requireScope('devices:read'),
   asyncHandler(async (req, res) => {
     const page = Math.max(1, Number(req.query.page || 1));
     const limit = Math.min(100, Math.max(1, Number(req.query.limit || 20)));
@@ -81,7 +92,8 @@ router.get(
 
 router.get(
   '/:id',
-  requireAuth,
+  requireAuthOrToken,
+  requireScope('devices:read'),
   deviceGuard((req) => findDevice(req.params.id)),
   (req, res) => {
     res.json({ item: presentDevice(req.device, req) });
@@ -280,7 +292,8 @@ router.delete(
 
 router.post(
   '/:id/start',
-  requireAuth,
+  requireAuthOrToken,
+  requireScope('devices:control'),
   deviceGuard((req) => findDevice(req.params.id)),
   asyncHandler(async (req, res) => {
     const status = await deviceProcess.startDevice(req.device);
@@ -304,7 +317,8 @@ router.post(
 
 router.post(
   '/:id/stop',
-  requireAuth,
+  requireAuthOrToken,
+  requireScope('devices:control'),
   deviceGuard((req) => findDevice(req.params.id)),
   asyncHandler(async (req, res) => {
     const status = await deviceProcess.stopDevice(req.device);
@@ -328,7 +342,8 @@ router.post(
 
 router.post(
   '/:id/restart',
-  requireAuth,
+  requireAuthOrToken,
+  requireScope('devices:control'),
   deviceGuard((req) => findDevice(req.params.id)),
   asyncHandler(async (req, res) => {
     const status = await deviceProcess.restartDevice(req.device);
@@ -352,7 +367,8 @@ router.post(
 
 router.get(
   '/:id/process',
-  requireAuth,
+  requireAuthOrToken,
+  requireScope('devices:read'),
   deviceGuard((req) => findDevice(req.params.id)),
   asyncHandler(async (req, res) => {
     const status = await deviceProcess.statusDevice(req.device);

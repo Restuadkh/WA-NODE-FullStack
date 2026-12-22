@@ -395,6 +395,156 @@ test('api token: scope dibatasi + bisa dipakai', async () => {
   assert.equal(send.status, 403);
 });
 
+test('api token: deviceScope membatasi token ke satu device', async () => {
+  const port = 3800 + Math.floor(Math.random() * 90);
+  const a = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `tokdev-a-${port}`, number: '628123000901', port },
+  });
+  const b = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `tokdev-b-${port}`, number: '628123000902', port: port + 1 },
+  });
+  assert.equal(a.status, 201);
+  assert.equal(b.status, 201);
+  const deviceA = a.json.item.id;
+  const deviceB = b.json.item.id;
+
+  const created = await req('POST', '/api/v1/api-tokens', {
+    token: adminToken,
+    body: {
+      name: `scoped-${port}`,
+      scopes: ['devices:read', 'messages:send', 'messages:read'],
+      deviceScope: deviceA,
+    },
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.json.item.device_scope, deviceA);
+  const scoped = created.json.rawToken;
+
+  // list device hanya berisi device A
+  const list = await req('GET', '/api/v1/devices', { token: scoped });
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.json.items.map((d) => d.id), [deviceA]);
+
+  // detail device A boleh, device B ditolak
+  const okA = await req('GET', `/api/v1/devices/${deviceA}`, { token: scoped });
+  assert.equal(okA.status, 200);
+  const deniedB = await req('GET', `/api/v1/devices/${deviceB}`, { token: scoped });
+  assert.equal(deniedB.status, 403);
+
+  // token tidak menerima token device (rahasia) walau owner/admin
+  assert.equal(okA.json.item.token, undefined);
+
+  // kirim pesan ke device B ditolak walau user punya akses
+  const sendB = await req('POST', '/api/v1/messages/text', {
+    token: scoped,
+    body: { deviceId: deviceB, number: '628123000903', text: 'halo' },
+  });
+  assert.equal(sendB.status, 403);
+
+  // daftar pesan tanpa deviceId otomatis terbatas ke device A
+  const msgs = await req('GET', '/api/v1/messages', { token: scoped });
+  assert.equal(msgs.status, 200);
+  assert.ok(msgs.json.items.every((m) => m.device_id === deviceA));
+
+  await req('DELETE', `/api/v1/devices/${deviceA}`, { token: adminToken });
+  await req('DELETE', `/api/v1/devices/${deviceB}`, { token: adminToken });
+});
+
+test('api token: deviceScope divalidasi + admin bisa buat token untuk user lain', async () => {
+  const port = 3700 + Math.floor(Math.random() * 90);
+
+  // deviceScope yang tidak ada -> 400
+  const invalid = await req('POST', '/api/v1/api-tokens', {
+    token: adminToken,
+    body: { name: 'bad-devscope', scopes: ['messages:read'], deviceScope: 'd_tidak_ada' },
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.json.error.code, 'INVALID_DEVICE_SCOPE');
+
+  // owner user tidak ditemukan -> 400
+  const badOwner = await req('POST', '/api/v1/api-tokens', {
+    token: adminToken,
+    body: { name: 'bad-owner', scopes: ['messages:read'], ownerUserId: 'u_tidak_ada' },
+  });
+  assert.equal(badOwner.status, 400);
+  assert.equal(badOwner.json.error.code, 'INVALID_OWNER');
+
+  // admin membuat token milik member A
+  const forA = await req('POST', '/api/v1/api-tokens', {
+    token: adminToken,
+    body: {
+      name: `for-a-${port}`,
+      scopes: ['messages:read', 'devices:read'],
+      ownerUserId: memberA.id,
+    },
+  });
+  assert.equal(forA.status, 201);
+  assert.equal(forA.json.item.user_id, memberA.id);
+
+  // token mewarisi akses member A: device milik A boleh, device milik B ditolak
+  const devA = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `owner-a-${port}`, number: '628123000911', port, ownerUserId: memberA.id },
+  });
+  const devB = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `owner-b-${port}`, number: '628123000912', port: port + 1, ownerUserId: memberB.id },
+  });
+  const okA = await req('GET', `/api/v1/devices/${devA.json.item.id}`, {
+    token: forA.json.rawToken,
+  });
+  assert.equal(okA.status, 200);
+  const deniedB = await req('GET', `/api/v1/devices/${devB.json.item.id}`, {
+    token: forA.json.rawToken,
+  });
+  assert.equal(deniedB.status, 403);
+
+  // user biasa tidak bisa membuat token atas nama user lain -> tetap milik sendiri
+  const tokenA = await loginAs('member-a@test.local');
+  const byA = await req('POST', '/api/v1/api-tokens', {
+    token: tokenA,
+    body: { name: `self-${port}`, scopes: ['messages:read'], ownerUserId: memberB.id },
+  });
+  assert.equal(byA.status, 201);
+  assert.equal(byA.json.item.user_id, memberA.id);
+
+  // member tidak boleh membuat token dengan deviceScope device milik B
+  const scopeB = await req('POST', '/api/v1/api-tokens', {
+    token: tokenA,
+    body: { name: `tokdev-b-${port}`, scopes: ['messages:read'], deviceScope: devB.json.item.id },
+  });
+  assert.equal(scopeB.status, 400);
+  assert.equal(scopeB.json.error.code, 'INVALID_DEVICE_SCOPE');
+
+  // token milik admin dengan deviceScope device milik user lain tetap valid dan
+  // hanya terbatas ke device itu (admin memang boleh akses semua device).
+  const adminScoped = await req('POST', '/api/v1/api-tokens', {
+    token: adminToken,
+    body: {
+      name: `admin-lim-${port}`,
+      scopes: ['devices:read'],
+      deviceScope: devB.json.item.id,
+    },
+  });
+  assert.equal(adminScoped.status, 201);
+  const adminList = await req('GET', '/api/v1/devices', { token: adminScoped.json.rawToken });
+  assert.equal(adminList.status, 200);
+  assert.deepEqual(adminList.json.items.map((d) => d.id), [devB.json.item.id]);
+  const adminOther = await req('GET', `/api/v1/devices/${devA.json.item.id}`, {
+    token: adminScoped.json.rawToken,
+  });
+  assert.equal(adminOther.status, 403);
+
+  // endpoint khusus admin tetap tidak bisa diakses lewat API token
+  const viaToken = await req('GET', '/api/v1/users', { token: adminScoped.json.rawToken });
+  assert.equal(viaToken.status, 403);
+
+  await req('DELETE', `/api/v1/devices/${devA.json.item.id}`, { token: adminToken });
+  await req('DELETE', `/api/v1/devices/${devB.json.item.id}`, { token: adminToken });
+});
+
 test('webhook: test per device pakai :id (bukan 404) + signature + slot kosong', async () => {
   const http = require('http');
   const crypto = require('crypto');

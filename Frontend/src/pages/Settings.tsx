@@ -152,7 +152,9 @@ export default function Settings() {
               </div>
             )}
 
-            {isAdmin && tab === 'tokens' && <TokenManagement />}
+            {isAdmin && tab === 'tokens' && (
+              <TokenManagement currentUser={user ? { id: user.id, role: user.role } : null} />
+            )}
 
             {tab === 'controller' && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

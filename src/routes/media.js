@@ -20,7 +20,7 @@ router.get(
       .get(req.params.messageId, req.params.messageId);
     if (!message) throw new ApiError(404, 'MEDIA_NOT_FOUND', 'Media tidak ditemukan.');
     const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(message.device_id);
-    if (!canAccessDevice(device, req.user)) {
+    if (!canAccessDevice(device, req.user, req.apiToken)) {
       throw new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke media ini.');
     }
 

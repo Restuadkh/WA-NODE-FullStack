@@ -67,7 +67,7 @@ async function requireApiToken(req, res, next) {
   try {
     const row = await db
       .prepare(
-        `SELECT t.*, u.id AS user_id_ref, u.name AS user_name, u.status AS user_status
+        `SELECT t.*, u.id AS user_id_ref, u.name AS user_name, u.role AS user_role, u.status AS user_status
          FROM api_tokens t
          JOIN users u ON u.id = t.user_id
          WHERE t.token_hash = ?`
@@ -82,6 +82,9 @@ async function requireApiToken(req, res, next) {
     if (row.user_status !== 'active') {
       return next(new ApiError(401, 'UNAUTHORIZED', 'Owner token tidak aktif.'));
     }
+    // Token API selalu dipakai sebagai 'member': akses device tetap ditentukan
+    // kepemilikan owner token + `device_scope`, dan endpoint khusus admin
+    // (users, system) tidak bisa diakses lewat token walau owner-nya admin.
     req.user = { id: row.user_id_ref, name: row.user_name, email: null, role: 'member' };
     req.apiToken = row;
     await db
@@ -104,9 +107,42 @@ function requireScope(scope) {
   };
 }
 
-function canAccessDevice(device, user) {
+/** Nilai `device_scope` yang berarti "semua device milik user token". */
+const DEVICE_SCOPE_ALL = 'all';
+
+/**
+ * Batas device pada API token:
+ *   - null / kosong / 'all' -> semua device yang boleh diakses user token
+ *   - ID device             -> hanya device tersebut
+ */
+function apiTokenDeviceScope(apiToken) {
+  const raw = apiToken?.device_scope;
+  if (!raw) return null;
+  const scope = String(raw).trim();
+  if (!scope || scope === DEVICE_SCOPE_ALL) return null;
+  return scope;
+}
+
+/**
+ * Role efektif untuk request. Token API selalu `req.user.role = 'member'`
+ * (supaya endpoint khusus admin tetap tertutup), jadi role owner token dibaca
+ * dari `req.apiToken.user_role` untuk menentukan luas akses device.
+ */
+function effectiveRole(user, apiToken) {
+  return apiToken?.user_role || user?.role;
+}
+
+function canAccessDevice(device, user, apiToken) {
   if (!device || !user) return false;
-  if (user.role === 'admin') return true;
+  // Batas device dari API token berlaku sebelum cek owner/shared, supaya token
+  // berscope tidak bisa menyentuh device lain walau user-nya punya akses.
+  const scope = apiTokenDeviceScope(apiToken);
+  if (scope && scope !== device.id) return false;
+  // `user_role` dibawa dari owner token: token milik admin tetap melihat semua
+  // device seperti admin, tanpa membuka endpoint khusus admin (req.user.role
+  // token selalu 'member').
+  const role = apiToken?.user_role || user.role;
+  if (role === 'admin') return true;
   return device.owner_user_id === user.id || device.shared_with_user_id === user.id;
 }
 
@@ -115,7 +151,7 @@ function deviceGuard(getDevice) {
     try {
       const device = await getDevice(req);
       if (!device) return next(new ApiError(404, 'DEVICE_NOT_FOUND', 'Device tidak ditemukan.'));
-      if (!canAccessDevice(device, req.user)) {
+      if (!canAccessDevice(device, req.user, req.apiToken)) {
         return next(new ApiError(403, 'DEVICE_FORBIDDEN', 'Tidak punya akses ke device ini.'));
       }
       req.device = device;
@@ -126,4 +162,15 @@ function deviceGuard(getDevice) {
   };
 }
 
-module.exports = { requireAuth, requireAdmin, requireApiToken, requireAuthOrToken, requireScope, deviceGuard, canAccessDevice };
+module.exports = {
+  requireAuth,
+  requireAdmin,
+  requireApiToken,
+  requireAuthOrToken,
+  requireScope,
+  deviceGuard,
+  canAccessDevice,
+  apiTokenDeviceScope,
+  effectiveRole,
+  DEVICE_SCOPE_ALL,
+};
