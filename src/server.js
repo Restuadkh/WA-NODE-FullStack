@@ -5,7 +5,7 @@ require('./config/paths');
 
 const express = require('express');
 const cors = require('cors');
-const { initDb } = require('./db');
+const { db, initDb } = require('./db');
 const { notFound, errorHandler } = require('./utils/errors');
 const healthRouter = require('./routes/health');
 const authRouter = require('./routes/auth');
@@ -22,6 +22,8 @@ const systemRouter = require('./routes/system');
 const usersRouter = require('./routes/users');
 const blastRouter = require('./routes/blast');
 const jobsRouter = require('./routes/jobs');
+const quotaRouter = require('./routes/quota');
+const topupsRouter = require('./routes/topups');
 const { startMessageWorker } = require('./services/messages/messageQueue');
 const { startBlastScheduler } = require('./services/blast/blastService');
 const { startRetentionScheduler } = require('./services/retention/retentionService');
@@ -54,6 +56,8 @@ function createApp() {
   app.use('/api/v1/users', usersRouter);
   app.use('/api/v1/blast', blastRouter);
   app.use('/api/v1/jobs', jobsRouter);
+  app.use('/api/v1/quota', quotaRouter);
+  app.use('/api/v1/topups', topupsRouter);
 
   app.use(notFound);
   app.use(errorHandler);
@@ -82,6 +86,11 @@ if (require.main === module) {
   (async () => {
     try {
       await initDb();
+      // Schema kuota (kolom users + quota_ledger) dipasang setelah initDb.
+      const quotaService = require('./services/quota/quotaService');
+      await quotaService.ensureQuotaSchema();
+      await require('./services/quota/topupService').ensureTopupSchema();
+      await quotaService.bootstrapDefaultQuota();
     } catch (e) {
       console.error(`[controller] gagal inisialisasi database (${process.env.DB_CLIENT || 'sqlite'}):`, e.message || e);
       process.exit(1);

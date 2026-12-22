@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import UserManagement from '../components/UserManagement';
 import TokenManagement from '../components/TokenManagement';
 
 type Backup = { fileName: string; file: string; size: number; createdAt: string };
@@ -65,7 +64,7 @@ export default function Settings() {
   const isAdmin = user?.role === 'admin';
   const tabs = [
     ['profile', 'Profil'],
-    ...(isAdmin ? ([['users', 'Users'], ['tokens', 'API Token']] as const) : ([] as const)),
+    ...(isAdmin ? ([['tokens', 'API Token']] as const) : ([] as const)),
     ['controller', 'Controller / PM2'],
     ...(isAdmin ? [['storage', 'Storage & Retensi'], ['security', 'Keamanan'], ['system', 'Sistem']] : [])
   ] as const;
@@ -153,7 +152,6 @@ export default function Settings() {
               </div>
             )}
 
-            {isAdmin && tab === 'users' && <UserManagement />}
             {isAdmin && tab === 'tokens' && <TokenManagement />}
 
             {tab === 'controller' && (

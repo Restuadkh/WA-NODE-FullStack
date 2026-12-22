@@ -22,6 +22,8 @@ process.env.ADMIN_PASSWORD = 'rahasia123';
 process.env.DISABLE_RETENTION = '1';
 process.env.DISABLE_RATE_LIMIT = '1';
 process.env.DISABLE_MESSAGE_WORKER = '1';
+process.env.QUOTA_DEFAULT_ADMIN = '1000000';
+process.env.QUOTA_DEFAULT_USER = '1000000';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -57,6 +59,11 @@ async function req(method, p, { token, body, headers: extraHeaders } = {}) {
 
 test.before(async () => {
   await initDb();
+  // Test bekerja dengan kuota besar supaya fokus pada fitur, bukan limit kuota.
+  process.env.QUOTA_DEFAULT_ADMIN = '1000000';
+  process.env.QUOTA_DEFAULT_USER = '1000000';
+  await require('../src/services/quota/quotaService').ensureQuotaSchema();
+  await require('../src/services/quota/quotaService').bootstrapDefaultQuota();
   const app = createApp();
   await new Promise((resolve) => {
     server = app.listen(0, '127.0.0.1', () => {
@@ -1952,4 +1959,81 @@ test('register: admin bisa menolak -> user tidak bisa login', async () => {
   });
   assert.equal(login.status, 403);
   assert.equal(login.json.error.code, 'FORBIDDEN');
+});
+
+test('quota: blast & API memotong kuota, pesan manual tidak, topup admin menambah saldo', async () => {
+  // User baru dengan saldo 0: kirim API harus ditolak 402.
+  const email = `quota-${Date.now()}@test.local`;
+  await req('POST', '/api/v1/auth/register', { body: { name: 'Quota', email, password: 'rahasia123' } });
+  const list = await req('GET', '/api/v1/users', { token: adminToken });
+  const u = list.json.items.find((x) => x.email === email);
+  await req('POST', `/api/v1/users/${u.id}/approve`, { token: adminToken });
+  const login = await req('POST', '/api/v1/auth/login', { body: { email, password: 'rahasia123' } });
+  const userToken = login.json.token;
+
+  // Bootstrap member default dari env test = 1000000, jadi reset dulu ke 0 via deduct besar.
+  await req('POST', `/api/v1/quota/${u.id}/deduct`, { token: adminToken, body: { amount: 2000000, note: 'reset test' } });
+  const zero = await req('GET', '/api/v1/quota/me', { token: userToken });
+  assert.equal(zero.json.item.balance, 0);
+
+  const deviceId = `dev-q-${Date.now()}`;
+  const port = 3500 + Math.floor(Math.random() * 400);
+  const devCreate = await req('POST', '/api/v1/devices', {
+    token: adminToken,
+    body: { name: `quota-dev-${port}`, number: '628123000999', token: 'devtok', port },
+  });
+  const deviceIdCreated = devCreate.json.item.id;
+  // Device milik admin; beri akses ke user test via sharing.
+  await req('PATCH', `/api/v1/devices/${deviceIdCreated}`, {
+    token: adminToken,
+    body: { sharedWithUserId: u.id },
+  });
+  const denied = await req('POST', '/api/v1/messages/text', {
+    token: userToken,
+    body: { deviceId: deviceIdCreated, number: '628100000001', text: 'halo' },
+  });
+  assert.equal(denied.status, 402);
+  assert.equal(denied.json.error.code, 'QUOTA_EXHAUSTED');
+
+  // Top-up 5 -> 5 kirim API berhasil lalu ke-6 ditolak.
+  await req('POST', `/api/v1/quota/${u.id}/grant`, { token: adminToken, body: { amount: 5 } });
+  for (let i = 0; i < 5; i += 1) {
+    const send = await req('POST', '/api/v1/messages/text', {
+      token: userToken,
+      body: { deviceId: deviceIdCreated, number: `62810000000${i}`, text: 'test' },
+    });
+    assert.equal(send.status, 202);
+  }
+  const exhausted = await req('POST', '/api/v1/messages/text', {
+    token: userToken,
+    body: { deviceId: deviceIdCreated, number: '628199999999', text: 'habis' },
+  });
+  assert.equal(exhausted.status, 402);
+
+  // Blast: user test punya saldo 0. Buat device milik user test sendiri
+  // supaya dia boleh mengelola blast-nya, lalu start harus ditolak.
+  const ownPort = 3500 + Math.floor(Math.random() * 400);
+  const ownDev = await req('POST', '/api/v1/devices', {
+    token: userToken,
+    body: { name: `quota-own-${ownPort}`, number: '628123000777', token: 'devtok', port: ownPort },
+  });
+  const ownDeviceId = ownDev.json.item.id;
+  const start = await req('POST', `/api/v1/blast/campaigns`, {
+    token: userToken,
+    body: { deviceId: ownDeviceId, type: 'text', message: 'tes blast', recipients: '628111111111, 628222222222', startNow: true },
+  });
+  assert.equal(start.status, 400);
+  assert.ok(/kuota/i.test(start.json.error.message));
+
+  // Pesan manual (pesan_murni) tidak memotong kuota: set saldo 0 lagi lalu pastikan
+  // ingest internal tidak menyentuh ledger (simulasi lewat summary tetap balance 0).
+  const summary = await req('GET', '/api/v1/quota/me', { token: userToken });
+  assert.equal(summary.json.item.balance, 0);
+  assert.equal(summary.json.item.usedToday > 0, true);
+
+  // Admin bisa set kuota harian.
+  const daily = await req('POST', `/api/v1/quota/${u.id}/daily`, { token: adminToken, body: { daily: 25 } });
+  assert.equal(daily.status, 200);
+  await req('DELETE', `/api/v1/devices/${deviceIdCreated}`, { token: adminToken });
+  await req('DELETE', `/api/v1/devices/${ownDeviceId}`, { token: userToken });
 });

@@ -13,6 +13,7 @@ const { db, NOW_SQL } = require('../../db');
 const { enqueueMessage } = require('../messages/messageQueue');
 const deviceClient = require('../deviceClient');
 const { logEvent } = require('../logs/logger');
+const quotaService = require('../quota/quotaService');
 
 const TERMINAL_STATUSES = ['sent', 'delivered', 'read', 'failed', 'skipped'];
 
@@ -263,6 +264,34 @@ async function processBlastTick({ checkDevice = true, limit = 5 } = {}) {
       const recipient = await pickNextRecipient(campaign.id);
       if (!recipient) continue;
 
+      // Kuota dipotong per penerima (per pesan). Kalau saldo habis, campaign
+      // dijeda otomatis supaya tidak gagal berulang di tick berikutnya.
+      const consume = await quotaService.tryConsume(
+        campaign.user_id,
+        1,
+        'blast_send',
+        recipient.id,
+        `Blast ${campaign.name}`
+      );
+      if (!consume.ok) {
+        await db
+          .prepare(
+            `UPDATE blast_campaigns
+             SET status = 'paused', updated_at = ${NOW_SQL}
+             WHERE id = ? AND status = 'running'`
+          )
+          .run(campaign.id);
+        await logEvent({
+          deviceId: campaign.device_id,
+          source: 'controller',
+          category: 'blast',
+          message: `Blast "${campaign.name}" dijeda otomatis: kuota user habis`,
+          detail: { campaignId: campaign.id, action: 'blast.quota_exhausted' },
+        });
+        results.push({ campaignId: campaign.id, paused: true, reason: 'quota_exhausted' });
+        continue;
+      }
+
       try {
         const message = await enqueueRecipient(fresh, recipient, device);
         const nextAt = sqlTime(randomDelayMs(fresh.delay_min, fresh.delay_max));
@@ -280,6 +309,14 @@ async function processBlastTick({ checkDevice = true, limit = 5 } = {}) {
           nextSendAt: nextAt,
         });
       } catch (e) {
+        // Gagal masuk antrean -> kembalikan kuota yang baru dipotong.
+        await quotaService.addQuota(
+          campaign.user_id,
+          1,
+          'blast_refund',
+          recipient.id,
+          `Refund gagal enqueue: ${campaign.name}`
+        );
         await db
           .prepare(
             `UPDATE blast_recipients
@@ -316,6 +353,14 @@ async function startCampaign(campaign) {
 
   const counts = await campaignCounts(campaign.id);
   if (!counts.total) throw new Error('Campaign belum punya penerima.');
+
+  // Kuota: sisa penerima yang belum terkirim harus tercakup saldo kuota user.
+  const quota = await quotaService.getSummary(campaign.user_id);
+  if (!quota || quota.balance < counts.pending) {
+    throw new Error(
+      `Kuota tidak cukup: butuh ${counts.pending}, saldo ${quota ? quota.balance : 0}. Top-up kuota dulu atau kurangi penerima.`
+    );
+  }
 
   if (campaign.message_type !== 'text') {
     const fs = require('fs/promises');

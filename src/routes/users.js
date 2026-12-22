@@ -18,6 +18,8 @@ function sanitizeUser(row) {
     email: row.email,
     role: row.role,
     status: row.status,
+    quotaBalance: row.quota_balance !== undefined ? Number(row.quota_balance || 0) : undefined,
+    quotaDaily: row.quota_daily !== undefined ? Number(row.quota_daily || 0) : undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

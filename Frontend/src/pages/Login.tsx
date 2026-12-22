@@ -24,7 +24,7 @@ export default function Login() {
         body: JSON.stringify({ email, password })
       });
       setToken(data.token);
-      navigate('/');
+            navigate('/app');
     } catch (err: any) {
       setError(err.message || 'Login gagal');
     } finally {

@@ -6,11 +6,12 @@ type NavItem = {
   to: string;
   label: string;
   icon: JSX.Element;
+  adminOnly?: boolean;
 };
 
 const navItems: NavItem[] = [
   {
-    to: '/',
+    to: '/app',
     label: 'Dashboard',
     icon: (
       <>
@@ -22,7 +23,7 @@ const navItems: NavItem[] = [
     )
   },
   {
-    to: '/messages',
+    to: '/app/messages',
     label: 'Riwayat Pesan',
     icon: (
       <>
@@ -32,7 +33,7 @@ const navItems: NavItem[] = [
     )
   },
   {
-    to: '/blast',
+    to: '/app/blast',
     label: 'Blast',
     icon: (
       <>
@@ -42,7 +43,7 @@ const navItems: NavItem[] = [
     )
   },
   {
-    to: '/jobs',
+    to: '/app/jobs',
     label: 'Antrian Jobs',
     icon: (
       <>
@@ -52,7 +53,30 @@ const navItems: NavItem[] = [
     )
   },
   {
-    to: '/logs',
+    to: '/app/quota',
+    label: 'Kuota Saya',
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 3" />
+      </>
+    )
+  },
+  {
+    to: '/app/users',
+    label: 'Users',
+    adminOnly: true,
+    icon: (
+      <>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </>
+    ),
+  },
+  {
+    to: '/app/logs',
     label: 'Logs',
     icon: (
       <>
@@ -62,7 +86,7 @@ const navItems: NavItem[] = [
     )
   },
   {
-    to: '/settings',
+    to: '/app/settings',
     label: 'Pengaturan',
     icon: (
       <>
@@ -72,7 +96,7 @@ const navItems: NavItem[] = [
     )
   },
   {
-    to: '/api-docs',
+    to: '/app/api-docs',
     label: 'API Docs',
     icon: (
       <>
@@ -259,7 +283,9 @@ export default function Layout() {
             MENU
           </p>
           <nav className="space-y-1 flex-1 overflow-y-auto pr-0.5">
-            {navItems.map((item) => (
+            {navItems
+              .filter((item) => !('adminOnly' in item && item.adminOnly) || user?.role === 'admin')
+              .map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -287,8 +313,8 @@ export default function Layout() {
                   </>
                 )}
               </NavLink>
-            ))}
-          </nav>
+              ))}
+            </nav>
 
           <div
             className={`mt-4 rounded-2xl border border-orange-100 bg-gradient-to-br from-brand-50 to-orange-100/70 ${

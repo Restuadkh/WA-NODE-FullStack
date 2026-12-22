@@ -313,9 +313,25 @@ const SQLITE_SCHEMA_SQL = `
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin','member')),
       status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive','pending')),
+      quota_balance INTEGER NOT NULL DEFAULT 0,
+      quota_daily INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS quota_ledger (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      delta INTEGER NOT NULL,
+      balance_after INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      ref_id TEXT NULL,
+      note TEXT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_quota_ledger_user_day ON quota_ledger(user_id, day);
+    CREATE INDEX IF NOT EXISTS idx_quota_ledger_ref ON quota_ledger(ref_id);
 
     CREATE TABLE IF NOT EXISTS devices (
       id TEXT PRIMARY KEY,
@@ -530,10 +546,26 @@ const MYSQL_SCHEMA_SQL = `
       password_hash VARCHAR(255) NOT NULL,
       role VARCHAR(16) NOT NULL DEFAULT 'member',
       status VARCHAR(16) NOT NULL DEFAULT 'active',
+      quota_balance INT NOT NULL DEFAULT 0,
+      quota_daily INT NOT NULL DEFAULT 0,
       created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
       updated_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
       CONSTRAINT chk_users_role CHECK (role IN ('admin','member')),
       CONSTRAINT chk_users_status CHECK (status IN ('active','inactive','pending'))
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS quota_ledger (
+      id VARCHAR(64) PRIMARY KEY,
+      user_id VARCHAR(64) NOT NULL,
+      day VARCHAR(10) NOT NULL,
+      delta INT NOT NULL,
+      balance_after INT NOT NULL,
+      reason VARCHAR(64) NOT NULL,
+      ref_id VARCHAR(64) NULL,
+      note VARCHAR(255) NULL,
+      created_at VARCHAR(32) NOT NULL ${MYSQL_TS_DEFAULT},
+      KEY idx_quota_ledger_user_day (user_id, day),
+      KEY idx_quota_ledger_ref (ref_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
     CREATE TABLE IF NOT EXISTS devices (

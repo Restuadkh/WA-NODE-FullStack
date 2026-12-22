@@ -7,6 +7,7 @@ const { requireAuthOrToken, requireScope, canAccessDevice } = require('../middle
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { enqueueMessage } = require('../services/messages/messageQueue');
 const { saveMedia, MAX_SIZE } = require('../services/media/storage');
+const quotaService = require('../services/quota/quotaService');
 const {
   normalizeChatId,
   canonicalConversationId,
@@ -166,6 +167,16 @@ router.post(
       chatId,
       body.replyToId ?? body.replyTo ?? body.quotedMessageId
     );
+    // Kuota API: 1 pesan = 1 kuota. Ditolak kalau saldo habis.
+    const consume = await quotaService.tryConsume(req.user.id, 1, 'api_send', null, 'Kirim pesan API');
+    if (!consume.ok) {
+      throw new ApiError(
+        402,
+        'QUOTA_EXHAUSTED',
+        'Kuota kirim habis. Top-up kuota atau tunggu reset harian.',
+        { balance: consume.balance }
+      );
+    }
     const message = await enqueueMessage({
       device,
       number: String(body.number || numberFromTarget(chatId)).trim(),
@@ -218,6 +229,16 @@ router.post(
       body.replyToId ?? body.replyTo ?? body.quotedMessageId
     );
     const media = await saveMedia({ deviceId, type, file: req.file });
+    // Kuota API: 1 pesan media = 1 kuota. Ditolak kalau saldo habis.
+    const consume = await quotaService.tryConsume(req.user.id, 1, 'api_send', null, 'Kirim media API');
+    if (!consume.ok) {
+      throw new ApiError(
+        402,
+        'QUOTA_EXHAUSTED',
+        'Kuota kirim habis. Top-up kuota atau tunggu reset harian.',
+        { balance: consume.balance }
+      );
+    }
     const message = await enqueueMessage({
       device,
       number: String(number || numberFromTarget(chatId)).trim(),
