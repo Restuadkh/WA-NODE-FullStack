@@ -93,6 +93,7 @@ if (require.main === module) {
       await quotaService.ensureQuotaSchema();
       await require('./services/quota/topupService').ensureTopupSchema();
       await require('./services/autoreply/autoReplyService').ensureAutoReplySchema();
+      await require('./services/autoreply/aiService').ensureAiSchema();
       await quotaService.bootstrapDefaultQuota();
     } catch (e) {
       console.error(`[controller] gagal inisialisasi database (${process.env.DB_CLIENT || 'sqlite'}):`, e.message || e);

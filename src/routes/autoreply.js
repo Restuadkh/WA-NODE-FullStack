@@ -12,6 +12,7 @@ const { requireAuthOrToken, canAccessDevice } = require('../middleware/auth');
 const { ApiError, asyncHandler } = require('../utils/errors');
 const { db } = require('../db');
 const autoReplyService = require('../services/autoreply/autoReplyService');
+const aiService = require('../services/autoreply/aiService');
 
 const router = express.Router();
 
@@ -23,6 +24,56 @@ async function ensureDeviceAccess(req, deviceId) {
   }
   return device;
 }
+
+// ---- AI Agent settings per device ----
+
+router.get(
+  '/devices/:deviceId/ai-settings',
+  requireAuthOrToken,
+  asyncHandler(async (req, res) => {
+    await ensureDeviceAccess(req, req.params.deviceId);
+    res.json({ item: await aiService.getForDevice(req.params.deviceId), providers: aiService.PROVIDERS });
+  })
+);
+
+router.put(
+  '/devices/:deviceId/ai-settings',
+  requireAuthOrToken,
+  asyncHandler(async (req, res) => {
+    await ensureDeviceAccess(req, req.params.deviceId);
+    const body = req.body || {};
+    const item = await aiService.updateForDevice(req.params.deviceId, {
+      enabled: body.enabled,
+      provider: body.provider,
+      apiUrl: body.apiUrl,
+      apiKey: body.apiKey,
+      model: body.model,
+      persona: body.persona,
+      context: body.context,
+      dailyLimit: body.dailyLimit,
+    });
+    res.json({ item });
+  })
+);
+
+// Tes konfigurasi AI: kirim 1 pesan ke provider, TIDAK mengirim ke WhatsApp
+// dan TIDAK mengurangi kuota harian (quota tes dikurangi lalu dikembalikan).
+router.post(
+  '/devices/:deviceId/ai-test',
+  requireAuthOrToken,
+  asyncHandler(async (req, res) => {
+    await ensureDeviceAccess(req, req.params.deviceId);
+    const message = String((req.body || {}).message || 'Halo, ini tes.').slice(0, 1000);
+    const settings = await aiService.getForDevice(req.params.deviceId);
+    if (!settings?.hasApiKey) {
+      throw new ApiError(400, 'NO_API_KEY', 'API Key belum diisi. Isi dulu lalu simpan.');
+    }
+    // Panggil callProvider via maybeAiReply path yang sama tapi tanpa enqueue:
+    // gunakan modul internal lewat ai-test khusus.
+    const reply = await aiService.testReply(req.params.deviceId, message);
+    res.json({ reply });
+  })
+);
 
 router.get(
   '/devices/:deviceId/auto-reply',

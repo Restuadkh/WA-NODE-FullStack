@@ -1,0 +1,352 @@
+'use strict';
+
+/**
+ * AI auto-reply per device (fallback setelah aturan keyword).
+ *
+ * Pesan masuk yang TIDAK cocok aturan keyword mana pun diteruskan ke provider
+ * AI (Gemini / OpenAI / custom OpenAI-compatible) memakai API key milik user
+ * yang tersimpan terenkripsi per device. Balasan dikirim lewat antrean pesan
+ * biasa (source 'ai_reply', tidak memotong kuota blast user).
+ *
+ * Proteksi biaya & loop:
+ *   - hanya chat personal (bukan grup/newsletter/broadcast)
+ *   - cooldown per pengirim dipakai bersama auto-reply keyword
+ *   - batas pemakaian harian per device (ai_daily_limit, tanggal UTC)
+ *   - API key dienkripsi AES-256-GCM sama seperti token device
+ */
+
+const { db, NOW_SQL } = require('../../db');
+const { ApiError } = require('../../utils/errors');
+const { encrypt, decrypt } = require('../../utils/crypto');
+
+const PROVIDERS = {
+  gemini: {
+    label: 'Google Gemini',
+    defaultModel: 'gemini-2.0-flash',
+    defaultUrl: 'https://generativelanguage.googleapis.com/v1beta',
+  },
+  openai: {
+    label: 'OpenAI',
+    defaultModel: 'gpt-4o-mini',
+    defaultUrl: 'https://api.openai.com/v1',
+  },
+  custom: {
+    label: 'Kustom (OpenAI-compatible)',
+    defaultModel: '',
+    defaultUrl: '',
+  },
+};
+
+const DEFAULT_PERSONA = [
+  'Kamu adalah asisten layanan pelanggan bisnis kecil.',
+  'Jawab singkat, ramah, pakai bahasa Indonesia sehari-hari.',
+  'Hanya jawab berdasarkan informasi yang diberikan. Jika tidak tahu,',
+  'sarankan pengguna menunggu admin menghubungi kembali.',
+  'Jangan pernah menyebut bahwa kamu adalah AI.',
+].join(' ');
+
+const HISTORY_LIMIT = 12;
+
+async function ensureAiSchema() {
+  if (db.dialect === 'mysql') {
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS device_ai_settings (
+        device_id VARCHAR(64) PRIMARY KEY,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        provider VARCHAR(32) NOT NULL DEFAULT 'gemini',
+        api_url VARCHAR(255) NULL,
+        api_key_encrypted TEXT NULL,
+        model VARCHAR(96) NULL,
+        persona TEXT NULL,
+        context TEXT NULL,
+        daily_limit INT NOT NULL DEFAULT 100,
+        used_today INT NOT NULL DEFAULT 0,
+        used_date VARCHAR(10) NOT NULL DEFAULT '',
+        updated_at VARCHAR(32) NOT NULL DEFAULT (DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:%i:%s'))
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+  } else {
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS device_ai_settings (
+        device_id TEXT PRIMARY KEY,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        provider TEXT NOT NULL DEFAULT 'gemini',
+        api_url TEXT NULL,
+        api_key_encrypted TEXT NULL,
+        model TEXT NULL,
+        persona TEXT NULL,
+        context TEXT NULL,
+        daily_limit INTEGER NOT NULL DEFAULT 100,
+        used_today INTEGER NOT NULL DEFAULT 0,
+        used_date TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+  }
+}
+
+function todayUtc() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function getSettings(deviceId) {
+  const row = await db
+    .prepare('SELECT * FROM device_ai_settings WHERE device_id = ?')
+    .get(String(deviceId));
+  return row || null;
+}
+
+/** Bentuk aman untuk client: API key tidak pernah dikirim balik. */
+function publicSettings(row) {
+  if (!row) {
+    return {
+      enabled: 0,
+      provider: 'gemini',
+      apiUrl: '',
+      model: '',
+      persona: '',
+      context: '',
+      dailyLimit: 100,
+      usedToday: 0,
+      hasApiKey: false,
+    };
+  }
+  return {
+    enabled: Number(row.enabled) ? 1 : 0,
+    provider: row.provider,
+    apiUrl: row.api_url || '',
+    model: row.model || PROVIDERS[row.provider]?.defaultModel || '',
+    persona: row.persona || '',
+    context: row.context || '',
+    dailyLimit: row.daily_limit,
+    usedToday: row.used_date === todayUtc() ? row.used_today : 0,
+    hasApiKey: Boolean(row.api_key_encrypted),
+  };
+}
+
+async function upsertSettings(deviceId, patch) {
+  const existing = await getSettings(deviceId);
+  const provider = PROVIDERS[patch.provider] ? patch.provider : existing?.provider || 'gemini';
+  const values = {
+    enabled: patch.enabled === undefined ? (existing?.enabled ?? 0) : patch.enabled ? 1 : 0,
+    provider,
+    api_url: patch.apiUrl !== undefined ? String(patch.apiUrl || '').trim().slice(0, 255) : existing?.api_url ?? null,
+    model:
+      patch.model !== undefined
+        ? String(patch.model || '').trim().slice(0, 96) || PROVIDERS[provider].defaultModel
+        : existing?.model || PROVIDERS[provider].defaultModel,
+    persona:
+      patch.persona !== undefined
+        ? String(patch.persona || '').trim().slice(0, 4000) || null
+        : existing?.persona ?? null,
+    context:
+      patch.context !== undefined
+        ? String(patch.context || '').trim().slice(0, 8000) || null
+        : existing?.context ?? null,
+    daily_limit:
+      patch.dailyLimit !== undefined
+        ? Math.min(10000, Math.max(0, Number(patch.dailyLimit) || 0))
+        : existing?.daily_limit ?? 100,
+  };
+
+  // API key hanya ditimpa jika dikirim non-kosong; string kosong = hapus.
+  let apiKeyEncrypted = existing?.api_key_encrypted ?? null;
+  if (patch.apiKey !== undefined) {
+    const key = String(patch.apiKey || '').trim();
+    apiKeyEncrypted = key ? encrypt(key, process.env.APP_SECRET || 'wa-manager') : null;
+  }
+
+  if (existing) {
+    await db
+      .prepare(
+        `UPDATE device_ai_settings SET enabled = ?, provider = ?, api_url = ?, api_key_encrypted = ?,
+         model = ?, persona = ?, context = ?, daily_limit = ?, updated_at = ${NOW_SQL} WHERE device_id = ?`
+      )
+      .run(
+        values.enabled,
+        values.provider,
+        values.api_url,
+        apiKeyEncrypted,
+        values.model,
+        values.persona,
+        values.context,
+        values.daily_limit,
+        String(deviceId)
+      );
+  } else {
+    await db
+      .prepare(
+        `INSERT INTO device_ai_settings
+         (device_id, enabled, provider, api_url, api_key_encrypted, model, persona, context, daily_limit)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        String(deviceId),
+        values.enabled,
+        values.provider,
+        values.api_url,
+        apiKeyEncrypted,
+        values.model,
+        values.persona,
+        values.context,
+        values.daily_limit
+      );
+  }
+  return publicSettings(await getSettings(deviceId));
+}
+
+/** Cek kuota harian & increment. Return true jika masih boleh pakai AI. */
+async function consumeDailyQuota(deviceId) {
+  const row = await getSettings(deviceId);
+  if (!row) return false;
+  const today = todayUtc();
+  const used = row.used_date === today ? Number(row.used_today) : 0;
+  if (Number(row.daily_limit) > 0 && used >= Number(row.daily_limit)) return false;
+  await db
+    .prepare(
+      `UPDATE device_ai_settings SET used_today = ?, used_date = ? WHERE device_id = ?`
+    )
+    .run(used + 1, today, String(deviceId));
+  return true;
+}
+
+/** Riwayat percakapan terakhir untuk konteks (sudah dari tabel messages). */
+async function buildHistory(deviceId, chatId) {
+  const rows = await db
+    .prepare(
+      `SELECT direction, body FROM messages
+       WHERE device_id = ? AND chat_id = ? AND type = 'text' AND body != ''
+       ORDER BY created_at DESC, id DESC LIMIT ?`
+    )
+    .all(String(deviceId), String(chatId), HISTORY_LIMIT);
+  return rows
+    .reverse()
+    .map((r) => ({ role: r.direction === 'out' ? 'assistant' : 'user', content: String(r.body).slice(0, 1000) }));
+}
+
+async function callProvider(settings, history, userText) {
+  const provider = PROVIDERS[settings.provider] || PROVIDERS.gemini;
+  const baseUrl = settings.api_url || provider.defaultUrl;
+  const model = settings.model || provider.defaultModel;
+  const apiKey = decrypt(settings.api_key_encrypted, process.env.APP_SECRET || 'wa-manager');
+  const system = [settings.persona || DEFAULT_PERSONA, settings.context ? `Info bisnis:\n${settings.context}` : '']
+    .filter(Boolean)
+    .join('\n\n');
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    let url;
+    let init;
+    if (settings.provider === 'gemini') {
+      url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      init = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [
+            ...history.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.content }] })),
+            { role: 'user', parts: [{ text: userText }] },
+          ],
+          generationConfig: { maxOutputTokens: 500, temperature: 0.7 },
+        }),
+      };
+    } else {
+      // OpenAI & compatible (custom).
+      url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
+      init = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model,
+          max_tokens: 500,
+          temperature: 0.7,
+          messages: [{ role: 'system', content: system }, ...history, { role: 'user', content: userText }],
+        }),
+      };
+    }
+
+    const res = await fetch(url, init);
+    if (!res.ok) {
+      const detail = (await res.text()).slice(0, 300);
+      throw new Error(`AI HTTP ${res.status}: ${detail}`);
+    }
+    const data = await res.json();
+    let text = '';
+    if (settings.provider === 'gemini') {
+      text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+    } else {
+      text = data?.choices?.[0]?.message?.content || '';
+    }
+    return String(text).trim().slice(0, 4000);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Fallback AI: dipanggil dari maybeAutoReply ketika tidak ada aturan keyword
+ * yang cocok. Return { messageId } atau null.
+ */
+async function maybeAiReply(device, { chatId, number, body, senderNumber }) {
+  const settings = await getSettings(device.id);
+  if (!settings || !Number(settings.enabled)) return null;
+  if (!settings.api_key_encrypted) return null;
+  const text = String(body || '').trim();
+  if (!text) return null;
+
+  if (!(await consumeDailyQuota(device.id))) {
+    return null; // limit harian habis -> diam, tidak error.
+  }
+
+  const history = await buildHistory(device.id, chatId);
+  const reply = await callProvider(settings, history, text);
+  if (!reply) return null;
+
+  const { enqueueMessage } = require('../messages/messageQueue');
+  const message = await enqueueMessage({
+    device,
+    number: senderNumber || number,
+    chatId,
+    type: 'text',
+    body: reply,
+    source: 'ai_reply',
+    idempotencyKey: null,
+    quote: null,
+  });
+  return { messageId: message?.id || null };
+}
+
+// ---- dipakai route ----
+
+/** Tes konfigurasi AI tanpa mengirim ke WhatsApp & tanpa mengurangi kuota. */
+async function testReply(deviceId, message) {
+  const settings = await getSettings(deviceId);
+  if (!settings || !settings.api_key_encrypted) {
+    throw new ApiError(400, 'NO_API_KEY', 'API Key belum diisi.');
+  }
+  return callProvider(settings, [], String(message || 'Halo'));
+}
+
+async function getForDevice(deviceId) {
+  return publicSettings(await getSettings(deviceId));
+}
+
+async function updateForDevice(deviceId, patch) {
+  if (patch.provider && !PROVIDERS[patch.provider]) {
+    throw new ApiError(400, 'INVALID_PROVIDER', 'Provider tidak dikenal.');
+  }
+  return upsertSettings(deviceId, patch);
+}
+
+module.exports = {
+  PROVIDERS,
+  ensureAiSchema,
+  maybeAiReply,
+  getForDevice,
+  updateForDevice,
+  testReply,
+};

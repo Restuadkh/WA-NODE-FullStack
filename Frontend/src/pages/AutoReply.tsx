@@ -16,6 +16,20 @@ type Rule = {
   last_hit_at: string | null;
 };
 
+type AiSettings = {
+  enabled: number;
+  provider: string;
+  apiUrl: string;
+  model: string;
+  persona: string;
+  context: string;
+  dailyLimit: number;
+  usedToday: number;
+  hasApiKey: boolean;
+};
+
+type AiProviders = Record<string, { label: string; defaultModel: string; defaultUrl: string }>;
+
 const MATCH_LABEL: Record<string, string> = {
   contains: 'Mengandung',
   exact: 'Persis sama',
@@ -23,6 +37,299 @@ const MATCH_LABEL: Record<string, string> = {
 };
 
 const EMPTY_FORM = { keyword: '', reply: '', matchMode: 'contains' };
+
+const DEFAULT_PERSONA =
+  'Kamu adalah asisten layanan pelanggan bisnis kecil. Jawab singkat, ramah, pakai bahasa Indonesia sehari-hari. Hanya jawab berdasarkan informasi yang diberikan. Jika tidak tahu, sarankan pengguna menunggu admin menghubungi kembali. Jangan pernah menyebut bahwa kamu adalah AI.';
+
+function AiSettingsModal({
+  open,
+  deviceId,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  deviceId: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [providers, setProviders] = useState<AiProviders>({});
+  const [form, setForm] = useState({
+    enabled: false,
+    provider: 'gemini',
+    apiUrl: '',
+    model: '',
+    persona: '',
+    context: '',
+    dailyLimit: 100,
+    apiKey: '',
+  });
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [usedToday, setUsedToday] = useState(0);
+  const [dailyLimit, setDailyLimit] = useState(100);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !deviceId) return;
+    setLoading(true);
+    setError(null);
+    setTestResult(null);
+    api<{ item: AiSettings; providers: AiProviders }>(`/api/v1/devices/${deviceId}/ai-settings`)
+      .then(({ item, providers }) => {
+        setProviders(providers || {});
+        setForm({
+          enabled: Boolean(item.enabled),
+          provider: item.provider || 'gemini',
+          apiUrl: item.apiUrl || '',
+          model: item.model || '',
+          persona: item.persona || DEFAULT_PERSONA,
+          context: item.context || '',
+          dailyLimit: item.dailyLimit ?? 100,
+          apiKey: '',
+        });
+        setHasApiKey(Boolean(item.hasApiKey));
+        setUsedToday(item.usedToday || 0);
+        setDailyLimit(item.dailyLimit ?? 100);
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [open, deviceId]);
+
+  const providerInfo = providers[form.provider];
+
+  async function save() {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const payload: any = { ...form, enabled: form.enabled ? 1 : 0 };
+      if (!form.apiKey) delete payload.apiKey; // kosong = biarkan key lama
+      await api(`/api/v1/devices/${deviceId}/ai-settings`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runTest() {
+    if (testing) return;
+    setTesting(true);
+    setTestResult(null);
+    setError(null);
+    try {
+      // Simpan dulu (tanpa menutup modal) agar backend menguji konfigurasi terkini.
+      const payload: any = { ...form, enabled: form.enabled ? 1 : 0 };
+      if (!form.apiKey) delete payload.apiKey;
+      await api(`/api/v1/devices/${deviceId}/ai-settings`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      const res = await api<{ reply: string }>(`/api/v1/devices/${deviceId}/ai-test`, {
+        method: 'POST',
+        body: JSON.stringify({ message: 'Halo, ini tes konfigurasi AI. Balas singkat saja.' }),
+      });
+      setTestResult({ ok: true, text: res.reply || '(balasan kosong)' });
+      onSaved();
+    } catch (err: any) {
+      setTestResult({ ok: false, text: err.message });
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center p-4 bg-black/30 backdrop-blur-[2px]">
+      <div className="w-full max-h-[92dvh] max-w-2xl bg-white rounded-3xl border border-orange-100 shadow-2xl overflow-hidden flex flex-col">
+        <div className="px-5 py-4 border-b border-orange-100 bg-[#FFFCFA] flex items-center justify-between shrink-0">
+          <div>
+            <h2 className="text-lg font-extrabold">AI Agent</h2>
+            <p className="text-sm text-muted mt-0.5">Balasan otomatis cerdas untuk pesan di luar keyword</p>
+          </div>
+          <button onClick={onClose} className="px-3 py-1.5 rounded-xl border border-orange-100 hover:bg-brand-50 text-sm">
+            Tutup
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="p-6 text-sm text-muted">Memuat…</div>
+        ) : (
+          <div className="p-5 space-y-4 overflow-y-auto">
+            {error && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>
+            )}
+
+            <label className="flex items-center justify-between gap-3 rounded-2xl border border-orange-100 bg-brand-50/50 px-4 py-3">
+              <span>
+                <span className="block text-sm font-semibold">Aktifkan AI Agent</span>
+                <span className="block text-xs text-muted mt-0.5">
+                  Dipakai hanya jika tidak ada aturan keyword yang cocok.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={form.enabled}
+                onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+                className="w-5 h-5 accent-orange-500 shrink-0"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block">
+                <span className="text-sm font-semibold">Provider</span>
+                <select
+                  value={form.provider}
+                  onChange={(e) => {
+                    const p = e.target.value;
+                    setForm({
+                      ...form,
+                      provider: p,
+                      model: providers[p]?.defaultModel || '',
+                      apiUrl: providers[p]?.defaultUrl || '',
+                    });
+                  }}
+                  className="mt-1.5 w-full px-3 py-2.5 rounded-xl border border-orange-100 text-sm bg-white"
+                >
+                  {Object.entries(providers).map(([id, p]) => (
+                    <option key={id} value={id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-sm font-semibold">Model</span>
+                <input
+                  value={form.model}
+                  onChange={(e) => setForm({ ...form, model: e.target.value })}
+                  placeholder={providerInfo?.defaultModel || 'mis. gemini-2.0-flash'}
+                  className="mt-1.5 w-full px-3 py-2.5 rounded-xl border border-orange-100 text-sm"
+                />
+              </label>
+            </div>
+
+            <label className="block">
+              <span className="text-sm font-semibold">
+                API URL{' '}
+                <span className="font-normal text-muted">
+                  {form.provider === 'custom' ? '(wajib, OpenAI-compatible)' : '(opsional — default otomatis)'}
+                </span>
+              </span>
+              <input
+                value={form.apiUrl}
+                onChange={(e) => setForm({ ...form, apiUrl: e.target.value })}
+                placeholder={providerInfo?.defaultUrl || 'https://contoh.com/v1'}
+                className="mt-1.5 w-full px-3 py-2.5 rounded-xl border border-orange-100 text-sm font-mono text-xs"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-sm font-semibold">
+                API Key <span className="font-normal text-muted">
+                  {hasApiKey ? '(tersimpan — isi ulang hanya jika ingin mengganti)' : '(wajib diisi)'}
+                </span>
+              </span>
+              <input
+                type="password"
+                value={form.apiKey}
+                onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
+                placeholder={hasApiKey ? '•••••••• (tersimpan)' : 'Tempel API key di sini'}
+                className="mt-1.5 w-full px-3 py-2.5 rounded-xl border border-orange-100 text-sm font-mono text-xs"
+                required={!hasApiKey && form.enabled}
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-sm font-semibold">
+                Persona / Skill <span className="font-normal text-muted">(instruksi perilaku AI)</span>
+              </span>
+              <textarea
+                value={form.persona}
+                onChange={(e) => setForm({ ...form, persona: e.target.value })}
+                rows={4}
+                className="mt-1.5 w-full px-3 py-2.5 rounded-xl border border-orange-100 text-sm"
+                placeholder={DEFAULT_PERSONA}
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-sm font-semibold">
+                Konteks <span className="font-normal text-muted">(info produk/harga/FAQ yang boleh disebut AI)</span>
+              </span>
+              <textarea
+                value={form.context}
+                onChange={(e) => setForm({ ...form, context: e.target.value })}
+                rows={4}
+                className="mt-1.5 w-full px-3 py-2.5 rounded-xl border border-orange-100 text-sm"
+                placeholder={'Produk A: Rp50.000\nProduk B: Rp75.000\nJam buka: 08.00-20.00'}
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-sm font-semibold">
+                Batas harian <span className="font-normal text-muted">(maks balasan AI per hari, proteksi biaya)</span>
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={10000}
+                value={form.dailyLimit}
+                onChange={(e) => setForm({ ...form, dailyLimit: Number(e.target.value) })}
+                className="mt-1.5 w-40 px-3 py-2.5 rounded-xl border border-orange-100 text-sm"
+              />
+              <span className="block text-xs text-muted mt-1">
+                Terpakai hari ini: {usedToday} dari {dailyLimit}
+              </span>
+            </label>
+
+            {testResult && (
+              <div
+                className={`rounded-xl border px-4 py-3 text-sm ${
+                  testResult.ok
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : 'border-rose-200 bg-rose-50 text-rose-700'
+                }`}
+              >
+                <p className="font-semibold mb-1">{testResult.ok ? 'Tes berhasil — balasan AI:' : 'Tes gagal:'}</p>
+                <p className="whitespace-pre-wrap break-words">{testResult.text}</p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 justify-end pt-1">
+              <button
+                type="button"
+                onClick={runTest}
+                disabled={testing || (!hasApiKey && !form.apiKey)}
+                className="px-4 py-2.5 rounded-xl border border-orange-100 text-sm font-semibold hover:bg-brand-50 disabled:opacity-50"
+                title="Simpan konfigurasi lalu kirim 1 pesan tes ke provider AI"
+              >
+                {testing ? 'Menguji…' : 'Tes Konfigurasi'}
+              </button>
+              <button
+                type="button"
+                onClick={save}
+                disabled={saving}
+                className="px-5 py-2.5 rounded-xl bg-brand-500 text-white text-sm font-semibold shadow-soft hover:bg-brand-600 disabled:opacity-50"
+              >
+                {saving ? 'Menyimpan…' : 'Simpan'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function AutoReply() {
   const [devices, setDevices] = useState<Device[]>([]);
@@ -34,6 +341,22 @@ export default function AutoReply() {
   const [notice, setNotice] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiStatus, setAiStatus] = useState<AiSettings | null>(null);
+
+  const loadAiStatus = useCallback(async (id: string) => {
+    if (!id) return;
+    try {
+      const { item } = await api<{ item: AiSettings }>(`/api/v1/devices/${id}/ai-settings`);
+      setAiStatus(item);
+    } catch {
+      setAiStatus(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAiStatus(deviceId);
+  }, [deviceId, loadAiStatus]);
 
   useEffect(() => {
     api<{ items: Device[] }>('/api/v1/devices?page=1&limit=100')
@@ -133,17 +456,33 @@ export default function AutoReply() {
             <p className="text-sm text-muted">Balasan otomatis pesan masuk berdasarkan keyword</p>
             <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">Auto-Reply</h1>
           </div>
-          <div className="flex rounded-xl border border-orange-100 overflow-hidden text-sm font-semibold w-fit">
-            <Link to="/app/blast" className="px-4 py-2.5 bg-white text-muted hover:bg-brand-50 hover:text-brand-700">
-              Blast
-            </Link>
-            <span className="px-4 py-2.5 bg-brand-500 text-white">Auto-Reply</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-xl border border-orange-100 overflow-hidden text-sm font-semibold">
+              <Link to="/app/blast" className="px-4 py-2.5 bg-white text-muted hover:bg-brand-50 hover:text-brand-700">
+                Blast
+              </Link>
+              <span className="px-4 py-2.5 bg-brand-500 text-white">Auto-Reply</span>
+            </div>
+            <button
+              onClick={() => setAiModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-orange-100 bg-white text-sm font-semibold hover:bg-brand-50"
+              title="Atur balasan cerdas AI untuk pesan di luar keyword"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
+                <path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8" />
+              </svg>
+              AI-Agent
+              {aiStatus?.enabled ? <span className="w-2 h-2 rounded-full bg-emerald-500" title="AI aktif" /> : null}
+            </button>
           </div>
         </div>
         <p className="text-sm text-muted mt-2 max-w-2xl">
           Pesan masuk personal yang cocok dengan aturan akan langsung dibalas otomatis lewat antrean
           pesan (dengan retry). Grup & broadcast diabaikan, dan maksimal satu balasan per pengirim
           dalam 5 menit agar tidak terjadi loop.
+          {aiStatus?.enabled
+            ? ' AI Agent aktif: pesan di luar keyword dibalas otomatis oleh AI.'
+            : ' Aktifkan AI-Agent untuk balasan cerdas di luar keyword.'}
         </p>
       </header>
 
@@ -284,6 +623,13 @@ export default function AutoReply() {
           )}
         </div>
       </div>
+
+      <AiSettingsModal
+        open={aiModalOpen}
+        deviceId={deviceId}
+        onClose={() => setAiModalOpen(false)}
+        onSaved={() => loadAiStatus(deviceId)}
+      />
     </div>
   );
 }

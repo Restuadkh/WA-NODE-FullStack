@@ -91,7 +91,6 @@ async function maybeAutoReply(device, { chatId, number, body, senderNumber, from
   if (['g.us', 'newsletter', 'broadcast'].includes(server)) return null;
 
   const rules = await getActiveRules(device.id);
-  if (!rules.length) return null;
 
   // Cooldown per pengirim: cek balasan auto terakhir untuk nomor ini.
   // Pakai perbandingan waktu di JS agar kompatibel SQLite & MySQL.
@@ -109,7 +108,7 @@ async function maybeAutoReply(device, { chatId, number, body, senderNumber, from
   if (recent) return null;
 
   const lower = text.toLowerCase();
-  for (const rule of rules) {
+  for (const rule of rules || []) {
     let matched = false;
     try {
       if (rule.match_mode === 'exact') matched = lower === String(rule.keyword).toLowerCase();
@@ -140,7 +139,21 @@ async function maybeAutoReply(device, { chatId, number, body, senderNumber, from
     });
     return { ruleId: rule.id, messageId: message?.id || null };
   }
-  return null;
+
+  // Tidak ada aturan keyword yang cocok -> fallback AI (jika device aktifkan).
+  return require('./aiService')
+    .maybeAiReply(device, { chatId, number, body: text, senderNumber })
+    .catch((e) =>
+      require('../logs/logger')
+        .logEvent({
+          deviceId: device.id,
+          level: 'WARN',
+          source: 'device',
+          category: 'message',
+          message: `AI auto-reply gagal: ${e.message || e}`,
+        })
+        .catch(() => {})
+    );
 }
 
 // ---- CRUD dipakai route ----
