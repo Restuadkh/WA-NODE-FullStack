@@ -58,6 +58,14 @@ const ITEM_SELECT = `SELECT
     j.device_id,
     d.name AS device_name,
     j.number,
+    (SELECT subject FROM wa_groups g
+      WHERE g.device_id = j.device_id
+        AND g.group_id = COALESCE(m.chat_id, j.chat_id)
+      LIMIT 1) AS group_name,
+    (SELECT COALESCE(lm.contact_name, lm.notify_name) FROM lid_map lm
+      WHERE lm.device_id = j.device_id AND lm.number = j.number
+      ORDER BY lm.updated_at DESC
+      LIMIT 1) AS contact_name,
     COALESCE(m.chat_id, j.chat_id) AS chat_id,
     j.type,
     ${STATUS_EXPR} AS status,

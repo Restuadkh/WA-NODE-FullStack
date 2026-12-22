@@ -13,6 +13,8 @@ type JobPayload = {
   fileName?: string | null;
   chatId?: string | null;
   number?: string | null;
+  contact_name?: string | null;
+  group_name?: string | null;
   quote?: Record<string, unknown> | null;
 };
 
@@ -632,7 +634,18 @@ export default function Jobs() {
                       <span className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${meta.dot}`} />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-bold text-sm text-ink break-all">{job.number}</p>
+                          <p className="font-bold text-sm text-ink break-all">
+                            {job.group_name || job.contact_name ? (
+                              <>
+                                <span>{job.group_name || job.contact_name}</span>{' '}
+                                <span className="font-mono text-xs font-semibold text-muted">
+                                  ({job.group_name ? job.chat_id : job.number})
+                                </span>
+                              </>
+                            ) : (
+                              job.number
+                            )}
+                          </p>
                           <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${meta.badge}`}>
                             {meta.label}
                           </span>
