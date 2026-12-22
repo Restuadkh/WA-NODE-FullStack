@@ -458,7 +458,28 @@ async function testReply(deviceId, message) {
   if (!settings || !settings.api_key_encrypted) {
     throw new ApiError(400, 'NO_API_KEY', 'API Key belum diisi.');
   }
-  return callProvider(settings, [], String(message || 'Halo'));
+  try {
+    const reply = await callProvider(settings, [], String(message || 'Halo'));
+    await logEvent({
+      deviceId: String(deviceId),
+      level: 'INFO',
+      source: 'device',
+      category: 'message',
+      message: `AI tes konfigurasi berhasil (${settings.provider})`,
+      detail: { provider: settings.provider, model: settings.model, reply: String(reply).slice(0, 300) },
+    }).catch(() => {});
+    return reply;
+  } catch (e) {
+    await logEvent({
+      deviceId: String(deviceId),
+      level: 'WARN',
+      source: 'device',
+      category: 'message',
+      message: `AI tes konfigurasi gagal (${settings.provider}): ${e.message || e}`,
+      detail: { provider: settings.provider, model: settings.model },
+    }).catch(() => {});
+    throw e;
+  }
 }
 
 async function getForDevice(deviceId) {
@@ -469,7 +490,44 @@ async function updateForDevice(deviceId, patch) {
   if (patch.provider && !PROVIDERS[patch.provider]) {
     throw new ApiError(400, 'INVALID_PROVIDER', 'Provider tidak dikenal.');
   }
-  return upsertSettings(deviceId, patch);
+  const before = await getSettings(deviceId);
+  const item = await upsertSettings(deviceId, patch);
+
+  // Audit trail: catat perubahan konfigurasi AI (API key tidak pernah dicatat).
+  try {
+    const changes = [];
+    if (patch.enabled !== undefined && (before?.enabled ? 1 : 0) !== item.enabled) {
+      changes.push(`AI ${item.enabled ? 'diaktifkan' : 'dinonaktifkan'}`);
+    }
+    if (patch.provider !== undefined && (before?.provider || '') !== item.provider) {
+      changes.push(`provider: ${before?.provider || '(kosong)'} -> ${item.provider}`);
+    }
+    if (patch.model !== undefined && (before?.model || '') !== item.model) {
+      changes.push(`model: ${before?.model || '(default)'} -> ${item.model}`);
+    }
+    if (patch.apiKey !== undefined) {
+      changes.push(patch.apiKey ? 'API key diganti' : 'API key dihapus');
+    }
+    if (patch.cooldownSeconds !== undefined && Number(before?.cooldown_seconds ?? 300) !== item.cooldownSeconds) {
+      changes.push(`cooldown: ${before?.cooldown_seconds ?? 300}s -> ${item.cooldownSeconds}s`);
+    }
+    if (patch.dailyNotice !== undefined && (before?.daily_notice || '') !== (item.dailyNotice || '')) {
+      changes.push(item.dailyNotice ? 'Info hari ini diisi' : 'Info hari ini dikosongkan');
+    }
+    if (changes.length) {
+      await logEvent({
+        deviceId: String(deviceId),
+        level: 'INFO',
+        source: 'device',
+        category: 'config',
+        message: `Konfigurasi AI diubah: ${changes.join('; ')}`,
+        detail: { changes },
+      });
+    }
+  } catch {
+    // logging audit tidak boleh menggagalkan penyimpanan
+  }
+  return item;
 }
 
 module.exports = {
