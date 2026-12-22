@@ -23,7 +23,6 @@ const { ApiError } = require('../../utils/errors');
 const { newId } = require('../../utils/crypto');
 
 const MATCH_MODES = ['contains', 'exact', 'regex'];
-const COOLDOWN_MINUTES = 5;
 
 async function ensureAutoReplySchema() {
   if (db.dialect === 'mysql') {
@@ -93,19 +92,35 @@ async function maybeAutoReply(device, { chatId, number, body, senderNumber, from
   const rules = await getActiveRules(device.id);
 
   // Cooldown per pengirim: cek balasan auto terakhir untuk nomor ini.
+  // Menit cooldown diatur per device di modal AI-Agent (default 5).
   // Pakai perbandingan waktu di JS agar kompatibel SQLite & MySQL.
-  const cooldownSince = new Date(Date.now() - COOLDOWN_MINUTES * 60000)
-    .toISOString()
-    .slice(0, 19)
-    .replace('T', ' ');
-  const recent = await db
-    .prepare(
-      `SELECT id FROM messages
-       WHERE device_id = ? AND source IN ('auto_reply','ai_reply') AND direction = 'out'
-         AND (number = ? OR chat_id = ?) AND created_at > ?`
-    )
-    .get(device.id, number, chatId, cooldownSince);
-  if (recent) return null;
+  let cooldownMinutes = 5;
+  try {
+    const ai = require('./aiService');
+    const settings = await ai.getForDevice(device.id);
+    if (settings?.cooldownMinutes !== undefined) {
+      cooldownMinutes = Math.max(0, Number(settings.cooldownMinutes) || 0);
+    }
+  } catch {
+    // fallback default 5 menit jika settings gagal dibaca
+  }
+  const cooldownSince =
+    cooldownMinutes > 0
+      ? new Date(Date.now() - cooldownMinutes * 60000)
+          .toISOString()
+          .slice(0, 19)
+          .replace('T', ' ')
+      : null;
+  if (cooldownSince !== null) {
+    const recent = await db
+      .prepare(
+        `SELECT id FROM messages
+         WHERE device_id = ? AND source IN ('auto_reply','ai_reply') AND direction = 'out'
+           AND (number = ? OR chat_id = ?) AND created_at > ?`
+      )
+      .get(device.id, number, chatId, cooldownSince);
+    if (recent) return null;
+  }
 
   const lower = text.toLowerCase();
   for (const rule of rules || []) {

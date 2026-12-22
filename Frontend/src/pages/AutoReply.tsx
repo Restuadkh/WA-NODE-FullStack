@@ -24,6 +24,7 @@ type AiSettings = {
   persona: string;
   context: string;
   dailyLimit: number;
+  cooldownMinutes: number;
   usedToday: number;
   hasApiKey: boolean;
 };
@@ -61,6 +62,7 @@ function AiSettingsModal({
     persona: '',
     context: '',
     dailyLimit: 100,
+    cooldownMinutes: 5,
     apiKey: '',
   });
   const [hasApiKey, setHasApiKey] = useState(false);
@@ -88,6 +90,7 @@ function AiSettingsModal({
           persona: item.persona || DEFAULT_PERSONA,
           context: item.context || '',
           dailyLimit: item.dailyLimit ?? 100,
+          cooldownMinutes: item.cooldownMinutes ?? 5,
           apiKey: '',
         });
         setHasApiKey(Boolean(item.hasApiKey));
@@ -289,6 +292,24 @@ function AiSettingsModal({
               />
               <span className="block text-xs text-muted mt-1">
                 Terpakai hari ini: {usedToday} dari {dailyLimit}
+              </span>
+            </label>
+
+            <label className="block">
+              <span className="text-sm font-semibold">
+                Jeda balasan (cooldown){' '}
+                <span className="font-normal text-muted">(menit; satu pengirim hanya dibalas sekali dalam jeda ini)</span>
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={1440}
+                value={form.cooldownMinutes}
+                onChange={(e) => setForm({ ...form, cooldownMinutes: Number(e.target.value) })}
+                className="mt-1.5 w-40 px-3 py-2.5 rounded-xl border border-orange-100 text-sm"
+              />
+              <span className="block text-xs text-muted mt-1">
+                Berlaku untuk balasan AI dan balasan keyword. Isi 0 untuk menonaktifkan jeda.
               </span>
             </label>
 
