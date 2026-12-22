@@ -24,7 +24,7 @@ type AiSettings = {
   persona: string;
   context: string;
   dailyLimit: number;
-  cooldownMinutes: number;
+  cooldownSeconds: number;
   usedToday: number;
   hasApiKey: boolean;
 };
@@ -62,7 +62,7 @@ function AiSettingsModal({
     persona: '',
     context: '',
     dailyLimit: 100,
-    cooldownMinutes: 5,
+    cooldownSeconds: 300,
     apiKey: '',
   });
   const [hasApiKey, setHasApiKey] = useState(false);
@@ -90,7 +90,7 @@ function AiSettingsModal({
           persona: item.persona || DEFAULT_PERSONA,
           context: item.context || '',
           dailyLimit: item.dailyLimit ?? 100,
-          cooldownMinutes: item.cooldownMinutes ?? 5,
+          cooldownSeconds: item.cooldownSeconds ?? 300,
           apiKey: '',
         });
         setHasApiKey(Boolean(item.hasApiKey));
@@ -298,18 +298,24 @@ function AiSettingsModal({
             <label className="block">
               <span className="text-sm font-semibold">
                 Jeda balasan (cooldown){' '}
-                <span className="font-normal text-muted">(menit; satu pengirim hanya dibalas sekali dalam jeda ini)</span>
+                <span className="font-normal text-muted">(detik; satu pengirim hanya dibalas sekali dalam jeda ini)</span>
               </span>
-              <input
-                type="number"
-                min={0}
-                max={1440}
-                value={form.cooldownMinutes}
-                onChange={(e) => setForm({ ...form, cooldownMinutes: Number(e.target.value) })}
-                className="mt-1.5 w-40 px-3 py-2.5 rounded-xl border border-orange-100 text-sm"
-              />
+              <div className="flex items-center gap-2 mt-1.5">
+                <input
+                  type="number"
+                  min={0}
+                  max={86400}
+                  step={10}
+                  value={form.cooldownSeconds}
+                  onChange={(e) => setForm({ ...form, cooldownSeconds: Number(e.target.value) })}
+                  className="w-40 px-3 py-2.5 rounded-xl border border-orange-100 text-sm"
+                />
+                {form.cooldownSeconds >= 60 ? (
+                  <span className="text-xs text-muted whitespace-nowrap">= {Math.round(form.cooldownSeconds / 60)} menit</span>
+                ) : null}
+              </div>
               <span className="block text-xs text-muted mt-1">
-                Berlaku untuk balasan AI dan balasan keyword. Isi 0 untuk menonaktifkan jeda.
+                Berlaku untuk balasan AI dan balasan keyword. Isi 0 untuk menonaktifkan jeda. Default 300 detik (5 menit).
               </span>
             </label>
 

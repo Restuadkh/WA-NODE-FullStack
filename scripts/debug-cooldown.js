@@ -14,19 +14,19 @@ const ai = require('../src/services/autoreply/aiService');
   await ai.ensureCooldownColumn();
   const deviceId = 'd_mxoxk9knciepsu';
 
-  // Simpan cooldownMinutes = 15
-  await ai.updateForDevice(deviceId, { cooldownMinutes: 15 });
-  let s = await ai.getForDevice(deviceId);
-  console.log('tersimpan cooldown_minutes:', s.cooldownMinutes);
+  // Simpan cooldownSeconds = 90 (1,5 menit)
+  await ai.updateForDevice(deviceId, { cooldownSeconds: 90 });
+  const s = await ai.getForDevice(deviceId);
+  console.log('tersimpan cooldown_seconds:', s.cooldown_seconds);
 
   const pub = await ai.updateForDevice(deviceId, {});
-  console.log('public setelah re-read:', JSON.stringify({ cooldownMinutes: pub.cooldownMinutes, dailyLimit: pub.dailyLimit }));
+  console.log('public setelah re-read:', JSON.stringify({ cooldownSeconds: pub.cooldownSeconds, dailyLimit: pub.dailyLimit }));
 
-  // Batas: 0 (off) dan negatif/overflow
-  await ai.updateForDevice(deviceId, { cooldownMinutes: 0 });
-  console.log('0 ->', (await ai.getForDevice(deviceId)).cooldownMinutes);
-  await ai.updateForDevice(deviceId, { cooldownMinutes: 99999 });
-  console.log('99999 ->', (await ai.getForDevice(deviceId)).cooldownMinutes);
+  // Batas: 0 (off) dan overflow
+  await ai.updateForDevice(deviceId, { cooldownSeconds: 0 });
+  console.log('0 ->', (await ai.getForDevice(deviceId)).cooldownSeconds);
+  await ai.updateForDevice(deviceId, { cooldownSeconds: 999999 });
+  console.log('999999 ->', (await ai.getForDevice(deviceId)).cooldownSeconds);
 
   await db.close();
 })().catch((e) => {

@@ -92,21 +92,21 @@ async function maybeAutoReply(device, { chatId, number, body, senderNumber, from
   const rules = await getActiveRules(device.id);
 
   // Cooldown per pengirim: cek balasan auto terakhir untuk nomor ini.
-  // Menit cooldown diatur per device di modal AI-Agent (default 5).
+  // Detik cooldown diatur per device di modal AI-Agent (default 300 detik).
   // Pakai perbandingan waktu di JS agar kompatibel SQLite & MySQL.
-  let cooldownMinutes = 5;
+  let cooldownSeconds = 300;
   try {
     const ai = require('./aiService');
     const settings = await ai.getForDevice(device.id);
-    if (settings?.cooldownMinutes !== undefined) {
-      cooldownMinutes = Math.max(0, Number(settings.cooldownMinutes) || 0);
+    if (settings?.cooldownSeconds !== undefined) {
+      cooldownSeconds = Math.max(0, Number(settings.cooldownSeconds) || 0);
     }
   } catch {
-    // fallback default 5 menit jika settings gagal dibaca
+    // fallback default 300 detik jika settings gagal dibaca
   }
   const cooldownSince =
-    cooldownMinutes > 0
-      ? new Date(Date.now() - cooldownMinutes * 60000)
+    cooldownSeconds > 0
+      ? new Date(Date.now() - cooldownSeconds * 1000)
           .toISOString()
           .slice(0, 19)
           .replace('T', ' ')

@@ -75,7 +75,7 @@ async function ensureAiSchema() {
         persona TEXT NULL,
         context TEXT NULL,
         daily_limit INT NOT NULL DEFAULT 100,
-        cooldown_minutes INT NOT NULL DEFAULT 5,
+        cooldown_seconds INT NOT NULL DEFAULT 300,
         used_today INT NOT NULL DEFAULT 0,
         used_date VARCHAR(10) NOT NULL DEFAULT '',
         updated_at VARCHAR(32) NOT NULL DEFAULT (DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:%i:%s'))
@@ -93,7 +93,7 @@ async function ensureAiSchema() {
         persona TEXT NULL,
         context TEXT NULL,
         daily_limit INTEGER NOT NULL DEFAULT 100,
-        cooldown_minutes INTEGER NOT NULL DEFAULT 5,
+        cooldown_seconds INTEGER NOT NULL DEFAULT 300,
         used_today INTEGER NOT NULL DEFAULT 0,
         used_date TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -102,22 +102,36 @@ async function ensureAiSchema() {
   }
 }
 
-/** Tambah kolom cooldown_minutes pada DB yang sudah ada. */
+/** Migrasi cooldown: menit -> detik (nilai lama dikali 60). */
 async function ensureCooldownColumn() {
+  const renameMysql = `ALTER TABLE device_ai_settings CHANGE COLUMN cooldown_minutes cooldown_seconds INT NOT NULL DEFAULT 300`;
+  const renameSqlite = `ALTER TABLE device_ai_settings RENAME COLUMN cooldown_minutes TO cooldown_seconds`;
   if (db.dialect === 'mysql') {
-    const rows = await db
+    const cols = await db
       .prepare(
-        `SELECT COUNT(*) AS n FROM information_schema.COLUMNS
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'device_ai_settings' AND COLUMN_NAME = 'cooldown_minutes'`
+        `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'device_ai_settings' AND COLUMN_NAME LIKE 'cooldown%'`
       )
       .all();
-    if (!Number(rows?.[0]?.n)) {
-      await db.exec('ALTER TABLE device_ai_settings ADD COLUMN cooldown_minutes INT NOT NULL DEFAULT 5');
-      console.log('[db] device_ai_settings: tambah kolom cooldown_minutes');
+    const names = cols.map((c) => c.COLUMN_NAME);
+    if (names.includes('cooldown_minutes')) {
+      await db.exec(renameMysql);
+      await db.exec('UPDATE device_ai_settings SET cooldown_seconds = cooldown_minutes * 60');
+      console.log('[db] device_ai_settings: cooldown_minutes -> cooldown_seconds (x60)');
+    } else if (!names.includes('cooldown_seconds')) {
+      await db.exec('ALTER TABLE device_ai_settings ADD COLUMN cooldown_seconds INT NOT NULL DEFAULT 300');
+      console.log('[db] device_ai_settings: tambah kolom cooldown_seconds');
     }
-  } else if (!db.prepare('PRAGMA table_info(device_ai_settings)').all().some((c) => c.name === 'cooldown_minutes')) {
-    await db.exec('ALTER TABLE device_ai_settings ADD COLUMN cooldown_minutes INTEGER NOT NULL DEFAULT 5');
-    console.log('[db] device_ai_settings: tambah kolom cooldown_minutes');
+  } else {
+    const cols = db.prepare('PRAGMA table_info(device_ai_settings)').all().map((c) => c.name);
+    if (cols.includes('cooldown_minutes')) {
+      await db.exec(renameSqlite);
+      await db.exec('UPDATE device_ai_settings SET cooldown_seconds = cooldown_minutes * 60');
+      console.log('[db] device_ai_settings: cooldown_minutes -> cooldown_seconds (x60)');
+    } else if (!cols.includes('cooldown_seconds')) {
+      await db.exec('ALTER TABLE device_ai_settings ADD COLUMN cooldown_seconds INTEGER NOT NULL DEFAULT 300');
+      console.log('[db] device_ai_settings: tambah kolom cooldown_seconds');
+    }
   }
 }
 
@@ -143,7 +157,7 @@ function publicSettings(row) {
       persona: '',
       context: '',
       dailyLimit: 100,
-      cooldownMinutes: 5,
+      cooldownSeconds: 300,
       usedToday: 0,
       hasApiKey: false,
     };
@@ -156,7 +170,7 @@ function publicSettings(row) {
     persona: row.persona || '',
     context: row.context || '',
     dailyLimit: row.daily_limit,
-    cooldownMinutes: Number(row.cooldown_minutes ?? 5),
+    cooldownSeconds: Number(row.cooldown_seconds ?? 300),
     usedToday: row.used_date === todayUtc() ? row.used_today : 0,
     hasApiKey: Boolean(row.api_key_encrypted),
   };
@@ -185,10 +199,10 @@ async function upsertSettings(deviceId, patch) {
       patch.dailyLimit !== undefined
         ? Math.min(10000, Math.max(0, Number(patch.dailyLimit) || 0))
         : existing?.daily_limit ?? 100,
-    cooldown_minutes:
-      patch.cooldownMinutes !== undefined
-        ? Math.min(1440, Math.max(0, Math.round(Number(patch.cooldownMinutes) || 0)))
-        : existing?.cooldown_minutes ?? 5,
+    cooldown_seconds:
+      patch.cooldownSeconds !== undefined
+        ? Math.min(86400, Math.max(0, Math.round(Number(patch.cooldownSeconds) || 0)))
+        : existing?.cooldown_seconds ?? 300,
   };
 
   // API key hanya ditimpa jika dikirim non-kosong; string kosong = hapus.
@@ -202,7 +216,7 @@ async function upsertSettings(deviceId, patch) {
     await db
       .prepare(
         `UPDATE device_ai_settings SET enabled = ?, provider = ?, api_url = ?, api_key_encrypted = ?,
-         model = ?, persona = ?, context = ?, daily_limit = ?, cooldown_minutes = ?, updated_at = ${NOW_SQL} WHERE device_id = ?`
+         model = ?, persona = ?, context = ?, daily_limit = ?, cooldown_seconds = ?, updated_at = ${NOW_SQL} WHERE device_id = ?`
       )
       .run(
         values.enabled,
@@ -213,14 +227,14 @@ async function upsertSettings(deviceId, patch) {
         values.persona,
         values.context,
         values.daily_limit,
-        values.cooldown_minutes,
+        values.cooldown_seconds,
         String(deviceId)
       );
   } else {
     await db
       .prepare(
         `INSERT INTO device_ai_settings
-         (device_id, enabled, provider, api_url, api_key_encrypted, model, persona, context, daily_limit, cooldown_minutes)
+         (device_id, enabled, provider, api_url, api_key_encrypted, model, persona, context, daily_limit, cooldown_seconds)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(

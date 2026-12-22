@@ -51,7 +51,7 @@ router.put(
       persona: body.persona,
       context: body.context,
       dailyLimit: body.dailyLimit,
-      cooldownMinutes: body.cooldownMinutes,
+      cooldownSeconds: body.cooldownSeconds,
     });
     res.json({ item });
   })
