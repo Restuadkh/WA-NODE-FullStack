@@ -18,6 +18,7 @@
 const { db, NOW_SQL } = require('../../db');
 const { ApiError } = require('../../utils/errors');
 const { encrypt, decrypt } = require('../../utils/crypto');
+const { logEvent } = require('../logs/logger');
 
 const PROVIDERS = {
   gemini: {
@@ -315,12 +316,48 @@ async function maybeAiReply(device, { chatId, number, body, senderNumber }) {
   if (!text) return null;
 
   if (!(await consumeDailyQuota(device.id))) {
-    return null; // limit harian habis -> diam, tidak error.
+    await logEvent({
+      deviceId: device.id,
+      level: 'WARN',
+      source: 'device',
+      category: 'message',
+      message: `AI dilewati: batas harian tercapai (${settings.daily_limit}/hari) dari ${senderNumber || number}`,
+      detail: { chatId, usedToday: settings.used_today, dailyLimit: settings.daily_limit },
+    }).catch(() => {});
+    return null;
   }
 
   const history = await buildHistory(device.id, chatId);
   const reply = await callProvider(settings, history, text);
-  if (!reply) return null;
+  if (!reply) {
+    await logEvent({
+      deviceId: device.id,
+      level: 'WARN',
+      source: 'device',
+      category: 'message',
+      message: `AI membalas kosong untuk ${senderNumber || number}`,
+      detail: { chatId, question: text.slice(0, 200) },
+    }).catch(() => {});
+    return null;
+  }
+
+  await logEvent({
+    deviceId: device.id,
+    level: 'INFO',
+    source: 'device',
+    category: 'message',
+    message: `AI membalas ${senderNumber || number}`,
+    detail: {
+      chatId,
+      provider: settings.provider,
+      model: settings.model,
+      question: text.slice(0, 300),
+      reply: reply.slice(0, 500),
+      historyCount: history.length,
+      usedToday: (settings.used_date === todayUtc() ? Number(settings.used_today) : 0) + 1,
+      dailyLimit: settings.daily_limit,
+    },
+  }).catch(() => {});
 
   const { enqueueMessage } = require('../messages/messageQueue');
   const message = await enqueueMessage({

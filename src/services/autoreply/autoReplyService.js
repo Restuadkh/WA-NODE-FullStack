@@ -150,7 +150,8 @@ async function maybeAutoReply(device, { chatId, number, body, senderNumber, from
           level: 'WARN',
           source: 'device',
           category: 'message',
-          message: `AI auto-reply gagal: ${e.message || e}`,
+          message: `AI auto-reply gagal untuk ${senderNumber || number}: ${e.message || e}`,
+          detail: { chatId, question: String(text).slice(0, 300) },
         })
         .catch(() => {})
     );
