@@ -217,6 +217,22 @@ async function listLedger(userId, limit = 50) {
 }
 
 /**
+ * Note ledger yang seragam: "Keterangan — 62812xxx: text pesan maks 20 char".
+ * Dipakai semua jalur pemotongan kuota agar riwayat mudah dibaca.
+ */
+function ledgerNote(label, number, text) {
+  const parts = [String(label || '').trim()];
+  const num = String(number || '').trim();
+  const snippet = String(text || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 20);
+  if (num) parts.push(num);
+  if (snippet) parts.push(snippet);
+  return parts.join(' — ').slice(0, 191);
+}
+
+/**
  * Bootstrap kuota awal: user yang belum punya catatan ledger sama sekali dan
  * saldo 0 mendapat kuota default — admin: QUOTA_DEFAULT_ADMIN (default 100000),
  * member: QUOTA_DEFAULT_USER (default 50, bisa 0 = harus top-up dulu).
@@ -258,4 +274,5 @@ module.exports = {
   tryConsume,
   getSummary,
   listLedger,
+  ledgerNote,
 };

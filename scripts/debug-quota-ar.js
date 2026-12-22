@@ -37,6 +37,12 @@ const quotaService = require('../src/services/quota/quotaService');
     .all(device.owner_user_id);
   for (const l of ledger) console.log('ledger:', JSON.stringify(l));
 
+  // Contoh note dari semua jalur
+  const { ledgerNote } = quotaService;
+  console.log('blast :', ledgerNote('Blast Promo ISAT', '6281234567890', 'Promo paket Max Rp130.000 hari ini saja! Buruan sebelum minggu depan habis'));
+  console.log('api   :', ledgerNote('Kirim pesan API', '6281234567890', 'Halo kak, pesanan sudah kami proses ya'));
+  console.log('ar    :', ledgerNote('Balasan auto-reply', '6281234567890', 'halo juga kak, ada yang bisa dibantu?'));
+
   await db.close();
 })().catch((e) => {
   console.error('ERR:', e.message);

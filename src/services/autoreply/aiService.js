@@ -451,12 +451,13 @@ async function maybeAiReply(device, { chatId, number, body, senderNumber }) {
   // Kuota: balasan AI juga memotong kuota pemilik device (-1).
   try {
     if (device?.owner_user_id) {
-      await require('../quota/quotaService').tryConsume(
+      const quotaService = require('../quota/quotaService');
+      await quotaService.tryConsume(
         device.owner_user_id,
         1,
         'ai_reply',
         message?.id || null,
-        'Balasan AI auto-reply'
+        quotaService.ledgerNote('Balasan AI', senderNumber || number, reply)
       );
     }
   } catch {

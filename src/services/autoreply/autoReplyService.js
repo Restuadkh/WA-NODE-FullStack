@@ -65,22 +65,6 @@ function sanitizePattern(pattern) {
   return String(pattern || '').slice(0, 200);
 }
 
-/**
- * Potong kuota pemilik device 1 kali per balasan otomatis (keyword & AI).
- * Kuota 0/habis TIDAK memblokir balasan (balasan tetap terkirim) — hanya
- * tercatat di ledger minus. Ini beda dengan blast/API yang menolak habis.
- */
-async function consumeOwnerQuota(device, reason, refId, note) {
-  try {
-    const ownerId = device?.owner_user_id;
-    if (!ownerId) return;
-    const quotaService = require('../quota/quotaService');
-    await quotaService.tryConsume(ownerId, 1, reason, refId, note);
-  } catch {
-    // potongan kuota tidak boleh menggagalkan balasan
-  }
-}
-
 /** Ambil semua aturan aktif satu device (cache ringan per proses 30 detik). */
 let cache = { at: 0, deviceId: null, rules: [] };
 async function getActiveRules(deviceId) {
@@ -170,7 +154,20 @@ async function maybeAutoReply(device, { chatId, number, body, senderNumber, from
     });
 
     // Kuota: balasan auto-reply juga memotong kuota pemilik device (-1).
-    await consumeOwnerQuota(device, 'auto_reply', message?.id || null, `Balasan auto-reply "${rule.keyword}"`);
+    try {
+      const quotaService = require('../quota/quotaService');
+      if (device?.owner_user_id) {
+        await quotaService.tryConsume(
+          device.owner_user_id,
+          1,
+          'auto_reply',
+          message?.id || null,
+          quotaService.ledgerNote('Balasan auto-reply', senderNumber || number, rule.reply)
+        );
+      }
+    } catch {
+      // potongan kuota tidak boleh menggagalkan balasan
+    }
 
     return { ruleId: rule.id, messageId: message?.id || null };
   }

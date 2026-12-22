@@ -39,7 +39,16 @@ const REASON_LABEL: Record<string, string> = {
   blast_send: 'Kirim blast',
   blast_refund: 'Refund blast',
   api_send: 'Kirim API',
+  auto_reply: 'Balasan auto-reply',
+  ai_reply: 'Balasan AI',
 };
+
+/** Pisahkan note "label — nomor: text" agar nomor & cuplikan tampil rapi. */
+function splitNote(note: string): { label: string; rest: string } {
+  const idx = note.indexOf(' — ');
+  if (idx === -1) return { label: note, rest: '' };
+  return { label: note.slice(0, idx), rest: note.slice(idx + 3) };
+}
 
 const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
   pending: { text: 'Menunggu Pembayaran', cls: 'bg-amber-50 text-amber-700' },
@@ -361,7 +370,25 @@ export default function Quota() {
                       <td className="px-4 sm:px-5 py-3 text-xs text-muted whitespace-nowrap">{h.created_at}</td>
                       <td className="px-4 py-3">
                         <span className="font-medium">{REASON_LABEL[h.reason] || h.reason}</span>
-                        {h.note && <span className="block text-xs text-muted">{h.note}</span>}
+                        {h.note && (
+                          <span className="block text-xs text-muted">
+                            {(() => {
+                              const { label, rest } = splitNote(h.note);
+                              // Note format baru: "label — nomor — text"; tampilkan
+                              // nomor & cuplikan pesan pada baris kedua.
+                              const parts = rest.split(' — ');
+                              if (parts.length >= 2) {
+                                return (
+                                  <>
+                                    <span className="font-medium text-gray-600">{parts[0]}</span>
+                                    {parts[1] ? <span className="italic"> — {parts.slice(1).join(' — ')}</span> : null}
+                                  </>
+                                );
+                              }
+                              return label !== h.note ? rest : h.note;
+                            })()}
+                          </span>
+                        )}
                       </td>
                       <td
                         className={`px-4 py-3 text-right font-semibold ${

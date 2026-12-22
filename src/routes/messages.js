@@ -168,7 +168,13 @@ router.post(
       body.replyToId ?? body.replyTo ?? body.quotedMessageId
     );
     // Kuota API: 1 pesan = 1 kuota. Ditolak kalau saldo habis.
-    const consume = await quotaService.tryConsume(req.user.id, 1, 'api_send', null, 'Kirim pesan API');
+    const consume = await quotaService.tryConsume(
+      req.user.id,
+      1,
+      'api_send',
+      null,
+      quotaService.ledgerNote('Kirim pesan API', body.number || numberFromTarget(chatId), text)
+    );
     if (!consume.ok) {
       throw new ApiError(
         402,
@@ -230,7 +236,13 @@ router.post(
     );
     const media = await saveMedia({ deviceId, type, file: req.file });
     // Kuota API: 1 pesan media = 1 kuota. Ditolak kalau saldo habis.
-    const consume = await quotaService.tryConsume(req.user.id, 1, 'api_send', null, 'Kirim media API');
+    const consume = await quotaService.tryConsume(
+      req.user.id,
+      1,
+      'api_send',
+      null,
+      quotaService.ledgerNote('Kirim media API', number || numberFromTarget(chatId), caption || `[${type}]`)
+    );
     if (!consume.ok) {
       throw new ApiError(
         402,
