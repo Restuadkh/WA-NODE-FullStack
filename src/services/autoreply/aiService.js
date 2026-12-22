@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 /**
  * AI auto-reply per device (fallback setelah aturan keyword).
@@ -36,6 +36,20 @@ const PROVIDERS = {
     defaultUrl: '',
   },
 };
+
+/** Rapikan base URL: buang path berlebih seperti /models, /chat/completions, /interactions. */
+function normalizeBaseUrl(provider, url) {
+  let u = String(url || '').trim();
+  if (!u) return '';
+  if (provider === 'gemini') {
+    // Ambil origin + versi API saja (mis. https://host/v1beta).
+    const m = u.match(/^(https?:\/\/[^/]+\/v\d+[a-z]*)/i);
+    if (m) u = m[1];
+  } else {
+    u = u.replace(/\/(chat\/completions|models|interactions|completions)(\/.*)?$/i, '');
+  }
+  return u.replace(/\/+$/, '');
+}
 
 const DEFAULT_PERSONA = [
   'Kamu adalah asisten layanan pelanggan bisnis kecil.',
@@ -226,7 +240,9 @@ async function buildHistory(deviceId, chatId) {
 
 async function callProvider(settings, history, userText) {
   const provider = PROVIDERS[settings.provider] || PROVIDERS.gemini;
-  const baseUrl = settings.api_url || provider.defaultUrl;
+  // Rapikan URL yang user tempel (mis. berakhir /models atau /interactions).
+  const baseUrl =
+    normalizeBaseUrl(settings.provider, settings.api_url) || provider.defaultUrl;
   const model = settings.model || provider.defaultModel;
   const apiKey = decrypt(settings.api_key_encrypted, process.env.APP_SECRET || 'wa-manager');
   const system = [settings.persona || DEFAULT_PERSONA, settings.context ? `Info bisnis:\n${settings.context}` : '']
@@ -344,6 +360,7 @@ async function updateForDevice(deviceId, patch) {
 
 module.exports = {
   PROVIDERS,
+  normalizeBaseUrl,
   ensureAiSchema,
   maybeAiReply,
   getForDevice,

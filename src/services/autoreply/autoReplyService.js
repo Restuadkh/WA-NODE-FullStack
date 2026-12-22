@@ -101,7 +101,7 @@ async function maybeAutoReply(device, { chatId, number, body, senderNumber, from
   const recent = await db
     .prepare(
       `SELECT id FROM messages
-       WHERE device_id = ? AND source = 'auto_reply' AND direction = 'out'
+       WHERE device_id = ? AND source IN ('auto_reply','ai_reply') AND direction = 'out'
          AND (number = ? OR chat_id = ?) AND created_at > ?`
     )
     .get(device.id, number, chatId, cooldownSince);
