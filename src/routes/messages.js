@@ -558,6 +558,57 @@ router.get(
   })
 );
 
+/** Export CSV riwayat pesan (mengikuti filter yang sama dengan GET /). */
+router.get(
+  '/export.csv',
+  requireAuthOrToken,
+  requireScope('messages:read'),
+  asyncHandler(async (req, res) => {
+    const max = Math.min(20000, Math.max(1, Number(req.query.limit || 5000)));
+    const { whereSql, params } = await buildMessageWhere(req, {
+      deviceId: req.query.deviceId,
+      status: req.query.status,
+      number: req.query.number,
+      chatId: req.query.chatId,
+      chatid: req.query.chatid,
+      includeEmpty: req.query.includeEmpty,
+    });
+    const order = String(req.query.order || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+    const rows = await db
+      .prepare(`SELECT * FROM messages ${whereSql} ORDER BY created_at ${order}, id ${order} LIMIT ?`)
+      .all(...params, max);
+
+    const esc = (v) => {
+      const s = v === null || v === undefined ? '' : String(v);
+      return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const header = ['waktu', 'arah', 'device', 'nomor', 'nama_pengirim', 'sumber', 'tipe', 'status', 'pesan'];
+    const dirLabel = { in: 'masuk', out: 'keluar' };
+    const lines = [header.join(';')];
+    for (const m of rows) {
+      lines.push(
+        [
+          m.created_at,
+          dirLabel[m.direction] || m.direction,
+          m.device_id,
+          m.number,
+          m.sender_name || '',
+          m.source,
+          m.type,
+          m.status,
+          m.type === 'text' ? m.body : m.caption || `[${m.type}]`,
+        ]
+          .map(esc)
+          .join(';')
+      );
+    }
+    // BOM agar Excel mengenali UTF-8.
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="pesan-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send('\uFEFF' + lines.join('\r\n'));
+  })
+);
+
 // Ringkasan percakapan per nomor (pesan terakhir + jumlah pesan) untuk daftar
 // chat di halaman Messages. Dipisahkan dari daftar pesan supaya tiap chat
 // bisa memuat pesannya sendiri tanpa mencampur data antarnomor.

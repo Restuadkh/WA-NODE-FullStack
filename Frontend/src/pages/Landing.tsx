@@ -42,6 +42,26 @@ const features = [
     )
   },
   {
+    title: 'Auto-Reply Keyword',
+    desc: 'Pesan masuk berisi kata kunci tertentu langsung dibalas otomatis — harga, stok, jam buka. Tanpa perlu Anda online 24 jam.',
+    icon: (
+      <>
+        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+      </>
+    )
+  },
+  {
+    title: 'Export CSV',
+    desc: 'Unduh riwayat pesan ke CSV siap Excel. Cocok untuk laporan penjualan, arsip, atau audit.',
+    icon: (
+      <>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <path d="M7 10l5 5 5-5" />
+        <path d="M12 15V3" />
+      </>
+    )
+  },
+  {
     title: 'Antrean Pintar',
     desc: 'Pesan diproses lewat antrean dengan retry otomatis. Kiriman gagal bisa dianalisis dan dikirim ulang sekali klik.',
     icon: (
@@ -93,8 +113,9 @@ const plans = [
       '5 device',
       'Kuota 500/hari',
       'REST API penuh',
+      'Auto-reply keyword',
       'Webhook 2 endpoint',
-      'Riwayat pesan 90 hari',
+      'Export CSV riwayat',
       'Dukungan prioritas'
     ],
     cta: 'Pilih Pro',
@@ -110,7 +131,8 @@ const plans = [
       '10 device',
       'Kuota 2000/hari',
       'API + webhook tanpa batas',
-      'Riwayat pesan penuh',
+      'Auto-reply keyword tanpa batas',
+      'Export CSV riwayat',
       'Onboarding & pendampingan'
     ],
     cta: 'Hubungi Kami',

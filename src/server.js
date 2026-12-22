@@ -24,6 +24,7 @@ const blastRouter = require('./routes/blast');
 const jobsRouter = require('./routes/jobs');
 const quotaRouter = require('./routes/quota');
 const topupsRouter = require('./routes/topups');
+const autoreplyRouter = require('./routes/autoreply');
 const { startMessageWorker } = require('./services/messages/messageQueue');
 const { startBlastScheduler } = require('./services/blast/blastService');
 const { startRetentionScheduler } = require('./services/retention/retentionService');
@@ -58,6 +59,7 @@ function createApp() {
   app.use('/api/v1/jobs', jobsRouter);
   app.use('/api/v1/quota', quotaRouter);
   app.use('/api/v1/topups', topupsRouter);
+  app.use('/api/v1', autoreplyRouter);
 
   app.use(notFound);
   app.use(errorHandler);
@@ -90,6 +92,7 @@ if (require.main === module) {
       const quotaService = require('./services/quota/quotaService');
       await quotaService.ensureQuotaSchema();
       await require('./services/quota/topupService').ensureTopupSchema();
+      await require('./services/autoreply/autoReplyService').ensureAutoReplySchema();
       await quotaService.bootstrapDefaultQuota();
     } catch (e) {
       console.error(`[controller] gagal inisialisasi database (${process.env.DB_CLIENT || 'sqlite'}):`, e.message || e);

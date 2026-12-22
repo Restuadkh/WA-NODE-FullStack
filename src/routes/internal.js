@@ -327,6 +327,20 @@ router.post(
       },
     });
 
+    // Auto-reply keyword: pesan masuk personal -> cek aturan -> balas via antrean.
+    // Dijalankan tanpa menunggu supaya ingest tetap cepat.
+    if (!fromMe && message.type === 'text') {
+      require('../services/autoreply/autoReplyService')
+        .maybeAutoReply(device, {
+          chatId,
+          number,
+          body: message.body,
+          senderNumber,
+          fromMe,
+        })
+        .catch(() => {});
+    }
+
     deliverAll(device, 'messages.upsert', message).catch(() => {});
 
     res.status(201).json({ ok: true, item: message });

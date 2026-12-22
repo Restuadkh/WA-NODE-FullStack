@@ -707,6 +707,15 @@ export default function Messages() {
           <p className="text-sm text-muted">Percakapan & riwayat pesan per device</p>
           <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">Riwayat Pesan</h1>
         </div>
+        {deviceId && (
+          <a
+            href={apiUrl(`/api/v1/messages/export.csv?deviceId=${encodeURIComponent(deviceId)}&token=${getToken()}`)}
+            className="px-4 py-2 rounded-xl border border-orange-100 text-sm font-semibold hover:bg-brand-50"
+            title="Unduh riwayat pesan device ini sebagai CSV (maks 20.000 baris terbaru)"
+          >
+            Export CSV
+          </a>
+        )}
       </header>
 
       <section className="bg-white rounded-3xl border border-orange-100 shadow-card p-5 space-y-4">
