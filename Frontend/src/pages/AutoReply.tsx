@@ -504,12 +504,6 @@ export default function AutoReply() {
             <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">Auto-Reply</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-xl border border-orange-100 overflow-hidden text-sm font-semibold">
-              <Link to="/app/blast" className="px-4 py-2.5 bg-white text-muted hover:bg-brand-50 hover:text-brand-700">
-                Blast
-              </Link>
-              <span className="px-4 py-2.5 bg-brand-500 text-white">Auto-Reply</span>
-            </div>
             <button
               onClick={() => setAiModalOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-orange-100 bg-white text-sm font-semibold hover:bg-brand-50"

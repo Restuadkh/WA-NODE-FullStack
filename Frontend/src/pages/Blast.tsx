@@ -593,12 +593,6 @@ export default function Blast() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl border border-orange-100 overflow-hidden text-sm font-semibold">
-            <span className="px-4 py-2.5 bg-brand-500 text-white">Blast</span>
-            <Link to="/app/auto-reply" className="px-4 py-2.5 bg-white text-muted hover:bg-brand-50 hover:text-brand-700">
-              Auto-Reply
-            </Link>
-          </div>
           <button
             onClick={openWizard}
             className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-soft hover:bg-brand-600 transition"
