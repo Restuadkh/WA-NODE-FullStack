@@ -18,7 +18,7 @@ type TopupReq = {
   user_id: string;
   package_quota: number;
   price: number;
-  status: 'pending' | 'waiting_confirmation' | 'approved' | 'rejected';
+  status: 'pending' | 'waiting_confirmation' | 'approved' | 'rejected' | 'cancelled';
   proof_path: string | null;
   note_user: string | null;
   note_admin: string | null;
@@ -30,6 +30,7 @@ const STATUS_LABELS: Record<string, { text: string; cls: string }> = {
   waiting_confirmation: { text: 'Cek Bukti', cls: 'bg-sky-50 text-sky-700' },
   approved: { text: 'Disetujui', cls: 'bg-emerald-50 text-emerald-600' },
   rejected: { text: 'Ditolak', cls: 'bg-rose-50 text-rose-600' },
+  cancelled: { text: 'Dibatalkan user', cls: 'bg-gray-100 text-gray-500' },
 };
 
 export default function UserManagement() {
@@ -42,6 +43,7 @@ export default function UserManagement() {
   const [topup, setTopup] = useState<{ user: User; amount: string; daily: string } | null>(null);
   const [topupRequests, setTopupRequests] = useState<TopupReq[]>([]);
   const [proofUrl, setProofUrl] = useState<string | null>(null);
+  const [showAllTopups, setShowAllTopups] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -168,8 +170,19 @@ export default function UserManagement() {
   }
 
   const pendingUsers = users.filter((u) => u.status === 'pending');
+  // Default: tampilkan yang perlu tindakan / relevan (menunggu bayar, cek bukti, disetujui).
+  // Dibatalkan/ditolak disembunyikan agar list bersih (bisa ditampilkan via toggle).
+  const visibleTopups = showAllTopups
+    ? topupRequests
+    : topupRequests.filter((t) => t.status === 'pending' || t.status === 'waiting_confirmation' || t.status === 'approved');
+  const pendingTopups = topupRequests.filter((t) => t.status === 'waiting_confirmation');
+  const sortedTopups = [...visibleTopups].sort((a, b) => {
+    const rank: Record<string, number> = { waiting_confirmation: 0, pending: 1, approved: 2, rejected: 3, cancelled: 4 };
+    return (rank[a.status] ?? 9) - (rank[b.status] ?? 9);
+  });
 
   return (
+    <div className="space-y-5">
     <section className="bg-white rounded-3xl border border-orange-100 shadow-card p-6 space-y-5">
       <div className="flex items-center justify-between">
         <div>
@@ -354,88 +367,6 @@ export default function UserManagement() {
         </form>
       )}
 
-      {/* Konfirmasi top-up QRIS dari member */}
-      {topupRequests.length > 0 && (
-        <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-lg bg-sky-500 text-white grid place-items-center text-xs font-bold">
-              {topupRequests.filter((t) => t.status === 'waiting_confirmation').length}
-            </span>
-            <p className="text-sm font-semibold text-sky-900">Konfirmasi Top-Up (QRIS)</p>
-          </div>
-          <div className="space-y-2">
-            {topupRequests.map((t) => {
-              const u = users.find((x) => x.id === t.user_id);
-              const st = STATUS_LABELS[t.status] || { text: t.status, cls: 'bg-gray-100 text-gray-600' };
-              return (
-                <div
-                  key={t.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white border border-sky-100 px-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">
-                      {u ? `${u.name} (${u.email})` : t.user_id}
-                    </p>
-                    <p className="text-xs text-muted">
-                      +{t.package_quota} kuota · Rp {Number(t.price).toLocaleString('id-ID')} ·{' '}
-                      {new Date(t.created_at).toLocaleString('id-ID')}
-                    </p>
-                    {t.note_user && <p className="text-xs italic text-muted mt-0.5">“{t.note_user}”</p>}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${st.cls}`}>{st.text}</span>
-                    {t.proof_path && (
-                      <button
-                        onClick={() => setProofUrl(`${API_BASE_URL}/api/v1/topups/${t.id}/proof-image?token=${encodeURIComponent(getToken() || '')}`)}
-                        className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100"
-                      >
-                        Lihat Bukti
-                      </button>
-                    )}
-                    {t.status === 'waiting_confirmation' && (
-                      <>
-                        <button
-                          onClick={() => reviewTopup(t.id, 'approve')}
-                          disabled={busy}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500 text-white text-xs font-semibold hover:bg-emerald-600 disabled:opacity-50"
-                        >
-                          Setujui
-                        </button>
-                        <button
-                          onClick={() => reviewTopup(t.id, 'reject')}
-                          disabled={busy}
-                          className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-50 disabled:opacity-50"
-                        >
-                          Tolak
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {proofUrl && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4"
-          onClick={() => setProofUrl(null)}
-        >
-          <div className="bg-white rounded-2xl max-w-lg w-full p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <p className="font-semibold text-sm">Bukti Pembayaran</p>
-            <img src={proofUrl} alt="Bukti pembayaran" className="w-full rounded-xl border border-orange-100" />
-            <button
-              onClick={() => setProofUrl(null)}
-              className="w-full rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold py-2.5"
-            >
-              Tutup
-            </button>
-          </div>
-        </div>
-      )}
-
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">
           <thead className="bg-[#FFFBF8] text-left text-xs uppercase text-muted">
@@ -532,5 +463,119 @@ export default function UserManagement() {
         </table>
       </div>
     </section>
+
+    <section className="bg-white rounded-3xl border border-orange-100 shadow-card p-6 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-bold text-lg">Approval Top-Up Kuota</h2>
+          <p className="text-sm text-muted">Konfirmasi bukti pembayaran QRIS, lalu setujui agar kuota masuk.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {pendingTopups.length > 0 && (
+            <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+              {pendingTopups.length} menunggu konfirmasi
+            </span>
+          )}
+        </div>
+      </div>
+      {sortedTopups.length > 0 ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted">
+              Fokus ke yang perlu tindakan: <b>Cek Bukti</b> (sudah kirim bukti) &amp; <b>Menunggu Bayar</b>. Yang dibatalkan/ditolak disembunyikan.
+            </p>
+            <label className="flex items-center gap-2 text-xs text-muted select-none cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showAllTopups}
+                onChange={(e) => setShowAllTopups(e.target.checked)}
+              />
+              Tampilkan semua (termasuk ditolak/dibatalkan)
+            </label>
+          </div>
+          <div className="space-y-2">
+            {sortedTopups.map((t) => {
+              const u = users.find((x) => x.id === t.user_id);
+              const st = STATUS_LABELS[t.status] || { text: t.status, cls: 'bg-gray-100 text-gray-600' };
+              return (
+                <div
+                  key={t.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white border border-sky-100 px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold truncate">
+                      {u ? `${u.name} (${u.email})` : t.user_id}
+                    </p>
+                    <p className="text-xs text-muted">
+                      +{t.package_quota} kuota · Rp {Number(t.price).toLocaleString('id-ID')} ·{' '}
+                      {new Date(t.created_at).toLocaleString('id-ID')}
+                    </p>
+                    {t.note_user && <p className="text-xs italic text-muted mt-0.5">“{t.note_user}”</p>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${st.cls}`}>{st.text}</span>
+                    {t.proof_path && (
+                      <button
+                        onClick={() => setProofUrl(`${API_BASE_URL}/api/v1/topups/${t.id}/proof-image?token=${encodeURIComponent(getToken() || '')}`)}
+                        className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100"
+                      >
+                        Lihat Bukti
+                      </button>
+                    )}
+                    {t.status === 'waiting_confirmation' && (
+                      <>
+                        <button
+                          onClick={() => reviewTopup(t.id, 'approve')}
+                          disabled={busy}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500 text-white text-xs font-semibold hover:bg-emerald-600 disabled:opacity-50"
+                        >
+                          Setujui
+                        </button>
+                        <button
+                          onClick={() => reviewTopup(t.id, 'reject')}
+                          disabled={busy}
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          Tolak
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-orange-100 bg-brand-50/30 p-4 text-sm text-muted flex flex-wrap items-center justify-between gap-2">
+          <span>Tidak ada permintaan top-up yang perlu dikonfirmasi.</span>
+          <label className="flex items-center gap-2 text-xs text-muted select-none cursor-pointer">
+            <input type="checkbox" checked={showAllTopups} onChange={(e) => setShowAllTopups(e.target.checked)} />
+            Tampilkan semua (termasuk ditolak/dibatalkan)
+          </label>
+        </div>
+      )}
+    </section>
+
+      {proofUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4"
+          onClick={() => setProofUrl(null)}
+        >
+          <div className="bg-white rounded-2xl max-w-lg w-full p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <p className="font-semibold text-sm">Bukti Pembayaran</p>
+            <img src={proofUrl} alt="Bukti pembayaran" className="w-full rounded-xl border border-orange-100" />
+            <button
+              onClick={() => setProofUrl(null)}
+              className="w-full rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold py-2.5"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      )}
+
+    </div>
   );
 }
+
