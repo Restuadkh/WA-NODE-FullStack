@@ -1033,19 +1033,53 @@ async function migrateMysqlMessagesSource() {
       `SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS
        WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'chk_messages_source'`
     ).all();
-    const clause = rows?.[0]?.CHECK_CLAUSE || rows?.[0]?.CHECK_CLAUSE || '';
-    if (clause && /auto_reply/.test(clause)) return;
-    if (!clause && rows?.length) return; // ada tapi tak terbaca -> skip
-    if (rows?.length) {
-      await db.exec('ALTER TABLE messages DROP CHECK chk_messages_source');
+    const row = rows?.[0] || null;
+    const clause = String(row?.CHECK_CLAUSE ?? row?.check_clause ?? row?.Check_clause ?? '');
+    if (clause && /auto_reply/.test(clause)) return; // sudah benar
+
+    if (row) {
+      // Constraint ada tapi masih lama / clause tak terbaca -> ganti.
+      try {
+        await db.exec('ALTER TABLE messages DROP CHECK chk_messages_source');
+      } catch (_) {
+        /* ignore: mungkin nama/engine berbeda */
+      }
       await db.exec(
         "ALTER TABLE messages ADD CONSTRAINT chk_messages_source CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply'))"
       );
       console.log('[db] migrated messages.source check to support auto_reply/ai_reply');
+      return;
+    }
+
+    // Constraint tidak ditemukan (nama beda / belum ada): pastikan constraint yang benar terpasang.
+    // Coba drop nama standar (ignore error) lalu add.
+    try {
+      await db.exec('ALTER TABLE messages DROP CHECK chk_messages_source');
+    } catch (_) {
+      /* no-op */
+    }
+    try {
+      await db.exec(
+        "ALTER TABLE messages ADD CONSTRAINT chk_messages_source CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply'))"
+      );
+      console.log('[db] ensured messages.source check supports auto_reply/ai_reply');
+    } catch (e) {
+      // Engine/tabel mungkin tidak mendukung CHECK dengan cara ini; aman diabaikan.
+      console.log('[db] skip add messages source check:', e.message);
     }
   } catch (e) {
-    // MariaDB lama tidak menegakkan CHECK -> aman diabaikan.
-    console.log('[db] skip migrate messages source check:', e.message);
+    // MariaDB lama / info schema berbeda -> coba replace langsung.
+    try {
+      await db.exec('ALTER TABLE messages DROP CHECK chk_messages_source');
+    } catch (_) {}
+    try {
+      await db.exec(
+        "ALTER TABLE messages ADD CONSTRAINT chk_messages_source CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply'))"
+      );
+      console.log('[db] migrated messages.source check to support auto_reply/ai_reply (fallback)');
+    } catch (e2) {
+      console.log('[db] skip migrate messages source check:', e.message);
+    }
   }
 }
 
