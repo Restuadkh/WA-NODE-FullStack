@@ -65,28 +65,17 @@ async function ensureTopupSchema() {
   }
 }
 
-/** Parse env TOPUP_PACKAGES -> array {quota, price, label}. */
-function getPackages() {
-  const raw = process.env.TOPUP_PACKAGES || '150:25000,500:75000,2000:200000';
-  return raw
-    .split(',')
-    .map((part) => {
-      const [q, p] = String(part).split(':').map((x) => Number(String(x).trim()));
-      if (!Number.isFinite(q) || q <= 0) return null;
-      const price = Number.isFinite(p) ? Math.max(0, Math.round(p)) : 0;
-      return {
-        quota: Math.round(q),
-        price,
-        label: `${q} kuota${price ? ` — Rp ${price.toLocaleString('id-ID')}` : ' — Gratis'}`,
-      };
-    })
-    .filter(Boolean);
+/** Paket top-up (sumber tunggal: app_settings pricing, fallback env TOPUP_PACKAGES). */
+async function getPackages() {
+  const pricingService = require('../pricing/pricingService');
+  return pricingService.getTopupPackages();
 }
 
 /** Info konfigurasi untuk UI member (paket + ketersediaan QRIS). */
-function getConfig() {
+async function getConfig() {
+  const packages = await getPackages();
   return {
-    packages: getPackages(),
+    packages,
     qrisAvailable: Boolean(process.env.QRIS_IMAGE_PATH),
   };
 }
@@ -97,7 +86,7 @@ async function getById(id) {
 
 /** Member membuat permintaan top-up (status awal `pending`). */
 async function createRequest(userId, packageQuota, noteUser) {
-  const pkg = getPackages().find((p) => p.quota === Math.round(Number(packageQuota)));
+  const pkg = (await getPackages()).find((p) => p.quota === Math.round(Number(packageQuota)));
   if (!pkg) throw new ApiError(400, 'INVALID_PACKAGE', 'Paket top-up tidak dikenal.');
 
   // Kunci: 1 user hanya boleh punya 1 top-up aktif (belum selesai).

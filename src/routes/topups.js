@@ -21,7 +21,7 @@ router.get(
   '/config',
   requireAuthOrToken,
   asyncHandler(async (req, res) => {
-    res.json({ item: topupService.getConfig() });
+    res.json({ item: await topupService.getConfig() });
   })
 );
 
@@ -50,7 +50,7 @@ router.get(
     const items = await db
       .prepare('SELECT * FROM quota_topups WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 50')
       .all(req.user.id);
-    res.json({ items, config: topupService.getConfig() });
+    res.json({ items, config: await topupService.getConfig() });
   })
 );
 

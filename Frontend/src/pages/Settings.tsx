@@ -28,6 +28,14 @@ export default function Settings() {
   const [passMsg, setPassMsg] = useState<string | null>(null);
   const [passErr, setPassErr] = useState<string | null>(null);
 
+  // pricing (single source landing + topup)
+  type Plan = { id?: string; name: string; price: string; period: string; quota: number; desc: string; features: string[]; cta: string; highlight?: boolean };
+  type TopupPkg = { quota: number; price: number; label?: string };
+  const [pricing, setPricing] = useState<{ plans: Plan[]; topupPackages: TopupPkg[] } | null>(null);
+  const [savingPricing, setSavingPricing] = useState(false);
+  const [pricingMsg, setPricingMsg] = useState<string | null>(null);
+  const [pricingErr, setPricingErr] = useState<string | null>(null);
+
   async function load() {
     setLoading(true);
     setError(null);
@@ -41,12 +49,19 @@ export default function Settings() {
       setProfileEmail(me.user?.email || '');
       setHealth(healthRes);
       if (me.user?.role === 'admin') {
-        const [retentionRes, backupsRes] = await Promise.all([
+        const [retentionRes, backupsRes, pricingRes] = await Promise.all([
           api<any>('/api/v1/system/retention/status'),
           api<{ items: Backup[] }>('/api/v1/system/backup/list'),
+          api<any>('/api/v1/pricing'),
         ]);
         setRetention(retentionRes);
         setBackups(backupsRes.items);
+        if (pricingRes?.item) {
+          setPricing({
+            plans: Array.isArray(pricingRes.item.plans) ? pricingRes.item.plans : [],
+            topupPackages: Array.isArray(pricingRes.item.topupPackages) ? pricingRes.item.topupPackages : [],
+          });
+        }
       }
     } catch (err: any) {
       setError(err.message);
@@ -289,7 +304,100 @@ async function runRetention() {
               </div>
             )}
 
-            {isAdmin && tab === 'storage' && (
+            {isAdmin && tab === 'pricing' && (
+              <div className="space-y-5">
+                <div className="bg-white border border-orange-100 rounded-3xl p-6 shadow-card">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-bold text-lg">Harga & Paket (Satu Sumber)</h3>
+                      <p className="text-sm text-muted mt-1 max-w-2xl">
+                        Pengaturan ini dipakai <b>landing page</b> (kartu harga) dan <b>paket top-up kuota</b> (halaman Kuota & konfirmasi pembayaran).
+                        Ubah di sini agar harga/isi paket konsisten.
+                      </p>
+                    </div>
+                    <button onClick={savePricing} disabled={savingPricing || !pricing} className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-soft disabled:opacity-60">
+                      {savingPricing ? 'Menyimpan...' : 'Simpan Perubahan'}
+                    </button>
+                  </div>
+                  {pricingErr && <p className="text-sm text-rose-600 mt-3">{pricingErr}</p>}
+                  {pricingMsg && <p className="text-sm text-emerald-600 mt-3">{pricingMsg}</p>}
+                </div>
+
+                <div className="bg-white border border-orange-100 rounded-3xl p-6 shadow-card space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h4 className="font-semibold">Kartu Paket (Landing Page)</h4>
+                      <p className="text-xs text-muted mt-1">Tampil di bagian Harga pada landing page. “Kuota” ditampilkan sebagai pesan/hari.</p>
+                    </div>
+                    <button onClick={addPlan} className="px-3 py-2 rounded-lg border border-orange-200 text-sm font-semibold hover:bg-brand-50">+ Tambah Paket</button>
+                  </div>
+                  <div className="space-y-4">
+                    {(pricing?.plans || []).map((plan, idx) => (
+                      <div key={idx} className="rounded-2xl border border-orange-100 p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-semibold">Paket #{idx + 1}</p>
+                          <div className="flex items-center gap-3">
+                            <label className="flex items-center gap-2 text-xs text-muted">
+                              <input type="checkbox" checked={!!plan.highlight} onChange={(e) => updatePlan(idx, { highlight: e.target.checked })} />
+                              Sorot (Terlaris)
+                            </label>
+                            <button onClick={() => removePlan(idx)} className="text-xs text-rose-600 hover:underline">Hapus</button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                          <label className="block"><span className="text-xs text-muted">Nama</span><input value={plan.name} onChange={(e) => updatePlan(idx, { name: e.target.value })} className="mt-1 w-full rounded-xl border border-orange-100 px-3 py-2 text-sm" /></label>
+                          <label className="block"><span className="text-xs text-muted">Harga tampil</span><input value={plan.price} onChange={(e) => updatePlan(idx, { price: e.target.value })} className="mt-1 w-full rounded-xl border border-orange-100 px-3 py-2 text-sm" placeholder="Rp75rb" /></label>
+                          <label className="block"><span className="text-xs text-muted">Periode</span><input value={plan.period} onChange={(e) => updatePlan(idx, { period: e.target.value })} className="mt-1 w-full rounded-xl border border-orange-100 px-3 py-2 text-sm" placeholder="/bulan" /></label>
+                          <label className="block"><span className="text-xs text-muted">Kuota (pesan/hari)</span><input type="number" value={plan.quota} onChange={(e) => updatePlan(idx, { quota: Number(e.target.value) })} className="mt-1 w-full rounded-xl border border-orange-100 px-3 py-2 text-sm" /></label>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <label className="block"><span className="text-xs text-muted">Deskripsi singkat</span><input value={plan.desc} onChange={(e) => updatePlan(idx, { desc: e.target.value })} className="mt-1 w-full rounded-xl border border-orange-100 px-3 py-2 text-sm" /></label>
+                          <label className="block"><span className="text-xs text-muted">Teks tombol</span><input value={plan.cta} onChange={(e) => updatePlan(idx, { cta: e.target.value })} className="mt-1 w-full rounded-xl border border-orange-100 px-3 py-2 text-sm" /></label>
+                        </div>
+                        <label className="block">
+                          <span className="text-xs text-muted">Fitur (1 baris = 1 fitur)</span>
+                          <textarea value={(plan.features || []).join('\n')} onChange={(e) => updatePlanFeatures(idx, e.target.value)} rows={4} className="mt-1 w-full rounded-xl border border-orange-100 px-3 py-2 text-sm" />
+                        </label>
+                      </div>
+                    ))}
+                    {(!pricing?.plans || pricing.plans.length === 0) && <p className="text-sm text-muted">Belum ada paket.</p>}
+                  </div>
+                </div>
+
+                <div className="bg-white border border-orange-100 rounded-3xl p-6 shadow-card space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h4 className="font-semibold">Paket Top-Up Kuota (QRIS)</h4>
+                      <p className="text-xs text-muted mt-1">Pilihan paket saat member top-up & nominal yang harus dibayar. Ini sumber tunggal (menggantikan env TOPUP_PACKAGES setelah disimpan).</p>
+                    </div>
+                    <button onClick={addTopupPkg} className="px-3 py-2 rounded-lg border border-orange-200 text-sm font-semibold hover:bg-brand-50">+ Tambah Paket Top-Up</button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm">
+                      <thead className="bg-[#FFFBF8] text-left text-xs uppercase text-muted">
+                        <tr><th className="px-4 py-3">Kuota (pesan)</th><th className="px-4 py-3">Harga (Rp)</th><th className="px-4 py-3">Label</th><th className="px-4 py-3">Aksi</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-orange-50">
+                        {(pricing?.topupPackages || []).map((pkg, idx) => (
+                          <tr key={idx}>
+                            <td className="px-4 py-2"><input type="number" min={1} value={pkg.quota} onChange={(e) => updateTopupPkg(idx, { quota: Number(e.target.value) })} className="w-32 rounded-lg border border-orange-100 px-3 py-2 text-sm" /></td>
+                            <td className="px-4 py-2"><input type="number" min={0} value={pkg.price} onChange={(e) => updateTopupPkg(idx, { price: Number(e.target.value) })} className="w-40 rounded-lg border border-orange-100 px-3 py-2 text-sm" /></td>
+                            <td className="px-4 py-2 text-muted text-xs">{pkg.quota} kuota{Number(pkg.price) ? ` — Rp ${Number(pkg.price).toLocaleString('id-ID')}` : ' — Gratis'}</td>
+                            <td className="px-4 py-2"><button onClick={() => removeTopupPkg(idx)} className="text-xs text-rose-600 hover:underline">Hapus</button></td>
+                          </tr>
+                        ))}
+                        {(!pricing?.topupPackages || pricing.topupPackages.length === 0) && (
+                          <tr><td colSpan={4} className="px-4 py-4 text-sm text-muted">Belum ada paket top-up.</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-xs text-muted">Catatan: gambar QRIS tetap diatur lewat env <code>QRIS_IMAGE_PATH</code>. Simpan setelah mengubah agar landing & halaman top-up ikut berubah.</p>
+                </div>
+              </div>
+            )}
+
+{isAdmin && tab === 'storage' && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <div className="bg-white border border-orange-100 rounded-3xl p-6 shadow-card space-y-4">
                   <h3 className="font-bold text-lg">Retensi Data</h3>

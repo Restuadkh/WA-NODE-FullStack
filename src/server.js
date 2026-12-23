@@ -24,6 +24,7 @@ const blastRouter = require('./routes/blast');
 const jobsRouter = require('./routes/jobs');
 const quotaRouter = require('./routes/quota');
 const topupsRouter = require('./routes/topups');
+const pricingRouter = require('./routes/pricing');
 const autoreplyRouter = require('./routes/autoreply');
 const { startMessageWorker } = require('./services/messages/messageQueue');
 const { startBlastScheduler } = require('./services/blast/blastService');
@@ -59,6 +60,7 @@ function createApp() {
   app.use('/api/v1/jobs', jobsRouter);
   app.use('/api/v1/quota', quotaRouter);
   app.use('/api/v1/topups', topupsRouter);
+  app.use('/api/v1/pricing', pricingRouter);
   app.use('/api/v1', autoreplyRouter);
 
   app.use(notFound);
@@ -92,6 +94,7 @@ if (require.main === module) {
       const quotaService = require('./services/quota/quotaService');
       await quotaService.ensureQuotaSchema();
       await require('./services/quota/topupService').ensureTopupSchema();
+      await require('./services/pricing/pricingService').ensurePricingSchema();
       await require('./services/autoreply/autoReplyService').ensureAutoReplySchema();
       await require('./services/autoreply/aiService').ensureAiSchema();
       await require('./services/autoreply/aiService').ensureCooldownColumn();

@@ -1,6 +1,25 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getToken } from '../lib/api';
+
+type Plan = {
+  id?: string;
+  name: string;
+  price: string;
+  period: string;
+  quota: number;
+  desc: string;
+  features: string[];
+  cta: string;
+  highlight?: boolean;
+};
+
+const DEFAULT_PLANS: Plan[] = [
+  { name: 'Gratis', price: 'Rp0', period: '/selamanya', quota: 25, desc: 'Coba dulu, rasakan manfaatnya.', features: ['1 device', 'Kuota 25 blast/API', 'Riwayat pesan', 'Webhook dasar'], cta: 'Mulai Gratis', highlight: false },
+  { name: 'Starter', price: 'Rp25rb', period: '/bulan', quota: 150, desc: 'Untuk usaha kecil yang mulai serius.', features: ['2 device', 'Kuota 150/hari', 'Blast bertahap + jeda acak', 'Riwayat pesan 30 hari', 'Dukungan prioritas'], cta: 'Pilih Starter', highlight: false },
+  { name: 'Pro', price: 'Rp75rb', period: '/bulan', quota: 500, desc: 'Paling laris untuk toko online & reseller.', features: ['5 device', 'Kuota 500/hari', 'REST API penuh', 'Auto-reply keyword', 'Webhook 2 endpoint', 'Export CSV riwayat', 'Dukungan prioritas'], cta: 'Pilih Pro', highlight: true },
+  { name: 'Business', price: 'Rp200rb', period: '/bulan', quota: 2000, desc: 'Untuk operasional skala besar.', features: ['10 device', 'Kuota 2000/hari', 'API + webhook tanpa batas', 'Auto-reply keyword tanpa batas', 'Export CSV riwayat', 'Onboarding & pendampingan'], cta: 'Hubungi Kami', highlight: false },
+];
 
 const features = [
   {
@@ -83,64 +102,6 @@ const features = [
   }
 ];
 
-const plans = [
-  {
-    name: 'Gratis',
-    price: 'Rp0',
-    period: '/selamanya',
-    quota: 25,
-    desc: 'Coba dulu, rasakan manfaatnya.',
-    features: ['1 device', 'Kuota 25 blast/API', 'Riwayat pesan', 'Webhook dasar'],
-    cta: 'Mulai Gratis',
-    highlight: false
-  },
-  {
-    name: 'Starter',
-    price: 'Rp25rb',
-    period: '/bulan',
-    quota: 150,
-    desc: 'Untuk usaha kecil yang mulai serius.',
-    features: ['2 device', 'Kuota 150/hari', 'Blast bertahap + jeda acak', 'Riwayat pesan 30 hari', 'Dukungan prioritas'],
-    cta: 'Pilih Starter',
-    highlight: false
-  },
-  {
-    name: 'Pro',
-    price: 'Rp75rb',
-    period: '/bulan',
-    quota: 500,
-    desc: 'Paling laris untuk toko online & reseller.',
-    features: [
-      '5 device',
-      'Kuota 500/hari',
-      'REST API penuh',
-      'Auto-reply keyword',
-      'Webhook 2 endpoint',
-      'Export CSV riwayat',
-      'Dukungan prioritas'
-    ],
-    cta: 'Pilih Pro',
-    highlight: true
-  },
-  {
-    name: 'Business',
-    price: 'Rp200rb',
-    period: '/bulan',
-    quota: 2000,
-    desc: 'Untuk operasional skala besar.',
-    features: [
-      '10 device',
-      'Kuota 2000/hari',
-      'API + webhook tanpa batas',
-      'Auto-reply keyword tanpa batas',
-      'Export CSV riwayat',
-      'Onboarding & pendampingan'
-    ],
-    cta: 'Hubungi Kami',
-    highlight: false
-  }
-];
-
 const tos = [
   'Layanan hanya boleh digunakan untuk komunikasi bisnis yang sah: konfirmasi order, notifikasi transaksi, layanan pelanggan, dan promosi kepada pelanggan yang mengenal bisnis Anda.',
   'Dilarang keras menggunakan layanan untuk spam, penipuan, hoaks, phishing, konten SARA, atau pelanggaran hukum lainnya (termasuk UU ITE).',
@@ -164,6 +125,7 @@ function DashboardLink({ className, children }: { className?: string; children: 
 
 export default function Landing() {
   const navigate = useNavigate();
+  const [plans, setPlans] = useState<Plan[]>(DEFAULT_PLANS);
   // Google redirect kembali ke root (/?code=...) -> teruskan ke /login untuk ditukar jadi token.
   useEffect(() => {
     const qs = window.location.search;
@@ -171,6 +133,21 @@ export default function Landing() {
       navigate('/login' + qs + window.location.hash, { replace: true });
     }
   }, [navigate]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch('/api/v1/pricing');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data?.item?.plans) && data.item.plans.length) {
+          setPlans(data.item.plans);
+        }
+      } catch {
+        /* fallback to defaults */
+      }
+    })();
+  }, []);
   return (
     <div className="min-h-[100dvh] bg-[#FFF8F3] text-ink">
       {/* Nav */}
