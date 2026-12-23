@@ -47,16 +47,21 @@ export default function Login() {
         setGoogleLoading(true);
         setError(null);
         try {
-          const redirectUri = `${window.location.origin}${window.location.pathname}`;
+          // redirectUri HARUS sama persis dengan yang dipakai saat minta code
+          const redirectUri =
+            sessionStorage.getItem('google_redirect_uri') ||
+            `${window.location.origin}${window.location.pathname}`;
           const data = await api<LoginResponse>('/api/v1/auth/google/exchange', {
             method: 'POST',
             body: JSON.stringify({ code, redirectUri }),
           });
           setToken(data.token);
+          sessionStorage.removeItem('google_redirect_uri');
           window.history.replaceState({}, '', window.location.pathname);
           navigate('/app', { replace: true });
         } catch (err: any) {
           setError(err.message || 'Login Google gagal');
+          sessionStorage.removeItem('google_redirect_uri');
           window.history.replaceState({}, '', window.location.pathname);
         } finally {
           setGoogleLoading(false);
@@ -70,7 +75,8 @@ export default function Login() {
     setError(null);
     try {
       const data = await api<GoogleUrlResponse>('/api/v1/auth/google/url');
-      // simpan redirectUri agar konsisten (server yang tentukan)
+      // simpan redirectUri dari server agar exchange pakai nilai yang sama persis
+      sessionStorage.setItem('google_redirect_uri', data.redirectUri || '');
       window.location.href = data.url;
     } catch (err: any) {
       setError(err.message || 'Google login belum dikonfigurasi.');
