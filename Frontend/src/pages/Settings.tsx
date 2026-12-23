@@ -106,6 +106,65 @@ export default function Settings() {
     } finally { setSavingPass(false); }
   }
 
+  async function savePricing() {
+    if (!pricing) return;
+    setSavingPricing(true); setPricingErr(null); setPricingMsg(null);
+    try {
+      const res = await api<any>('/api/v1/pricing', {
+        method: 'PUT',
+        body: JSON.stringify({
+          plans: pricing.plans,
+          topupPackages: pricing.topupPackages.map((p) => ({ quota: Number(p.quota) || 0, price: Number(p.price) || 0 })),
+        }),
+      });
+      if (res?.item) {
+        setPricing({ plans: res.item.plans || [], topupPackages: res.item.topupPackages || [] });
+      }
+      setPricingMsg('Harga & paket berhasil disimpan. Landing page dan top-up akan mengikuti pengaturan ini.');
+    } catch (err: any) {
+      setPricingErr(err.message);
+    } finally {
+      setSavingPricing(false);
+    }
+  }
+
+  function updatePlan(idx: number, patch: any) {
+    setPricing((prev) => {
+      if (!prev) return prev;
+      const plans = prev.plans.map((p, i) => (i === idx ? { ...p, ...patch } : p));
+      return { ...prev, plans };
+    });
+  }
+  function updatePlanFeatures(idx: number, text: string) {
+    const features = text.split('\n').map((f) => f.trim()).filter(Boolean);
+    updatePlan(idx, { features });
+  }
+  function addPlan() {
+    setPricing((prev) => {
+      const base = prev || { plans: [], topupPackages: [] };
+      return { ...base, plans: [...base.plans, { name: 'Paket Baru', price: 'Rp0', period: '/bulan', quota: 0, desc: '', features: [], cta: 'Pilih Paket', highlight: false }] };
+    });
+  }
+  function removePlan(idx: number) {
+    setPricing((prev) => (prev ? { ...prev, plans: prev.plans.filter((_, i) => i !== idx) } : prev));
+  }
+  function addTopupPkg() {
+    setPricing((prev) => {
+      const base = prev || { plans: [], topupPackages: [] };
+      return { ...base, topupPackages: [...base.topupPackages, { quota: 100, price: 10000 }] };
+    });
+  }
+  function updateTopupPkg(idx: number, patch: any) {
+    setPricing((prev) => {
+      if (!prev) return prev;
+      const topupPackages = prev.topupPackages.map((p, i) => (i === idx ? { ...p, ...patch } : p));
+      return { ...prev, topupPackages };
+    });
+  }
+  function removeTopupPkg(idx: number) {
+    setPricing((prev) => (prev ? { ...prev, topupPackages: prev.topupPackages.filter((_, i) => i !== idx) } : prev));
+  }
+
 async function runRetention() {
     setError(null);
     try {
