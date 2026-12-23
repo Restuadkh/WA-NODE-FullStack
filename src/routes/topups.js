@@ -76,6 +76,16 @@ router.post(
   })
 );
 
+/** Member membatalkan top-up miliknya sendiri (belum diproses admin). */
+router.post(
+  '/:id/cancel',
+  requireAuthOrToken,
+  asyncHandler(async (req, res) => {
+    const item = await topupService.cancel(req.user.id, req.params.id);
+    res.json({ item });
+  })
+);
+
 // ---- Admin ----
 
 /** Lihat screenshot bukti bayar (admin). */

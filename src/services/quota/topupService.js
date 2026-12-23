@@ -99,6 +99,26 @@ async function getById(id) {
 async function createRequest(userId, packageQuota, noteUser) {
   const pkg = getPackages().find((p) => p.quota === Math.round(Number(packageQuota)));
   if (!pkg) throw new ApiError(400, 'INVALID_PACKAGE', 'Paket top-up tidak dikenal.');
+
+  // Kunci: 1 user hanya boleh punya 1 top-up aktif (belum selesai).
+  // Ini mencegah dobel request saat refresh/klik ulang, dan memaksa alur
+  // diselesaikan (upload bukti) atau dibatalkan dulu.
+  const active = await db
+    .prepare(
+      `SELECT * FROM quota_topups
+       WHERE user_id = ? AND status IN ('pending', 'waiting_confirmation')
+       ORDER BY created_at DESC, id DESC LIMIT 1`
+    )
+    .get(String(userId));
+  if (active) {
+    throw new ApiError(
+      409,
+      'TOPUP_IN_PROGRESS',
+      'Masih ada top-up yang belum selesai. Lanjutkan pembayaran atau batalkan dulu.',
+      { topup: active }
+    );
+  }
+
   const id = newId('tp');
   await db
     .prepare(
@@ -180,6 +200,26 @@ async function reject(topupId, adminUserId, noteAdmin) {
   return getById(topupId);
 }
 
+/**
+ * Member membatalkan permintaan top-up miliknya sendiri.
+ * Hanya boleh saat masih pending/waiting_confirmation (belum diproses admin).
+ */
+async function cancel(userId, topupId) {
+  const row = await getById(topupId);
+  if (!row || row.user_id !== String(userId)) {
+    throw new ApiError(404, 'NOT_FOUND', 'Permintaan top-up tidak ditemukan.');
+  }
+  if (!['pending', 'waiting_confirmation'].includes(row.status)) {
+    throw new ApiError(409, 'INVALID_STATUS', 'Permintaan ini sudah diproses admin dan tidak bisa dibatalkan.');
+  }
+  await db
+    .prepare(
+      `UPDATE quota_topups SET status = 'cancelled', note_admin = ?, reviewed_at = ${NOW_SQL}, updated_at = ${NOW_SQL} WHERE id = ?`
+    )
+    .run('Dibatalkan oleh pengguna', topupId);
+  return getById(topupId);
+}
+
 module.exports = {
   ensureTopupSchema,
   getPackages,
@@ -189,4 +229,5 @@ module.exports = {
   uploadProof,
   approve,
   reject,
+  cancel,
 };

@@ -25,7 +25,7 @@ type TopupItem = {
   id: string;
   package_quota: number;
   price: number;
-  status: 'pending' | 'waiting_confirmation' | 'approved' | 'rejected';
+  status: 'pending' | 'waiting_confirmation' | 'approved' | 'rejected' | 'cancelled';
   note_admin: string | null;
   created_at: string;
 };
@@ -55,6 +55,7 @@ const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
   waiting_confirmation: { text: 'Menunggu Konfirmasi', cls: 'bg-sky-50 text-sky-700' },
   approved: { text: 'Disetujui', cls: 'bg-emerald-50 text-emerald-600' },
   rejected: { text: 'Ditolak', cls: 'bg-rose-50 text-rose-600' },
+  cancelled: { text: 'Dibatalkan', cls: 'bg-gray-100 text-gray-600' },
 };
 
 function rupiah(n: number) {
@@ -74,7 +75,10 @@ export default function Quota() {
   const [flow, setFlow] = useState<{ step: 'pick' | 'pay'; pkg?: Pkg; topupId?: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  async function load() {
+  // top-up yang belum selesai milik user (maks 1 karena di-lock server-side)
+  const activeTopup = topups.find((t) => t.status === 'pending' || t.status === 'waiting_confirmation') || null;
+
+  async function load(openActive = false) {
     setLoading(true);
     setError(null);
     try {
@@ -86,9 +90,24 @@ export default function Quota() {
       ]);
       setSummary(s.item);
       setHistory(h.items || []);
-      setPackages(cfg.item?.packages || []);
+      const pkgs = cfg.item?.packages || [];
+      setPackages(pkgs);
       setQrisAvailable(Boolean(cfg.item?.qrisAvailable));
-      setTopups(t.items || []);
+      const list = t.items || [];
+      setTopups(list);
+
+      // Otomatis pulihkan alur jika ada top-up yang belum selesai (mis. habis refresh).
+      if (openActive) {
+        const active = list.find((x: TopupItem) => x.status === 'pending' || x.status === 'waiting_confirmation');
+        if (active) {
+          const pkg = pkgs.find((p: Pkg) => p.quota === active.package_quota) || {
+            quota: active.package_quota,
+            price: active.price,
+            label: `${active.package_quota} kuota`,
+          };
+          setFlow({ step: 'pay', pkg, topupId: active.id });
+        }
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -97,7 +116,7 @@ export default function Quota() {
   }
 
   useEffect(() => {
-    load();
+    load(true);
   }, []);
 
   async function createRequest(pkg: Pkg) {
@@ -109,6 +128,43 @@ export default function Quota() {
         body: JSON.stringify({ packageQuota: pkg.quota }),
       });
       setFlow({ step: 'pay', pkg, topupId: res.item.id });
+      await load();
+    } catch (err: any) {
+      // Kalau server menolak karena masih ada top-up aktif, pulihkan alur ke top-up itu.
+      if (err?.code === 'TOPUP_IN_PROGRESS' && err?.details?.topup) {
+        const t = err.details.topup as TopupItem;
+        const p = packages.find((x) => x.quota === t.package_quota) || {
+          quota: t.package_quota,
+          price: t.price,
+          label: `${t.package_quota} kuota`,
+        };
+        setFlow({ step: 'pay', pkg: p, topupId: t.id });
+        await load();
+      } else {
+        setError(err.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function resumeTopup(t: TopupItem) {
+    const pkg = packages.find((p) => p.quota === t.package_quota) || {
+      quota: t.package_quota,
+      price: t.price,
+      label: `${t.package_quota} kuota`,
+    };
+    setFlow({ step: 'pay', pkg, topupId: t.id });
+    setError(null);
+  }
+
+  async function cancelTopup(id: string) {
+    if (!confirm('Batalkan top-up ini? Anda bisa membuat permintaan baru setelah dibatalkan.')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/v1/topups/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+      setFlow(null);
       await load();
     } catch (err: any) {
       setError(err.message);
@@ -152,19 +208,19 @@ export default function Quota() {
     <div className="p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
       <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
-          <p className="text-sm text-muted">Saldo & pemakaian</p>
+          <p className="text-sm text-muted">Saldo &amp; pemakaian</p>
           <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">Kuota Saya</h1>
           <p className="text-sm text-muted mt-1 max-w-2xl">
             Kuota dipakai untuk kirim blast dan pesan via API. Pesan yang diketik manual di WhatsApp tidak terpotong.
           </p>
         </div>
         <button
-          onClick={() => setFlow({ step: 'pick' })}
-          disabled={!qrisAvailable || packages.length === 0}
+          onClick={() => (activeTopup ? resumeTopup(activeTopup) : setFlow({ step: 'pick' }))}
+          disabled={!qrisAvailable || packages.length === 0 || busy}
           className="shrink-0 px-5 py-3 rounded-2xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold shadow-soft transition"
-          title={!qrisAvailable ? 'Top-up belum tersedia' : ''}
+          title={!qrisAvailable ? 'Top-up belum tersedia' : activeTopup ? 'Selesaikan top-up yang sedang berjalan' : ''}
         >
-          + Top Up Kuota
+          {activeTopup ? 'Lanjutkan Pembayaran' : '+ Top Up Kuota'}
         </button>
       </header>
 
@@ -173,6 +229,38 @@ export default function Quota() {
 
       {!loading && summary && (
         <>
+          {/* ===== Banner top-up belum selesai (lock) ===== */}
+          {activeTopup && !flow && (
+            <section className="bg-amber-50 rounded-2xl border border-amber-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+              <div className="min-w-0">
+                <p className="font-bold text-amber-900">
+                  Top-up belum selesai — +{activeTopup.package_quota} kuota ({rupiah(activeTopup.price)})
+                </p>
+                <p className="text-sm text-amber-800 mt-0.5">
+                  {activeTopup.status === 'waiting_confirmation'
+                    ? 'Bukti pembayaran sudah dikirim dan sedang menunggu konfirmasi admin. Jika salah, Anda bisa upload ulang bukti, atau batalkan untuk membuat permintaan baru.'
+                    : 'Anda sudah memilih paket tapi belum mengirim bukti pembayaran. Selesaikan pembayaran atau batalkan dulu sebelum membuat top-up baru.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => resumeTopup(activeTopup)}
+                  disabled={busy}
+                  className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold disabled:opacity-60"
+                >
+                  Lanjutkan
+                </button>
+                <button
+                  onClick={() => cancelTopup(activeTopup.id)}
+                  disabled={busy}
+                  className="px-4 py-2.5 rounded-xl border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 text-sm font-semibold disabled:opacity-60"
+                >
+                  Batalkan
+                </button>
+              </div>
+            </section>
+          )}
+
           {/* ===== Panel alur top-up ===== */}
           {flow && (
             <section className="bg-white rounded-2xl sm:rounded-3xl border-2 border-brand-300 shadow-soft p-4 sm:p-6 space-y-4">
@@ -181,36 +269,60 @@ export default function Quota() {
                   <div className="flex items-center justify-between">
                     <h2 className="font-bold text-lg">Pilih Paket Top-Up</h2>
                     <button onClick={() => setFlow(null)} className="text-xs text-muted hover:text-ink">
-                      Tutup ✕
+                      Tutup
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {packages.map((p) => (
-                      <button
-                        key={p.quota}
-                        disabled={busy}
-                        onClick={() => createRequest(p)}
-                        className="text-left rounded-2xl border border-orange-100 bg-[#FFFBF8] hover:border-brand-400 hover:bg-brand-50/50 transition p-4 disabled:opacity-60"
-                      >
-                        <p className="text-xl font-extrabold text-brand-600">+{p.quota}</p>
-                        <p className="text-xs text-muted">kuota</p>
-                        <p className="mt-2 font-bold text-sm">{rupiah(p.price)}</p>
-                        <p className="mt-2 text-[11px] text-muted">
-                          Bayar via QRIS → upload bukti → admin konfirmasi
-                        </p>
-                      </button>
-                    ))}
-                  </div>
+                  {activeTopup ? (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
+                      Masih ada top-up yang belum selesai. Lanjutkan atau batalkan dulu sebelum memilih paket baru.
+                      <div className="mt-2 flex gap-2">
+                        <button onClick={() => resumeTopup(activeTopup)} className="px-3 py-1.5 rounded-lg bg-brand-500 text-white text-xs font-semibold">Lanjutkan</button>
+                        <button onClick={() => cancelTopup(activeTopup.id)} className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-semibold">Batalkan</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {packages.map((p) => (
+                        <button
+                          key={p.quota}
+                          disabled={busy}
+                          onClick={() => createRequest(p)}
+                          className="text-left rounded-2xl border border-orange-100 bg-[#FFFBF8] hover:border-brand-400 hover:bg-brand-50/50 transition p-4 disabled:opacity-60"
+                        >
+                          <p className="text-xl font-extrabold text-brand-600">+{p.quota}</p>
+                          <p className="text-xs text-muted">kuota</p>
+                          <p className="mt-2 font-bold text-sm">{rupiah(p.price)}</p>
+                          <p className="mt-2 text-[11px] text-muted">
+                            Bayar via QRIS, upload bukti, lalu admin konfirmasi
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
 
               {flow.step === 'pay' && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-bold text-lg">Bayar & Kirim Bukti</h2>
-                    <button onClick={() => setFlow(null)} className="text-xs text-muted hover:text-ink">
-                      Tutup ✕
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-bold text-lg">Bayar &amp; Kirim Bukti</h2>
+                      {activeTopup?.status === 'waiting_confirmation' && (
+                        <p className="text-xs text-amber-700 mt-0.5">Bukti sudah dikirim — menunggu konfirmasi admin. Anda bisa upload ulang jika bukti salah.</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {flow.topupId && (
+                        <button
+                          onClick={() => cancelTopup(flow.topupId!)}
+                          disabled={busy}
+                          className="text-xs px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+                        >
+                          Batalkan top-up
+                        </button>
+                      )}
+                      <button onClick={() => setFlow(null)} className="text-xs text-muted hover:text-ink">Tutup</button>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-start">
                     <div className="text-center space-y-3">
