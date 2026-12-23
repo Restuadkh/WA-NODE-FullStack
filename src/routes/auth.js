@@ -26,7 +26,7 @@ function googleConfig() {
   const clientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
   const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || '').trim();
   const redirectUri = String(
-    process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5173/auth/google/callback'
+    process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5173'
   ).trim();
   const frontendUrl = String(process.env.FRONTEND_URL || 'http://localhost:5173').trim();
   const autoApprove = String(process.env.GOOGLE_AUTO_APPROVE ?? '1') !== '0';

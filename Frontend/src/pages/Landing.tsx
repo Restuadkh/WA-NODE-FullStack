@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { getToken } from '../lib/api';
 
 const features = [
@@ -162,6 +163,14 @@ function DashboardLink({ className, children }: { className?: string; children: 
 }
 
 export default function Landing() {
+  const navigate = useNavigate();
+  // Google redirect kembali ke root (/?code=...) -> teruskan ke /login untuk ditukar jadi token.
+  useEffect(() => {
+    const qs = window.location.search;
+    if (qs.includes('code=') || qs.includes('google_error=')) {
+      navigate('/login' + qs + window.location.hash, { replace: true });
+    }
+  }, [navigate]);
   return (
     <div className="min-h-[100dvh] bg-[#FFF8F3] text-ink">
       {/* Nav */}

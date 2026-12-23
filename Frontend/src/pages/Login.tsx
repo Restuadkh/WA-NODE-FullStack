@@ -50,7 +50,7 @@ export default function Login() {
           // redirectUri HARUS sama persis dengan yang dipakai saat minta code
           const redirectUri =
             sessionStorage.getItem('google_redirect_uri') ||
-            `${window.location.origin}${window.location.pathname}`;
+            `${window.location.origin}`; // default cocok untuk GOOGLE_REDIRECT_URI=http://localhost:5173
           const data = await api<LoginResponse>('/api/v1/auth/google/exchange', {
             method: 'POST',
             body: JSON.stringify({ code, redirectUri }),
