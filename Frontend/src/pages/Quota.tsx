@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, API_BASE_URL } from '../lib/api';
+import { api, API_BASE_URL, getToken } from '../lib/api';
 
 type Summary = {
   balance: number;
@@ -200,7 +200,7 @@ export default function Quota() {
     }
   }
 
-  const qrUrl = flow?.topupId ? `${API_BASE_URL}/api/v1/topups/qris-image` : null;
+  const qrUrl = flow?.topupId ? `${API_BASE_URL}/api/v1/topups/qris-image?token=${encodeURIComponent(getToken() || '')}` : null;
 
   const pct = summary && summary.daily > 0 ? Math.min(100, Math.round((summary.usedToday / summary.daily) * 100)) : null;
 

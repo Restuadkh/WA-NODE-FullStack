@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, API_BASE_URL } from '../lib/api';
+import { api, API_BASE_URL, getToken } from '../lib/api';
 
 type User = {
   id: string;
@@ -386,7 +386,7 @@ export default function UserManagement() {
                     <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${st.cls}`}>{st.text}</span>
                     {t.proof_path && (
                       <button
-                        onClick={() => setProofUrl(`${API_BASE_URL}/api/v1/topups/${t.id}/proof-image`)}
+                        onClick={() => setProofUrl(`${API_BASE_URL}/api/v1/topups/${t.id}/proof-image?token=${encodeURIComponent(getToken() || '')}`)}
                         className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100"
                       >
                         Lihat Bukti
