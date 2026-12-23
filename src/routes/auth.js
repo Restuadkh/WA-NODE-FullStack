@@ -3,7 +3,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { db } = require('../db');
+const { db, NOW_SQL } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { loginLimiter } = require('../middleware/security');
 const { ApiError, asyncHandler } = require('../utils/errors');
@@ -331,8 +331,121 @@ router.post('/logout', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-router.get('/me', requireAuth, (req, res) => {
-  res.json({ user: req.user });
-});
+router.get(
+  '/me',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const row = await db
+      .prepare('SELECT id, name, email, role, status, password_hash FROM users WHERE id = ?')
+      .get(req.user.id);
+    if (!row) throw new ApiError(404, 'USER_NOT_FOUND', 'User tidak ditemukan.');
+    res.json({
+      user: {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        role: row.role,
+        status: row.status,
+        hasPassword: Boolean(row.password_hash && String(row.password_hash).trim()),
+      },
+    });
+  })
+);
+
+/** Update profil sendiri (nama/email). Email tidak bisa diubah untuk akun Google-only. */
+router.put(
+  '/me',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const row = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+    if (!row) throw new ApiError(404, 'USER_NOT_FOUND', 'User tidak ditemukan.');
+
+    const name = String(req.body?.name ?? row.name).trim();
+    const requestedEmail = String(req.body?.email ?? row.email).toLowerCase().trim();
+    const hasPassword = Boolean(row.password_hash && String(row.password_hash).trim());
+
+    if (!name || !requestedEmail) {
+      throw new ApiError(400, 'INVALID_PAYLOAD', 'Nama dan email wajib diisi.');
+    }
+
+    // Akun Google-only (tanpa password lokal) tidak boleh ganti email agar tidak terkunci.
+    let email = row.email;
+    if (requestedEmail !== String(row.email).toLowerCase()) {
+      if (!hasPassword) {
+        throw new ApiError(
+          400,
+          'EMAIL_LOCKED',
+          'Akun yang login dengan Google tidak bisa mengubah email. Setel password dulu jika perlu.'
+        );
+      }
+      const exists = await db.prepare('SELECT id FROM users WHERE email = ? AND id != ?').get(requestedEmail, row.id);
+      if (exists) throw new ApiError(409, 'EMAIL_CONFLICT', 'Email sudah dipakai akun lain.');
+      email = requestedEmail;
+    }
+
+    await db
+      .prepare(`UPDATE users SET name = ?, email = ?, updated_at = ${NOW_SQL} WHERE id = ?`)
+      .run(name, email, row.id);
+
+    await logAudit({
+      userId: row.id,
+      action: 'user.self_update',
+      detail: { name, emailChanged: email !== row.email },
+      ip: req.ip,
+    });
+
+    const fresh = await db
+      .prepare('SELECT id, name, email, role, status, password_hash FROM users WHERE id = ?')
+      .get(row.id);
+    res.json({
+      item: {
+        id: fresh.id,
+        name: fresh.name,
+        email: fresh.email,
+        role: fresh.role,
+        status: fresh.status,
+        hasPassword: Boolean(fresh.password_hash && String(fresh.password_hash).trim()),
+      },
+    });
+  })
+);
+
+/** Ganti/set password sendiri. Akun Google-only boleh set password tanpa password lama. */
+router.put(
+  '/me/password',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const row = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+    if (!row) throw new ApiError(404, 'USER_NOT_FOUND', 'User tidak ditemukan.');
+
+    const currentPassword = String(req.body?.currentPassword || '');
+    const newPassword = String(req.body?.newPassword || '');
+    const hasPassword = Boolean(row.password_hash && String(row.password_hash).trim());
+
+    if (newPassword.length < 6) {
+      throw new ApiError(400, 'INVALID_PAYLOAD', 'Password baru minimal 6 karakter.');
+    }
+    if (hasPassword) {
+      if (!currentPassword) {
+        throw new ApiError(400, 'INVALID_PAYLOAD', 'Password saat ini wajib diisi.');
+      }
+      if (!bcrypt.compareSync(currentPassword, row.password_hash)) {
+        throw new ApiError(400, 'INVALID_PASSWORD', 'Password saat ini salah.');
+      }
+    }
+
+    const hash = bcrypt.hashSync(newPassword, 10);
+    await db.prepare(`UPDATE users SET password_hash = ?, updated_at = ${NOW_SQL} WHERE id = ?`).run(hash, row.id);
+
+    await logAudit({
+      userId: row.id,
+      action: hasPassword ? 'user.password_change' : 'user.password_set',
+      detail: { via: hasPassword ? 'change' : 'set_initial' },
+      ip: req.ip,
+    });
+
+    res.json({ ok: true, message: hasPassword ? 'Password berhasil diubah.' : 'Password berhasil disetel. Sekarang Anda bisa login dengan email & password.' });
+  })
+);
 
 module.exports = router;

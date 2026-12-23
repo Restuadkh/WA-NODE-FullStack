@@ -16,20 +16,38 @@ export default function Settings() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+    const [profileName, setProfileName] = useState('');
+  const [profileEmail, setProfileEmail] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const [profileErr, setProfileErr] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPass, setSavingPass] = useState(false);
+  const [passMsg, setPassMsg] = useState<string | null>(null);
+  const [passErr, setPassErr] = useState<string | null>(null);
+
   async function load() {
     setLoading(true);
     setError(null);
     try {
-      const [me, retention, backups, health] = await Promise.all([
+      const [me, healthRes] = await Promise.all([
         api<any>('/api/v1/auth/me'),
-        api<any>('/api/v1/system/retention/status'),
-        api<{ items: Backup[] }>('/api/v1/system/backup/list'),
-        api<any>('/api/v1/health')
+        api<any>('/api/v1/health'),
       ]);
       setUser(me.user);
-      setRetention(retention);
-      setBackups(backups.items);
-      setHealth(health);
+      setProfileName(me.user?.name || '');
+      setProfileEmail(me.user?.email || '');
+      setHealth(healthRes);
+      if (me.user?.role === 'admin') {
+        const [retentionRes, backupsRes] = await Promise.all([
+          api<any>('/api/v1/system/retention/status'),
+          api<{ items: Backup[] }>('/api/v1/system/backup/list'),
+        ]);
+        setRetention(retentionRes);
+        setBackups(backupsRes.items);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -37,11 +55,43 @@ export default function Settings() {
     }
   }
 
-  useEffect(() => {
-    load();
-  }, []);
+  useEffect(() => { load(); }, []);
 
-  async function runRetention() {
+  async function saveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingProfile(true); setProfileErr(null); setProfileMsg(null);
+    try {
+      const res = await api<{ item: any }>('/api/v1/auth/me', {
+        method: 'PUT',
+        body: JSON.stringify({ name: profileName, email: profileEmail }),
+      });
+      setUser((u: any) => ({ ...u, ...res.item }));
+      setProfileMsg('Profil berhasil disimpan.');
+    } catch (err: any) {
+      setProfileErr(err.message);
+    } finally { setSavingProfile(false); }
+  }
+
+  async function savePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPassErr(null); setPassMsg(null);
+    if (newPassword.length < 6) return setPassErr('Password baru minimal 6 karakter.');
+    if (newPassword !== confirmPassword) return setPassErr('Konfirmasi password tidak sama.');
+    setSavingPass(true);
+    try {
+      const res = await api<{ message: string }>('/api/v1/auth/me/password', {
+        method: 'PUT',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      setPassMsg(res.message || 'Password berhasil disimpan.');
+      setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
+      setUser((u: any) => ({ ...u, hasPassword: true }));
+    } catch (err: any) {
+      setPassErr(err.message);
+    } finally { setSavingPass(false); }
+  }
+
+async function runRetention() {
     setError(null);
     try {
       await api('/api/v1/system/retention/run', { method: 'POST', body: '{}' });
@@ -100,59 +150,120 @@ export default function Settings() {
           <div className="p-6 space-y-6">
             {tab === 'profile' && (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                <div className="lg:col-span-2 bg-white border border-orange-100 rounded-3xl p-5 shadow-card">
-                  <h2 className="font-bold text-lg">Profil Admin</h2>
-                  <p className="text-sm text-muted mt-1 mb-5">Data akun yang sedang login.</p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <label className="block">
-                      <span className="text-sm font-semibold">Nama</span>
-                      <input
-                        value={user?.name || ''}
-                        onChange={(e) => setUser({ ...user, name: e.target.value })}
-                        placeholder="Nama lengkap"
-                        className="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-sm font-semibold">Email</span>
-                      <input
-                        value={user?.email || ''}
-                        onChange={(e) => setUser({ ...user, email: e.target.value })}
-                        placeholder="nama@email.com"
-                        className="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-sm font-semibold">Password baru</span>
-                      <input
-                        type="password"
-                        className="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"
-                        placeholder="Isi jika ingin mengganti password"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-sm font-semibold">Konfirmasi password</span>
-                      <input
-                        type="password"
-                        className="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"
-                        placeholder="Ulangi password baru"
-                      />
-                    </label>
-                  </div>
+                <div className="lg:col-span-2 space-y-5">
+                  <form onSubmit={saveProfile} className="bg-white border border-orange-100 rounded-3xl p-5 shadow-card">
+                    <h2 className="font-bold text-lg">Profil</h2>
+                    <p className="text-sm text-muted mt-1 mb-5">Data akun yang sedang login.</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <label className="block">
+                        <span className="text-sm font-semibold">Nama</span>
+                        <input
+                          value={profileName}
+                          onChange={(e) => setProfileName(e.target.value)}
+                          placeholder="Nama lengkap"
+                          className="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"
+                          required
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-sm font-semibold">Email</span>
+                        <input
+                          type="email"
+                          value={profileEmail}
+                          onChange={(e) => setProfileEmail(e.target.value)}
+                          placeholder="nama@email.com"
+                          disabled={!user?.hasPassword}
+                          className="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200 disabled:opacity-60 disabled:cursor-not-allowed"
+                          required
+                        />
+                        {!user?.hasPassword && (
+                          <span className="text-[11px] text-amber-700 mt-1 block">
+                            Email dikunci karena akun ini login via Google. Setel password dulu untuk bisa mengubah email.
+                          </span>
+                        )}
+                      </label>
+                    </div>
+                    {profileErr && <p className="text-sm text-rose-600 mt-3">{profileErr}</p>}
+                    {profileMsg && <p className="text-sm text-emerald-600 mt-3">{profileMsg}</p>}
+                    <div className="mt-4">
+                      <button type="submit" disabled={savingProfile} className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-soft disabled:opacity-60">
+                        {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
+                      </button>
+                    </div>
+                  </form>
+
+                  <form onSubmit={savePassword} className="bg-white border border-orange-100 rounded-3xl p-5 shadow-card">
+                    <h2 className="font-bold text-lg">{user?.hasPassword ? 'Ubah Password' : 'Setel Password'}</h2>
+                    <p className="text-sm text-muted mt-1 mb-5">
+                      {user?.hasPassword
+                        ? 'Masukkan password saat ini lalu password baru.'
+                        : 'Akun Anda login via Google dan belum punya password. Setel password agar bisa login juga dengan email & password.'}
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {user?.hasPassword && (
+                        <label className="block md:col-span-2">
+                          <span className="text-sm font-semibold">Password saat ini</span>
+                          <input
+                            type="password"
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                            className="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"
+                            placeholder="Masukkan password saat ini"
+                            required
+                          />
+                        </label>
+                      )}
+                      <label className="block">
+                        <span className="text-sm font-semibold">Password baru</span>
+                        <input
+                          type="password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          className="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"
+                          placeholder="Minimal 6 karakter"
+                          required
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-sm font-semibold">Konfirmasi password baru</span>
+                        <input
+                          type="password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          className="mt-2 w-full rounded-xl border border-orange-100 bg-brand-50/30 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-200"
+                          placeholder="Ulangi password baru"
+                          required
+                        />
+                      </label>
+                    </div>
+                    {passErr && <p className="text-sm text-rose-600 mt-3">{passErr}</p>}
+                    {passMsg && <p className="text-sm text-emerald-600 mt-3">{passMsg}</p>}
+                    <div className="mt-4">
+                      <button type="submit" disabled={savingPass} className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-soft disabled:opacity-60">
+                        {savingPass ? 'Menyimpan...' : user?.hasPassword ? 'Ubah Password' : 'Setel Password'}
+                      </button>
+                    </div>
+                  </form>
                 </div>
+
                 <div className="space-y-5">
                   <div className="bg-white border border-orange-100 rounded-3xl p-5 shadow-card text-center">
                     <div className="w-20 h-20 rounded-3xl bg-brand-100 text-brand-700 grid place-items-center text-3xl font-extrabold mx-auto">
                       {user?.name?.slice(0, 1).toUpperCase()}
                     </div>
                     <p className="font-bold mt-3">{user?.name}</p>
-                    <p className="text-xs text-muted">{user?.role} • {user?.email}</p>
+                    <p className="text-xs text-muted">{user?.role} � {user?.email}</p>
+                    <div className="mt-3">
+                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${user?.hasPassword ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                        {user?.hasPassword ? 'Password aktif' : 'Login Google (tanpa password)'}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
             )}
 
-            {isAdmin && tab === 'tokens' && (
+{tab === 'tokens' && (
               <TokenManagement currentUser={user ? { id: user.id, role: user.role } : null} />
             )}
 
