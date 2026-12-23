@@ -2187,3 +2187,36 @@ test('quota: blast & API memotong kuota, pesan manual tidak, topup admin menamba
   await req('DELETE', `/api/v1/devices/${deviceIdCreated}`, { token: adminToken });
   await req('DELETE', `/api/v1/devices/${ownDeviceId}`, { token: userToken });
 });
+
+test('db: drop CHECK messages pakai sintaks benar (MySQL DROP CHECK vs MariaDB DROP CONSTRAINT)', async () => {
+  const { __dropMessagesCheck } = require('../src/db');
+
+  // MySQL 8: DROP CHECK berhasil di percobaan pertama.
+  const mysqlCalls = [];
+  const mysqlSql = await __dropMessagesCheck('chk_messages_source', async (sql) => {
+    mysqlCalls.push(sql);
+    if (!/DROP CHECK/.test(sql)) throw new Error('seharusnya DROP CHECK');
+  });
+  assert.match(mysqlSql, /DROP CHECK/);
+  assert.equal(mysqlCalls.length, 1);
+
+  // MariaDB: DROP CHECK ditolak -> harus fallback ke DROP CONSTRAINT.
+  const mariaCalls = [];
+  const mariaSql = await __dropMessagesCheck('chk_messages_source', async (sql) => {
+    mariaCalls.push(sql);
+    if (/DROP CHECK/.test(sql)) {
+      throw new Error('You have an error in your SQL syntax near DROP CHECK');
+    }
+  });
+  assert.match(mariaSql, /DROP CONSTRAINT/);
+  assert.equal(mariaCalls.length, 2);
+  assert.match(mariaCalls[0], /DROP CHECK/);
+  assert.match(mariaCalls[1], /DROP CONSTRAINT/);
+
+  // Nama constraint di-quote backtick dan backtick liar dibersihkan.
+  const injCalls = [];
+  const injSql = await __dropMessagesCheck('a`b', async (sql) => {
+    injCalls.push(sql);
+  });
+  assert.match(injSql, /`ab`/);
+});

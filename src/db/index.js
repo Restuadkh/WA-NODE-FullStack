@@ -1023,63 +1023,131 @@ async function migrateApiTokenEncrypted() {
   console.log('[db] migrated api_tokens to support encrypted raw token');
 }
 
+const MESSAGES_SOURCE_CHECK_NAME = 'chk_messages_source';
+const MESSAGES_SOURCE_CHECK_CLAUSE =
+  "CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply'))";
+
+/**
+ * Daftar CHECK constraint pada tabel `messages`.
+ *
+ * `information_schema.CHECK_CONSTRAINTS` tidak punya kolom TABLE_NAME di MySQL 8,
+ * jadi kita join ke TABLE_CONSTRAINTS. MariaDB 10.3+ mendukung keduanya.
+ */
+async function listMessagesCheckConstraints() {
+  try {
+    const rows = await db
+      .prepare(
+        `SELECT cc.CONSTRAINT_NAME AS name, cc.CHECK_CLAUSE AS clause
+         FROM information_schema.CHECK_CONSTRAINTS cc
+         JOIN information_schema.TABLE_CONSTRAINTS tc
+           ON tc.CONSTRAINT_SCHEMA = cc.CONSTRAINT_SCHEMA
+          AND tc.CONSTRAINT_NAME = cc.CONSTRAINT_NAME
+         WHERE cc.CONSTRAINT_SCHEMA = DATABASE()
+           AND tc.TABLE_NAME = 'messages'
+           AND tc.CONSTRAINT_TYPE = 'CHECK'`
+      )
+      .all();
+    return rows.map((r) => ({
+      name: String(r.name ?? r.CONSTRAINT_NAME ?? ''),
+      clause: String(r.clause ?? r.CHECK_CLAUSE ?? ''),
+    }));
+  } catch (_) {
+    // Info schema berbeda / versi lama: minimal cek nama constraint standar.
+    return [{ name: MESSAGES_SOURCE_CHECK_NAME, clause: '' }];
+  }
+}
+
+/**
+ * Hapus CHECK constraint dengan sintaks yang benar untuk engine aktif.
+ *
+ *   - MySQL 8   : ALTER TABLE ... DROP CHECK <name>
+ *   - MariaDB   : ALTER TABLE ... DROP CONSTRAINT <name>  (DROP CHECK tidak dikenal)
+ *
+ * `DROP CONSTRAINT` juga diterima MySQL 8.0.19+, jadi kita coba keduanya.
+ */
+async function dropMessagesCheck(name, exec = (sql) => db.exec(sql)) {
+  const quoted = `\`${String(name).replace(/`/g, '')}\``;
+  const attempts = [
+    `ALTER TABLE messages DROP CHECK ${quoted}`,
+    `ALTER TABLE messages DROP CONSTRAINT ${quoted}`,
+  ];
+  let lastErr = null;
+  for (const sql of attempts) {
+    try {
+      await exec(sql);
+      return sql;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error(`Gagal drop CHECK constraint ${name}`);
+}
+
 async function migrateMysqlMessagesSource() {
-  // MySQL 8.0.16+ menegakkan CHECK constraint. Constraint lama hanya
-  // mengizinkan ('rest_api','pesan_murni') -> balasan auto-reply/ai ditolak.
-  // Ganti constraint dengan drop + re-add (aman & idempoten).
+  // MySQL 8.0.16+ / MariaDB 10.2+ menegakkan CHECK constraint. Constraint lama
+  // hanya mengizinkan ('rest_api','pesan_murni') -> balasan auto-reply/ai
+  // ditolak dengan error `CONSTRAINT chk_messages_source failed`.
+  //
+  // Penting: MariaDB TIDAK mengenal `ALTER TABLE ... DROP CHECK` (itu sintaks
+  // MySQL). Karena itu drop harus dicoba dengan `DROP CONSTRAINT` juga, kalau
+  // tidak constraint lama akan tetap terpasang dan migrasi ini diam-diam gagal.
   if (!IS_MYSQL) return;
   try {
-    const rows = await db.prepare(
-      `SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS
-       WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'chk_messages_source'`
-    ).all();
-    const row = rows?.[0] || null;
-    const clause = String(row?.CHECK_CLAUSE ?? row?.check_clause ?? row?.Check_clause ?? '');
-    if (clause && /auto_reply/.test(clause)) return; // sudah benar
+    const checks = await listMessagesCheckConstraints();
+    // Constraint yang menyebut kolom `source` (atau memakai nama standar).
+    const sourceChecks = checks.filter(
+      (c) => c.name === MESSAGES_SOURCE_CHECK_NAME || /source/i.test(c.clause || '')
+    );
 
-    if (row) {
-      // Constraint ada tapi masih lama / clause tak terbaca -> ganti.
+    const clauseOk = (clause) => /auto_reply/.test(clause) && /ai_reply/.test(clause);
+    const allOk = sourceChecks.length > 0 && sourceChecks.every((c) => clauseOk(c.clause));
+    if (allOk) return; // sudah benar, tidak perlu apa-apa
+
+    // Drop semua constraint `source` yang ada (nama/versi bisa berbeda-beda).
+    const dropped = new Set();
+    for (const c of sourceChecks) {
+      if (!c.name) continue;
       try {
-        await db.exec('ALTER TABLE messages DROP CHECK chk_messages_source');
-      } catch (_) {
-        /* ignore: mungkin nama/engine berbeda */
+        await dropMessagesCheck(c.name);
+        dropped.add(c.name);
+      } catch (e) {
+        console.log(`[db] gagal drop check ${c.name}:`, e.message);
       }
+    }
+
+    // Kalau info-schema tidak melaporkan constraint apa pun (mis. MariaDB lama),
+    // tetap coba drop nama standar supaya tidak bentrok saat ADD.
+    if (!dropped.has(MESSAGES_SOURCE_CHECK_NAME)) {
+      try {
+        await dropMessagesCheck(MESSAGES_SOURCE_CHECK_NAME);
+        dropped.add(MESSAGES_SOURCE_CHECK_NAME);
+      } catch (_) {
+        /* memang tidak ada */
+      }
+    }
+
+    // Pasang constraint yang benar.
+    try {
       await db.exec(
-        "ALTER TABLE messages ADD CONSTRAINT chk_messages_source CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply'))"
+        `ALTER TABLE messages ADD CONSTRAINT ${MESSAGES_SOURCE_CHECK_NAME} ${MESSAGES_SOURCE_CHECK_CLAUSE}`
       );
       console.log('[db] migrated messages.source check to support auto_reply/ai_reply');
-      return;
-    }
-
-    // Constraint tidak ditemukan (nama beda / belum ada): pastikan constraint yang benar terpasang.
-    // Coba drop nama standar (ignore error) lalu add.
-    try {
-      await db.exec('ALTER TABLE messages DROP CHECK chk_messages_source');
-    } catch (_) {
-      /* no-op */
-    }
-    try {
-      await db.exec(
-        "ALTER TABLE messages ADD CONSTRAINT chk_messages_source CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply'))"
-      );
-      console.log('[db] ensured messages.source check supports auto_reply/ai_reply');
     } catch (e) {
-      // Engine/tabel mungkin tidak mendukung CHECK dengan cara ini; aman diabaikan.
-      console.log('[db] skip add messages source check:', e.message);
+      // Bisa jadi sudah ada (race) atau engine tidak dukung; cek ulang.
+      const after = await listMessagesCheckConstraints();
+      const ok = after.some((c) => clauseOk(c.clause));
+      if (ok) {
+        console.log('[db] messages.source check sudah mendukung auto_reply/ai_reply');
+      } else {
+        console.log('[db] GAGAL memasang messages.source check:', e.message);
+        console.log(
+          `[db] jalankan manual: ALTER TABLE messages DROP CONSTRAINT ${MESSAGES_SOURCE_CHECK_NAME}; ` +
+            `ALTER TABLE messages ADD CONSTRAINT ${MESSAGES_SOURCE_CHECK_NAME} ${MESSAGES_SOURCE_CHECK_CLAUSE};`
+        );
+      }
     }
   } catch (e) {
-    // MariaDB lama / info schema berbeda -> coba replace langsung.
-    try {
-      await db.exec('ALTER TABLE messages DROP CHECK chk_messages_source');
-    } catch (_) {}
-    try {
-      await db.exec(
-        "ALTER TABLE messages ADD CONSTRAINT chk_messages_source CHECK (source IN ('rest_api','pesan_murni','auto_reply','ai_reply'))"
-      );
-      console.log('[db] migrated messages.source check to support auto_reply/ai_reply (fallback)');
-    } catch (e2) {
-      console.log('[db] skip migrate messages source check:', e.message);
-    }
+    console.log('[db] skip migrate messages source check:', e.message);
   }
 }
 
@@ -1154,4 +1222,6 @@ module.exports = {
   NOW_SQL,
   MYSQL_SCHEMA_SQL,
   mysqlConfig,
+  // Diekspor untuk pengujian regresi sintaks drop CHECK (MariaDB vs MySQL).
+  __dropMessagesCheck: dropMessagesCheck,
 };
