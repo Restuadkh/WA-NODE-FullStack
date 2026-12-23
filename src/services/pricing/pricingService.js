@@ -2,11 +2,17 @@
 
 /**
  * Single source of truth for pricing displayed on landing page AND used for
- * top-up packages. Stored in DB (app_settings.setting_key='pricing') so admin
- * can adjust without redeploy. Env TOPUP_PACKAGES is used only as a fallback
+ * top-up packages. Stored in DB (app_settings key='pricing') so admin can
+ * adjust without redeploy. Env TOPUP_PACKAGES is used only as a fallback
  * default when no config has been saved yet.
+ *
+ * Catatan skema: tabel `app_settings` sudah ada dengan kolom (key, value).
+ * Kita pakai kolom itu apa adanya; kalau ada varian lain (value_json),
+ * dibaca sebagai fallback. Tidak memaksa ALTER TABLE.
  */
-const { db, NOW_SQL } = require('../../db');
+const { db } = require('../../db');
+
+const SETTING_KEY = 'pricing';
 
 const DEFAULT_PLANS = [
   {
@@ -90,24 +96,50 @@ function defaultConfig() {
   };
 }
 
+/** Pastikan tabel app_settings ada (idempoten). Tidak mengubah tabel yang sudah ada. */
 async function ensurePricingSchema() {
   if (db.dialect === 'mysql') {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS app_settings (
-        setting_key VARCHAR(64) PRIMARY KEY,
-        value_json TEXT NOT NULL,
-        updated_at VARCHAR(32) NOT NULL DEFAULT (DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:%i:%s'))
+        \`key\` VARCHAR(191) PRIMARY KEY,
+        value TEXT NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
   } else {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS app_settings (
-        setting_key TEXT PRIMARY KEY,
-        value_json TEXT NOT NULL,
-        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        key TEXT PRIMARY KEY,
+        value TEXT
       );
     `);
   }
+}
+
+/** Deteksi nama kolom value yang tersedia di tabel app_settings. */
+let valueColumn = null;
+async function resolveValueColumn() {
+  if (valueColumn) return valueColumn;
+  const candidates = ['value', 'value_json'];
+  if (db.dialect === 'mysql') {
+    const rows = await db
+      .prepare(
+        `SELECT COLUMN_NAME AS name FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_settings'`
+      )
+      .all();
+    const names = new Set(rows.map((r) => String(r.name || r.COLUMN_NAME || '').toLowerCase()));
+    valueColumn = candidates.find((c) => names.has(c)) || 'value';
+  } else {
+    const cols = await db.prepare('PRAGMA table_info(app_settings)').all();
+    const names = new Set(cols.map((c) => String(c.name).toLowerCase()));
+    valueColumn = candidates.find((c) => names.has(c)) || 'value';
+  }
+  return valueColumn;
+}
+
+/** Nama kolom primary key (SQLite: key, MySQL: `key` — reserved word). */
+function keyColumnSql() {
+  return db.dialect === 'mysql' ? '`key`' : 'key';
 }
 
 function normalizePlan(p, i) {
@@ -142,7 +174,6 @@ function normalizeTopupPackage(p) {
 function normalizeConfig(raw) {
   const def = defaultConfig();
   let plans = Array.isArray(raw?.plans) && raw.plans.length ? raw.plans.map(normalizePlan) : def.plans;
-  // ensure at least 1
   if (!plans.length) plans = def.plans;
 
   let topupPackages = Array.isArray(raw?.topupPackages) && raw.topupPackages.length
@@ -150,41 +181,54 @@ function normalizeConfig(raw) {
     : def.topupPackages;
   // dedupe by quota, sort asc
   const seen = new Set();
-  topupPackages = topupPackages.filter((p) => {
-    if (seen.has(p.quota)) return false;
-    seen.add(p.quota);
-    return true;
-  }).sort((a, b) => a.quota - b.quota);
+  topupPackages = topupPackages
+    .filter((p) => {
+      if (seen.has(p.quota)) return false;
+      seen.add(p.quota);
+      return true;
+    })
+    .sort((a, b) => a.quota - b.quota);
   if (!topupPackages.length) topupPackages = def.topupPackages;
 
   return { plans, topupPackages };
 }
 
 async function getPricing() {
-  const row = await db.prepare('SELECT value_json FROM app_settings WHERE setting_key = ?').get('pricing');
-  if (!row || !row.value_json) return defaultConfig();
   try {
-    return normalizeConfig(JSON.parse(row.value_json));
-  } catch {
+    const col = await resolveValueColumn();
+    const row = await db
+      .prepare(`SELECT ${col} AS value_data FROM app_settings WHERE ${keyColumnSql()} = ?`)
+      .get(SETTING_KEY);
+    const rawValue = row?.value_data;
+    if (!rawValue) return defaultConfig();
+    return normalizeConfig(JSON.parse(rawValue));
+  } catch (e) {
+    // Tabel belum ada / query gagal -> default, jangan bikin endpoint 500.
+    console.log('[pricing] read fallback ke default:', e.message || e);
     return defaultConfig();
   }
 }
 
 async function savePricing(input) {
+  await ensurePricingSchema();
+  const col = await resolveValueColumn();
+  // Kalau ternyata kolomnya value_json, tulis ke situ; default value.
   const config = normalizeConfig(input || {});
   const value = JSON.stringify(config);
-  const existing = await db.prepare('SELECT setting_key FROM app_settings WHERE setting_key = ?').get('pricing');
+  const existing = await db
+    .prepare(`SELECT ${keyColumnSql()} AS k FROM app_settings WHERE ${keyColumnSql()} = ?`)
+    .get(SETTING_KEY);
   if (existing) {
-    await db.prepare(`UPDATE app_settings SET value_json = ?, updated_at = ${NOW_SQL} WHERE setting_key = ?`).run(value, 'pricing');
+    await db.prepare(`UPDATE app_settings SET ${col} = ? WHERE ${keyColumnSql()} = ?`).run(value, SETTING_KEY);
   } else {
-    await db.prepare(`INSERT INTO app_settings (setting_key, value_json) VALUES (?, ?)`).run('pricing', value);
+    await db.prepare(`INSERT INTO app_settings (${keyColumnSql()}, ${col}) VALUES (?, ?)`).run(SETTING_KEY, value);
   }
   return config;
 }
 
 /** Format paket top-up untuk tampilan. */
 function formatTopupLabel(pkg) {
-  return `${pkg.quota} kuota${pkg.price ? ` - Rp ${pkg.price.toLocaleString('id-ID')}` : ' - Gratis'}`;
+  return `${pkg.quota} kuota${pkg.price ? ` — Rp ${pkg.price.toLocaleString('id-ID')}` : ' — Gratis'}`;
 }
 
 /** Top-up packages in the shape used by topupService/quota page. */
