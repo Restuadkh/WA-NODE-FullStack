@@ -130,6 +130,7 @@ async function runRetention() {
   const tabs = [
     ['profile', 'Profil'],
     ...(isAdmin ? ([['tokens', 'API Token']] as const) : ([] as const)),
+    ...(isAdmin ? ([['pricing', 'Harga & Paket']] as const) : ([] as const)),
     ['controller', 'Controller / PM2'],
     ...(isAdmin ? [['storage', 'Storage & Retensi'], ['security', 'Keamanan'], ['system', 'Sistem']] : [])
   ] as const;
