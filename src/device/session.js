@@ -32,7 +32,41 @@ const {
   Browsers,
 } = baileys;
 
-const logger = pino({ level: config.logLevel });
+/**
+ * Logger Baileys dengan filter noise WhatsApp Status (`status@broadcast`).
+ * Error `no sender key record` / `failed to decrypt message` untuk status
+ * memang wajar di linked device dan tidak mengganggu koneksi; dibuang agar
+ * log PM2 tidak dibanjiri. Log penting lain tetap diteruskan.
+ */
+function makeBaileysLogger(level) {
+  const dest = pino.destination({ dest: 1, sync: false });
+  const isNoise = (obj) => {
+    const jid = String(obj?.key?.remoteJid || obj?.sender || '');
+    const msg = String(obj?.msg || obj?.message || '');
+    const err = String(obj?.err?.message || obj?.error?.message || '');
+    return (
+      jid.includes('status@broadcast') ||
+      /failed to decrypt message/i.test(msg) ||
+      /no sender key record/i.test(err) ||
+      /transactWith failed/i.test(msg)
+    );
+  };
+  return pino(
+    { level: level || 'warn' },
+    {
+      write(line) {
+        try {
+          if (isNoise(JSON.parse(line))) return;
+        } catch {
+          /* bukan JSON -> teruskan */
+        }
+        dest.write(line);
+      },
+    }
+  );
+}
+
+const logger = makeBaileysLogger(config.logLevel);
 
 let session = null;
 let reconnectTimer = null;
@@ -971,6 +1005,8 @@ async function ensureSocket() {
     // pengirim status (sender key) sering tidak tersedia sehingga Baileys
     // mencatat error "no sender key record" berulang. `shouldIgnoreJid`
     // membuat node dari JID ini di-ACK lalu dibuang SEBELUM didekripsi.
+    // Hanya status@broadcast; @newsletter tetap diproses karena dipakai untuk
+    // sinkron nama/chat channel di dashboard.
     shouldIgnoreJid: (jid) => jid === 'status@broadcast',
     // Baileys 7 memakai getMessage untuk retry/decrypt pesan. Tanpa ini, pesan
     // retry (termasuk yang masuk) gagal didekripsi ("error in handling message").
